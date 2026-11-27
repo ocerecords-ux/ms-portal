@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/adminGuard';
 import { vytvorPozvanku } from '@/lib/pozvankaUdaju';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * ZALOŽENÍ ŽÁDOSTI O ÚDAJE (zadání 16. 9. 2026).
@@ -27,14 +28,15 @@ const schema = z
 
 export async function POST(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || 'Neplatná data.' },
-      { status: 400 },
-    );
+    // Vlastní věta ze `zod` schématu je česky a klíč nemá (schválně, stejně
+    // jako v dávkách 7s-7af); klíč dostává jen záložní „Neplatná data.".
+    const vlastni = parsed.error.issues[0]?.message;
+    if (vlastni) return NextResponse.json({ error: vlastni }, { status: 400 });
+    return odpovedChyby('chybaApi.neplatnaData', 400);
   }
   const d = parsed.data;
 
@@ -51,6 +53,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ id: pozvanka.id, token: pozvanka.token }, { status: 201 });
   } catch (err) {
     console.error('POST /api/admin/pozvanky-udaju selhalo:', err);
-    return NextResponse.json({ error: 'Žádost se nepodařilo založit.' }, { status: 500 });
+    return odpovedChyby('chybaApi.zadostNezalozena', 500);
   }
 }

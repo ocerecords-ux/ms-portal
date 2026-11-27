@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/adminGuard';
 import { prisma } from '@/lib/db';
 import { zapisDoPortalu } from '@/lib/pozvankaUdaju';
 import { sendPozvankaUdajuEmail } from '@/lib/email';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * CO SE DÁ SE ŽÁDOSTÍ O ÚDAJE DĚLAT (zadání 16. 9. 2026).
@@ -31,14 +32,15 @@ function datCesky(datum: Date): string {
 
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message || 'Neplatná data.' },
-      { status: 400 },
-    );
+    // Vlastní věta ze `zod` schématu jde česky bez klíče (viz dávky 7s-7af),
+    // klíč má jen záložní „Neplatná data.".
+    const vlastni = parsed.error.issues[0]?.message;
+    if (vlastni) return NextResponse.json({ error: vlastni }, { status: 400 });
+    return odpovedChyby('chybaApi.neplatnaData', 400);
   }
 
   const pozvanka = await prisma.pozvankaUdaju.findUnique({
@@ -48,11 +50,11 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       company: { select: { name: true, contactEmail: true } },
     },
   });
-  if (!pozvanka) return NextResponse.json({ error: 'Žádost nenalezena.' }, { status: 404 });
+  if (!pozvanka) return odpovedChyby('chybaApi.zadostNenalezena', 404);
 
   if (parsed.data.akce === 'zapsat') {
     const ok = await zapisDoPortalu(params.id, parsed.data.klice ?? []);
-    if (!ok) return NextResponse.json({ error: 'Zápis se nepodařil.' }, { status: 500 });
+    if (!ok) return odpovedChyby('chybaApi.zadostNezapsana', 500);
     return NextResponse.json({ ok: true });
   }
 
@@ -64,13 +66,10 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     pozvanka.company?.contactEmail ||
     null;
   if (!komu) {
-    return NextResponse.json(
-      { error: 'Nevíme, kam to poslat — doplňte e-mail, nebo odkaz zkopírujte.' },
-      { status: 400 },
-    );
+    return odpovedChyby('chybaApi.zadostNevimeKam', 400);
   }
   if (pozvanka.stav === 'ZRUSENA' || pozvanka.platiDo.getTime() < Date.now()) {
-    return NextResponse.json({ error: 'Tahle žádost už neplatí.' }, { status: 400 });
+    return odpovedChyby('chybaApi.zadostNeplati', 400);
   }
 
   const zaklad = process.env.NEXTAUTH_URL || 'https://www.msportal.cz';
@@ -84,10 +83,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       poznamka: pozvanka.poznamka,
     });
     if (!vysledek.sent) {
-      return NextResponse.json(
-        { error: 'Odeslání selhalo — e-mail portálu není nastavený. Zkopírujte prosím odkaz.' },
-        { status: 500 },
-      );
+      return odpovedChyby('chybaApi.zadostPostaNenastavena', 500);
     }
     await prisma.pozvankaUdaju.update({
       where: { id: params.id },
@@ -96,13 +92,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     return NextResponse.json({ ok: true, komu });
   } catch (err) {
     console.error('Odeslani pozvanky o udaje selhalo:', err);
-    return NextResponse.json({ error: 'Odeslání se nepodařilo.' }, { status: 500 });
+    return odpovedChyby('chybaApi.zadostNeodeslana', 500);
   }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   try {
     await prisma.pozvankaUdaju.update({
@@ -112,6 +108,6 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Zruseni pozvanky selhalo:', err);
-    return NextResponse.json({ error: 'Zrušení se nepodařilo.' }, { status: 500 });
+    return odpovedChyby('chybaApi.zadostNezrusena', 500);
   }
 }

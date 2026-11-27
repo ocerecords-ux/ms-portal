@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import type { RozdilPole } from '@/lib/pozvankaUdaju';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { formatDatumCas } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * Co se s vyplněnou žádostí dá udělat (zadání 16. 9. 2026).
@@ -53,7 +54,7 @@ export function ZpracovaniZadosti({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('zadost.nepodariloSe'));
+        setChyba(hlaskaChyby(data, t, t('zadost.nepodariloSe')));
         return;
       }
       setZprava(hotovaZprava);
@@ -71,7 +72,11 @@ export function ZpracovaniZadosti({
     try {
       const res = await fetch(`/api/admin/pozvanky-udaju/${id}`, { method: 'DELETE' });
       if (!res.ok) {
-        setChyba(t('zadost.zruseniNepodarilo'));
+        // Odpověď se čte i tady, jinak by se klíč z routy zahodil a obrazovka
+        // by ukázala rovnou svou záložní větu (stejná oprava jako u smazání
+        // návodu v dávce 7af).
+        const data = await res.json().catch(() => ({}));
+        setChyba(hlaskaChyby(data, t, t('zadost.zruseniNepodarilo')));
         return;
       }
       setZprava(t('zadost.odkazPrestalPlatit'));

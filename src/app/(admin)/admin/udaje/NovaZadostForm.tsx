@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * Nová žádost o údaje (zadání 16. 9. 2026).
@@ -56,7 +57,7 @@ export function NovaZadostForm({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('zadost.nepodariloZalozit'));
+        setChyba(hlaskaChyby(data, t, t('zadost.nepodariloZalozit')));
         return;
       }
       const odkaz = `${window.location.origin}/udaje/${data.token}`;
@@ -73,7 +74,7 @@ export function NovaZadostForm({
         setZprava(
           poslano.ok
             ? t('zadost.odkazOdesel', { komu: vysledek.komu })
-            : vysledek?.error || t('zadost.odkazNeodesel'),
+            : hlaskaChyby(vysledek, t, t('zadost.odkazNeodesel')),
         );
       } else {
         setZprava(t('zadost.odkazPripraveny'));

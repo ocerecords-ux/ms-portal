@@ -13299,6 +13299,44 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Obrázek je moc velký. Zkuste ho oříznout jen na tu část obrazovky, o kterou jde.',
     en: 'The image is too large. Try cropping it to just the part of the screen that matters.',
   },
+
+  /* Žádosti o údaje - routy `api/admin/pozvanky-udaju/**` (dávka 7ag, 27. 11. 2026).
+     Termín podle obrazovky: žádost o údaje = request for details (tak to má
+     `zadost.*` od dávky 7c). Věta „Zrušení se nepodařilo." je stejná jako
+     v `zadost.zruseniNepodarilo` na obrazovce - klíč z routy ji jen přinese
+     i tam, kde obrazovka svou záložní hlášku ukázat nestihne. */
+  'chybaApi.zadostNezalozena': {
+    cs: 'Žádost se nepodařilo založit.',
+    en: 'The request could not be created.',
+  },
+  'chybaApi.zadostNenalezena': {
+    cs: 'Žádost nenalezena.',
+    en: 'The request was not found.',
+  },
+  'chybaApi.zadostNezapsana': {
+    cs: 'Zápis se nepodařil.',
+    en: 'Writing the details in failed.',
+  },
+  'chybaApi.zadostNevimeKam': {
+    cs: 'Nevíme, kam to poslat — doplňte e-mail, nebo odkaz zkopírujte.',
+    en: 'We do not know where to send it — add an email address, or copy the link.',
+  },
+  'chybaApi.zadostNeplati': {
+    cs: 'Tahle žádost už neplatí.',
+    en: 'This request is no longer valid.',
+  },
+  'chybaApi.zadostPostaNenastavena': {
+    cs: 'Odeslání selhalo — e-mail portálu není nastavený. Zkopírujte prosím odkaz.',
+    en: 'Sending failed — the portal’s email is not set up. Please copy the link instead.',
+  },
+  'chybaApi.zadostNeodeslana': {
+    cs: 'Odeslání se nepodařilo.',
+    en: 'Sending failed.',
+  },
+  'chybaApi.zadostNezrusena': {
+    cs: 'Zrušení se nepodařilo.',
+    en: 'Cancelling failed.',
+  },
 };
 
 /**

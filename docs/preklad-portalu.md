@@ -107,6 +107,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ad | 23. 11. | Hlášky rout pokladny klíčem — `api/admin/pokladna/**` (2 routy, 1 obrazovka) a k tomu důvody z `lib/pokladnaServer.ts`, které chodily na obrazovku hotové česky; desátá agenda z `api/admin/**` | [x] |
 | 7ae | 24. 11. | Hlášky rout vlastních firem klíčem — `api/admin/issuers/**` a k nim `api/admin/ucty/[id]` (4 routy, 4 obrazovky); jedenáctá agenda z `api/admin/**` | [x] |
 | 7af | 26. 11. | Hlášky rout Návodů a Procesů klíčem — `api/admin/navody/**` (3 routy, 2 obrazovky) a k tomu důvod z `lib/storage.ts`, který chodil na obrazovku hotový česky; dvanáctá agenda z `api/admin/**` | [x] |
+| 7ag | 27. 11. | Hlášky rout žádostí o údaje klíčem — `api/admin/pozvanky-udaju/**` (2 routy, 2 obrazovky); třináctá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2558,6 +2559,61 @@ a záloha `navod.nesmazano` zůstává poslední v řadě.
 **Co zbývá v `api/admin/**`:** po Návodech zůstává kolem **160 českých
 hlášek** — největší kusy jsou pozvánky údajů (11), ceník (8), projekty (8)
 a upomínky (7). Dál po agendách, jedna za večer.
+
+### Dávka 7ag je HOTOVÁ (27. 11. 2026)
+
+**Třináctá agenda z `api/admin/**`: žádosti o údaje.** Vzor pořád z dávky 7o
+(`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **2 routy, 2 obrazovky, 13 přepsaných
+míst a slovník +8 klíčů**. `chybaApi.bezOpravneni` (3×) a
+`chybaApi.neplatnaData` (2×) už ve slovníku byly z dávek 7o–7af.
+
+**Routy:** `pozvanky-udaju` (založení žádosti) a `pozvanky-udaju/[id]`
+(poslat odkaz, zapsat odklikaná pole do portálu, DELETE = zrušit).
+
+**Nové klíče:** `chybaApi.zadostNezalozena`, `chybaApi.zadostNenalezena`,
+`chybaApi.zadostNezapsana`, `chybaApi.zadostNevimeKam`,
+`chybaApi.zadostNeplati`, `chybaApi.zadostPostaNenastavena`,
+`chybaApi.zadostNeodeslana` a `chybaApi.zadostNezrusena`.
+
+**Obrazovky:** `udaje/NovaZadostForm.tsx` (založení a hned poslání odkazu —
+dvě místa, protože „Vytvořit a poslat e-mailem" sahá na obě routy) a
+`udaje/[id]/ZpracovaniZadosti.tsx` (zápis do portálu a zrušení). U zrušení se
+odpověď dřív vůbec nečetla — obrazovka ukázala rovnou svou záložní větu, takže
+by se klíč z routy zahodil. Teď se `res.json()` přečte a záloha
+`zadost.zruseniNepodarilo` zůstává poslední v řadě (stejná oprava jako
+u smazání návodu v dávce 7af).
+
+**Jedna věta je ve slovníku dvakrát, a je to správně.** „Zrušení se
+nepodařilo." má obrazovka v `zadost.zruseniNepodarilo` (dávka 7c) a routa teď
+v `chybaApi.zadostNezrusena`. Nejsou to duplikáty ke sloučení: obrazovkový klíč
+je ZÁLOHA pro případ, že odpověď nepřijde vůbec (spadlá síť), ten routový nese
+tutéž větu z serveru. Anglicky jsou shodně „Cancelling failed."
+
+**Termín podle obrazovky:** žádost o údaje = request for details (tak to má
+`zadost.*` od dávky 7c) — do slovníčku se nic nepřidávalo.
+
+**Co se NEDĚLALO (schválně, stejně jako v 7s–7af):**
+
+1. **Hlášky ze `zod` schémat** — `Zadejte platný e-mail.` (obě routy)
+   a `Vyberte člověka nebo firmu, nebo napište jméno.` zůstávají česky.
+   Záložní `'Neplatná data.'` vedle nich klíč dostalo, takže se routy musely
+   rozdělit na dvě větve: vlastní věta ze schématu jde ven bez klíče jako dosud,
+   bez ní odejde `odpovedChyby('chybaApi.neplatnaData', 400)`.
+2. **`datCesky()` v `[id]/route.ts`** — skládá `platiDo` do E-MAILU, ne na
+   obrazovku. Pošta se řídí jazykem příjemce (pravidlo 5) a `platiDo` je mezi
+   tím, co v poště zůstává české i po zapojení dávky 6 — viz „Dávka 6 je
+   HOTOVÁ Z POLOVINY" níž.
+3. **`ulozVyplneni()` v `lib/pozvankaUdaju.ts`** — dvě věty pro člověka, který
+   vyplňuje veřejný formulář („Odkaz už neplatí…", „Formulář už jsme od vás
+   dostali."). Čte je `api/udaje/[token]`, tedy VEŘEJNÝ formulář, ne
+   administrace. Patří ke své agendě, ne k žádostem o údaje.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+
+**Co zbývá v `api/admin/**`:** po žádostech o údaje zůstává kolem **100
+českých hlášek** v `error: '…'` — největší kusy jsou projekty (8), ceník (8),
+upomínky (7) a licence (7). Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 
