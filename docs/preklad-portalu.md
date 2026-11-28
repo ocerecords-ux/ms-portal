@@ -108,6 +108,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ae | 24. 11. | Hlášky rout vlastních firem klíčem — `api/admin/issuers/**` a k nim `api/admin/ucty/[id]` (4 routy, 4 obrazovky); jedenáctá agenda z `api/admin/**` | [x] |
 | 7af | 26. 11. | Hlášky rout Návodů a Procesů klíčem — `api/admin/navody/**` (3 routy, 2 obrazovky) a k tomu důvod z `lib/storage.ts`, který chodil na obrazovku hotový česky; dvanáctá agenda z `api/admin/**` | [x] |
 | 7ag | 27. 11. | Hlášky rout žádostí o údaje klíčem — `api/admin/pozvanky-udaju/**` (2 routy, 2 obrazovky); třináctá agenda z `api/admin/**` | [x] |
+| 7ah | 28. 11. | Hlášky rout upomínek klíčem — `api/admin/upominky/**` (3 routy, 1 obrazovka) a k tomu důvod z `lib/upominkyServer.ts`, který chodil na obrazovku hotový česky; čtrnáctá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2614,6 +2615,61 @@ tutéž větu z serveru. Anglicky jsou shodně „Cancelling failed."
 **Co zbývá v `api/admin/**`:** po žádostech o údaje zůstává kolem **100
 českých hlášek** v `error: '…'` — největší kusy jsou projekty (8), ceník (8),
 upomínky (7) a licence (7). Dál po agendách, jedna za večer.
+
+### Dávka 7ah je HOTOVÁ (28. 11. 2026)
+
+**Čtrnáctá agenda z `api/admin/**`: upomínky k fakturám po splatnosti.** Vzor
+pořád z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **3 routy, 1 obrazovka, 1 knihovna,
+11 přepsaných míst a slovník +4 klíče**. `chybaApi.bezOpravneni` (4×),
+`chybaApi.neplatnaData` a `chybaApi.ulozeniNezdariloS` už ve slovníku byly
+z dávek 7o–7ag.
+
+**Routy:** `upominky` (nastavení — kdy se upomíná a co se v upomínce píše),
+`upominky/nahled` (náhled rozepsané upomínky) a `upominky/poslat` (ruční
+odeslání, bez čekání na ranní úlohu).
+
+**Nové klíče:** `chybaApi.fakturaNeniPoSplatnosti`,
+`chybaApi.fakturaNemaKomuPoslat`, `chybaApi.upominkaNeodeslana`
+a `chybaApi.mailNeodesel`.
+
+**Knihovna, protože hláška vzniká tam, ne v routě** (stejné jako banka
+v dávce 7w a pokladna v 7ad): `lib/upominkyServer.ts` — `posliUpominku()`
+vracelo `{ stav: 'chyba', zprava }` a routa to posílala ven, jak to přišlo.
+Teď má varianta `chyba` i nepovinný `klic`: když pošta důvod NEŘEKNE, jde ven
+vlastní věta portálu („Mail neodešel.") s klíčem, a routa z ní udělá
+`odpovedChyby(…, 500)`. Denní úloha `posliUpominky()` `zprava` nečte, takže se
+jí to nedotklo.
+
+**Náhled odpověď vůbec nečetl.** `ukazNahled()` v `UpominkyEditor.tsx` ukazoval
+při chybě rovnou svou záložní větu, takže by se klíč z routy zahodil (stejná
+oprava jako u smazání návodu v 7af a zrušení žádosti v 7ag). Teď se při
+`!res.ok` přečte `res.json()` — v úspěšném případě routa posílá HTML, to se
+čte dál `res.text()`.
+
+**Termíny podle obrazovky:** upomínka = reminder, po splatnosti = overdue
+(tak to má `upominky.*` od dávky 7d) — do slovníčku se nic nepřidávalo.
+
+**Co se NEDĚLALO (schválně, stejně jako v 7s–7ag):**
+
+1. **Hlášky ze `zod` schémat** — nastavení upomínek má vlastní věty u dnů,
+   předmětu i kopií a ty jdou ven bez klíče jako dosud. Routa se proto
+   rozdělila na dvě větve: s větou ze schématu odejde ta, bez ní
+   `odpovedChyby('chybaApi.neplatnaData', 400)`.
+2. **Technický důvod od pošty** (`vysledek.reason`, `err.message`) — to není
+   věta portálu, ale hlášení poštovní služby. Jde na obrazovku bez klíče,
+   stejně jako `{zprava}` v `chybaApi.ulozeniNezdariloS` od dávky 7s.
+3. **Text samotné upomínky** (`predmet`, `text` v nastavení) — to si píše
+   Mediaspace a je to v databázi, tedy DATA, ne kód (pravidlo 4). Pošta se
+   navíc řídí jazykem příjemce (pravidlo 5) a upomínky jsou mezi tím, co
+   v poště zůstává české i po zapojení dávky 6 (částky) — viz níž.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+
+**Co zbývá v `api/admin/**`:** po upomínkách zůstává **94 českých hlášek**
+v `error: '…'` — největší kusy jsou projekty (8), ceník (8), licence (7),
+vzory zpráv (6), vzory natáčení (6), Instagram (6) a hlavičky sloupců (6).
+Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

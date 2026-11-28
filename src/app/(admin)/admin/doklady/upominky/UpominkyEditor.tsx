@@ -8,6 +8,7 @@ import {
   VYCHOZI_TEXT,
 } from '@/lib/upominkyFaktur';
 import { kodJazyka, type Jazyk } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
 /**
@@ -68,7 +69,7 @@ export function UpominkyEditor() {
       const res = await fetch('/api/admin/upominky', { cache: 'no-store' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('upominky.nastaveniNacist'));
+        setChyba(hlaskaChyby(data, t, t('upominky.nastaveniNacist')));
         return;
       }
       setNastaveni(data.nastaveni);
@@ -120,7 +121,7 @@ export function UpominkyEditor() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('upominky.ulozeniSelhalo'));
+        setChyba(hlaskaChyby(data, t, t('upominky.ulozeniSelhalo')));
         return;
       }
       setHlaska(t('upominky.ulozeno'));
@@ -143,7 +144,10 @@ export function UpominkyEditor() {
         body: JSON.stringify({ predmet: nastaveni.predmet, text: nastaveni.text }),
       });
       if (!res.ok) {
-        setChyba(t('upominky.nahledSelhal'));
+        // Na chybu posila routa JSON s klicem - bez precteni by se klic zahodil
+        // a obrazovka by rovnou ukazala svou zalozni vetu (davka 7ah).
+        const data = await res.json().catch(() => ({}));
+        setChyba(hlaskaChyby(data, t, t('upominky.nahledSelhal')));
         return;
       }
       setNahled(await res.text());
@@ -166,7 +170,7 @@ export function UpominkyEditor() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('upominky.poslaniSelhalo'));
+        setChyba(hlaskaChyby(data, t, t('upominky.poslaniSelhalo')));
         return;
       }
       setHlaska(t('upominky.odeslanoNa', { komu: data.komu }));

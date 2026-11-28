@@ -13337,6 +13337,28 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Zrušení se nepodařilo.',
     en: 'Cancelling failed.',
   },
+
+  /* Upominky k fakturam po splatnosti - routy `api/admin/upominky/**` (davka 7ah,
+     28. 11. 2026). Termin podle obrazovky: upominka = reminder, po splatnosti =
+     overdue (tak to ma `upominky.*` od davky 7d). `mailNeodesel` nese veta
+     z `lib/upominkyServer.ts` pro pripad, ze posta duvod nerekne - technicky duvod
+     od posty jde na obrazovku dal bez klice. */
+  'chybaApi.fakturaNeniPoSplatnosti': {
+    cs: 'Faktura není po splatnosti (nebo už je zaplacená).',
+    en: 'The invoice is not overdue (or it has already been paid).',
+  },
+  'chybaApi.fakturaNemaKomuPoslat': {
+    cs: 'Faktura nemá komu poslat — firma nemá kontaktní e-mail a projekt klienta.',
+    en: 'There is nobody to send the invoice to — the company has no contact email and the project has no client.',
+  },
+  'chybaApi.upominkaNeodeslana': {
+    cs: 'Upomínku se nepodařilo poslat.',
+    en: 'The reminder could not be sent.',
+  },
+  'chybaApi.mailNeodesel': {
+    cs: 'Mail neodešel.',
+    en: 'The email was not sent.',
+  },
 };
 
 /**

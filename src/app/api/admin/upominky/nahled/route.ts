@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChyby } from '@/lib/chybyApi';
 import { buildUpominkaHtml } from '@/lib/email';
 import { dosadDoUpominky, ukazkoveHodnotyUpominky } from '@/lib/upominkyFaktur';
 
@@ -12,7 +13,7 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const telo = (await req.json().catch(() => null)) as { predmet?: string; text?: string } | null;
   const hodnoty = ukazkoveHodnotyUpominky();

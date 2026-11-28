@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChyby } from '@/lib/chybyApi';
 import { userLabel } from '@/lib/chatServer';
 import { fakturyPoSplatnosti, posliUpominku } from '@/lib/upominkyServer';
 
@@ -15,15 +16,15 @@ const schema = z.object({ invoiceId: z.string().trim().min(1) });
 
 export async function POST(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Neplatná data.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.neplatnaData', 400);
 
   const faktury = await fakturyPoSplatnosti();
   const faktura = faktury.find((f) => f.id === parsed.data.invoiceId);
   if (!faktura) {
-    return NextResponse.json({ error: 'Faktura není po splatnosti (nebo už je zaplacená).' }, { status: 404 });
+    return odpovedChyby('chybaApi.fakturaNeniPoSplatnosti', 404);
   }
 
   const vysledek = await posliUpominku(faktura, {
@@ -35,10 +36,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: true, komu: vysledek.komu, poradi: vysledek.poradi });
   }
   if (vysledek.stav === 'chybi-prijemce') {
-    return NextResponse.json({ error: 'Faktura nemá komu poslat — firma nemá kontaktní e-mail a projekt klienta.' }, { status: 400 });
+    return odpovedChyby('chybaApi.fakturaNemaKomuPoslat', 400);
   }
-  return NextResponse.json(
-    { error: vysledek.stav === 'chyba' ? vysledek.zprava : 'Upomínku se nepodařilo poslat.' },
-    { status: 500 },
-  );
+  // Technicky duvod od posty jde ven, jak prisel (klic na nej neni); vetu, kterou
+  // sklada portal, nese klic z lib/upominkyServer.ts.
+  if (vysledek.stav === 'chyba') {
+    if (vysledek.klic) return odpovedChyby(vysledek.klic, 500);
+    return NextResponse.json({ error: vysledek.zprava }, { status: 500 });
+  }
+  return odpovedChyby('chybaApi.upominkaNeodeslana', 500);
 }

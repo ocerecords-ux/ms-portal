@@ -230,7 +230,7 @@ export type VysledekUpominky =
   | { stav: 'chybi-prijemce' }
   | { stav: 'jiz-odeslano' }
   | { stav: 'neni-cas' }
-  | { stav: 'chyba'; zprava: string };
+  | { stav: 'chyba'; zprava: string; klic?: string };
 
 /**
  * Pošle upomínku k jedné faktuře. `vynutit` je pro ruční odeslání z portálu -
@@ -261,7 +261,13 @@ export async function posliUpominku(
       splatnost: faktura.splatnost,
       poradi,
     });
-    if (!vysledek.sent) return { stav: 'chyba', zprava: vysledek.reason ?? 'Mail neodešel.' };
+    // Duvod od posty je technicky, ten jde ven, jak prisel. Kdyz zadny neprijde,
+    // posila se vlastni veta portalu - a ta ma klic, aby se dala prelozit (davka 7ah).
+    if (!vysledek.sent) {
+      return vysledek.reason
+        ? { stav: 'chyba', zprava: vysledek.reason }
+        : { stav: 'chyba', zprava: 'Mail neodešel.', klic: 'chybaApi.mailNeodesel' };
+    }
 
     await prisma.upominkaOdeslana.create({
       data: {

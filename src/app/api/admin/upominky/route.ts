@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 import { userLabel } from '@/lib/chatServer';
 import { fakturyPoSplatnosti, nactiNastaveniUpominek, ulozNastaveniUpominek } from '@/lib/upominkyServer';
 
@@ -24,7 +25,7 @@ const schema = z.object({
 
 export async function GET() {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const [nastaveni, faktury] = await Promise.all([nactiNastaveniUpominek(), fakturyPoSplatnosti()]);
   return NextResponse.json({ nastaveni, faktury });
@@ -32,11 +33,14 @@ export async function GET() {
 
 export async function PUT(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+    // Vlastni veta ze schematu jde ven bez klice jako dosud, bez ni odejde klic.
+    const ze = parsed.error.issues[0]?.message;
+    if (ze) return NextResponse.json({ error: ze }, { status: 400 });
+    return odpovedChyby('chybaApi.neplatnaData', 400);
   }
 
   try {
@@ -45,6 +49,6 @@ export async function PUT(req: NextRequest) {
   } catch (err) {
     console.error('PUT /api/admin/upominky selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    return odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500);
   }
 }
