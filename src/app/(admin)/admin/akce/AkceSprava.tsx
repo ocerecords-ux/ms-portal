@@ -571,6 +571,14 @@ export function AkceSprava({
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Celkem pozvaných - menší číslo u tlačítek, velké karty níž patří
+              třem hromádkám, které mají pod sebou sloupce jmen. */}
+          {detail.id && (
+            <span className="rounded-pill border border-line bg-field px-3.5 py-2 text-xs font-heading font-semibold text-muted">
+              Pozváno <strong className="text-ink tabular-nums">{souhrn.pozvano}</strong>
+              {' · '}odesláno <strong className="text-ink tabular-nums">{souhrn.odeslano}</strong>
+            </span>
+          )}
           {akce.map((a) => (
             <a
               key={a.id}
@@ -620,27 +628,19 @@ export function AkceSprava({
       </div>
 
       {/* VELKÁ ČÍSLA NA PRVNÍ POHLED (zadání 29. 11. 2026: „pojďme ještě
-          udělat ty čísla větší, ať svítí na první obrazovce, kolik dorazí,
-          kolik pozvaných a kolik nedorazí"). Stojí nad záložkami, takže je
-          vidět z každé z nich. Pod číslem drobným písmem to, co se k němu
-          váže - kolik se ještě čeká, kolik pozvánek odešlo, kolik lidí
-          odpovědělo. */}
+          udělat ty čísla větší, ať svítí na první obrazovce"). Trojice sedí
+          jedna ku jedné nad sloupci jmen níž - stejné pořadí i barvy
+          („no ale pod číslem pozváno je sloupec nedorazí"). Kolik je pozvaných
+          celkem, stojí jako menší číslo nahoře u tlačítek. */}
       {detail.id && (
         <div className="grid gap-3 grid-cols-3">
           {[
             {
               popis: 'Dorazí',
               hodnota: souhrn.dorazi,
-              pod: ceka.length > 0 ? `čeká se na ${ceka.length}` : 'všichni odpověděli',
+              pod: `z ${souhrn.pozvano} pozvaných`,
               barva: 'border-brand-green/40 bg-brand-green/10',
               cislo: 'text-brand-greenDeep',
-            },
-            {
-              popis: 'Pozváno',
-              hodnota: souhrn.pozvano,
-              pod: `odesláno ${souhrn.odeslano}`,
-              barva: 'border-line bg-field',
-              cislo: 'text-ink',
             },
             {
               popis: 'Nedorazí',
@@ -648,6 +648,13 @@ export function AkceSprava({
               pod: `odpovědělo ${souhrn.odpovedelo}`,
               barva: 'border-line bg-dangerTint',
               cislo: 'text-danger',
+            },
+            {
+              popis: 'Čeká se',
+              hodnota: ceka.length,
+              pod: 'ještě neodpovědělo',
+              barva: 'border-line bg-field',
+              cislo: 'text-ink',
             },
           ].map((k) => (
             <div
