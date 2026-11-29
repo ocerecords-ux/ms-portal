@@ -10,6 +10,8 @@ import { zapisZalozeniProjektu } from '@/lib/projektLogServer';
 import { nazevProjektuVelky } from '@/lib/nazevProjektu';
 import { zalozKanalProjektu } from '@/lib/kanalProjektuServer';
 import { noveIdProjektu } from '@/lib/projektId';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
+import { prelozit, prelozitS } from '@/lib/jazyk';
 
 /**
  * Založení projektu v portálu (zadání 10. 9. 2026: "teď potřebuju, aby šlo
@@ -62,12 +64,16 @@ export async function POST(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
     if (!session || !canEditProjectMeta(session.user.role)) {
-      return NextResponse.json({ error: 'Nemáte oprávnění zakládat projekty.' }, { status: 403 });
+      return odpovedChyby('chybaApi.bezOpravneni', 403);
     }
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      // Vety u jednotlivych poli si pise schema vys a jdou ven bez klice jako
+      // dosud (vzor davky 7ah); bez nich odejde obecna hlaska klicem.
+      const zod = parsed.error.issues[0]?.message;
+      if (zod) return NextResponse.json({ error: zod }, { status: 400 });
+      return odpovedChyby('chybaApi.neplatnaData', 400);
     }
     const d = parsed.data;
 
@@ -79,7 +85,7 @@ export async function POST(req: NextRequest) {
         where: { id: d.companyId },
         select: { name: true, driveFolderUrl: true },
       });
-      if (!firma) return NextResponse.json({ error: 'Vybraná firma neexistuje.' }, { status: 400 });
+      if (!firma) return odpovedChyby('chybaApi.firmaNeexistuje', 400);
       companyName = firma.name;
       slozkaFirmy = firma.driveFolderUrl;
     }
@@ -89,7 +95,7 @@ export async function POST(req: NextRequest) {
     if (herciIds.length > 0) {
       const nalezeni = await prisma.user.count({ where: { id: { in: herciIds }, role: 'HEREC' } });
       if (nalezeni !== herciIds.length) {
-        return NextResponse.json({ error: 'Některý z vybraných herců neexistuje.' }, { status: 400 });
+        return odpovedChyby('chybaApi.herecNeexistuje', 400);
       }
     }
 
@@ -98,13 +104,13 @@ export async function POST(req: NextRequest) {
         where: { id: d.klientUserId, role: 'CLIENT' },
         select: { id: true },
       });
-      if (!klient) return NextResponse.json({ error: 'Vybraný klient neexistuje.' }, { status: 400 });
+      if (!klient) return odpovedChyby('chybaApi.klientNeexistuje', 400);
     }
 
     if (d.projectType) {
       const polozka = await prisma.priceListItem.findUnique({ where: { name: d.projectType } });
       if (!polozka) {
-        return NextResponse.json({ error: 'Typ projektu musí být položka z ceníku.' }, { status: 400 });
+        return odpovedChyby('chybaApi.typProjektuZCeniku', 400);
       }
     }
 
@@ -114,7 +120,7 @@ export async function POST(req: NextRequest) {
     if (d.pageCount !== undefined && d.pageCount !== '') {
       const n = Number(d.pageCount);
       if (!Number.isFinite(n) || n < 0) {
-        return NextResponse.json({ error: 'Počet normostran musí být číslo.' }, { status: 400 });
+        return odpovedChyby('chybaApi.pocetNormostranCislo', 400);
       }
       pageCount = Math.round(n);
     }
@@ -123,11 +129,24 @@ export async function POST(req: NextRequest) {
     // doplni rucne. Prijit o zadani projektu kvuli Disku by bylo horsi.
     let driveUrl: string | null = null;
     let varovaniDisk: string | null = null;
+    /**
+     * Klic k varovani (davka 7ai). Varovani neprochazi odpovedChyby - projekt
+     * vznikl, takze odpoved neni chybova - a klic proto jde ven vedle vety:
+     * obrazovka si ho dosadi do `novyProjekt.varovaniDisk`. Duvod od Google
+     * Disku klic nema, neni to veta portalu.
+     */
+    let varovaniDiskKlic: string | null = null;
+    let varovaniDiskHodnoty: Record<string, string> | undefined;
     if (d.zalozitSlozku !== false) {
       if (!slozkaFirmy) {
-        varovaniDisk = companyName
-          ? `Firma ${companyName} nemá v portálu vyplněný odkaz na svou složku, takže složku projektu nešlo založit.`
-          : 'Bez vybrané firmy nejde složku projektu založit.';
+        if (companyName) {
+          varovaniDiskKlic = 'chybaApi.firmaBezOdkazuNaSlozkuS';
+          varovaniDiskHodnoty = { firma: companyName };
+          varovaniDisk = prelozitS('cs', varovaniDiskKlic, varovaniDiskHodnoty);
+        } else {
+          varovaniDiskKlic = 'chybaApi.bezFirmyNejdeSlozka';
+          varovaniDisk = prelozit('cs', varovaniDiskKlic);
+        }
       } else {
         const vysledek = await vytvorSlozkuProjektu(slozkaFirmy, d.name);
         if ('chyba' in vysledek) varovaniDisk = vysledek.chyba;
@@ -183,10 +202,17 @@ export async function POST(req: NextRequest) {
       jmeno: session.user.name || session.user.email,
     }).catch(() => undefined);
 
-    return NextResponse.json({ id: projekt.caflouProjectId, varovaniDisk }, { status: 201 });
+    return NextResponse.json(
+      { id: projekt.caflouProjectId, varovaniDisk, varovaniDiskKlic, varovaniDiskHodnoty },
+      { status: 201 },
+    );
   } catch (err) {
     console.error('POST /api/admin/projekty selhalo:', err);
-    const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Projekt se nepodařilo založit (${message}).` }, { status: 500 });
+    // Technicky duvod jde do znacky bez klice (vzor davky 7s); kdyz zadny
+    // neni, odejde veta portalu sama.
+    const message = err instanceof Error ? err.message : '';
+    return message
+      ? odpovedChybyS('chybaApi.zalozeniProjektuNezdariloS', { zprava: message }, 500)
+      : odpovedChyby('chybaApi.zalozeniProjektuNezdarilo', 500);
   }
 }

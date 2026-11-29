@@ -109,6 +109,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7af | 26. 11. | Hlášky rout Návodů a Procesů klíčem — `api/admin/navody/**` (3 routy, 2 obrazovky) a k tomu důvod z `lib/storage.ts`, který chodil na obrazovku hotový česky; dvanáctá agenda z `api/admin/**` | [x] |
 | 7ag | 27. 11. | Hlášky rout žádostí o údaje klíčem — `api/admin/pozvanky-udaju/**` (2 routy, 2 obrazovky); třináctá agenda z `api/admin/**` | [x] |
 | 7ah | 28. 11. | Hlášky rout upomínek klíčem — `api/admin/upominky/**` (3 routy, 1 obrazovka) a k tomu důvod z `lib/upominkyServer.ts`, který chodil na obrazovku hotový česky; čtrnáctá agenda z `api/admin/**` | [x] |
+| 7ai | 29. 11. | Hlášky rout projektů klíčem — `api/admin/projekty/**` (2 routy, 2 obrazovky) a k tomu varování o složce na Disku, které chodilo na obrazovku hotové česky; patnáctá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2670,6 +2671,66 @@ oprava jako u smazání návodu v 7af a zrušení žádosti v 7ag). Teď se při
 v `error: '…'` — největší kusy jsou projekty (8), ceník (8), licence (7),
 vzory zpráv (6), vzory natáčení (6), Instagram (6) a hlavičky sloupců (6).
 Dál po agendách, jedna za večer.
+
+### Dávka 7ai je HOTOVÁ (29. 11. 2026)
+
+**Patnáctá agenda z `api/admin/**`: zakládání a mazání projektu.** Vzor pořád
+z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **2 routy, 2 obrazovky, 12 přepsaných
+míst a slovník +11 klíčů**. `chybaApi.bezOpravneni` (2×) a
+`chybaApi.neplatnaData` už ve slovníku byly z dávek 7o–7ah.
+
+**Routy:** `projekty` (POST — projekt vzniká v portálu od odchodu z Caflou)
+a `projekty/[id]` (DELETE — smazání, případně s archivací navázaných věcí).
+
+**Nové klíče:** `chybaApi.projektNenalezen`, `chybaApi.firmaNeexistuje`,
+`chybaApi.herecNeexistuje`, `chybaApi.klientNeexistuje`,
+`chybaApi.typProjektuZCeniku`, `chybaApi.pocetNormostranCislo`,
+`chybaApi.zalozeniProjektuNezdarilo` a `…NezdariloS`,
+`chybaApi.smazaniProjektuNedokonceno`, `chybaApi.firmaBezOdkazuNaSlozkuS`
+a `chybaApi.bezFirmyNejdeSlozka`.
+
+**Termíny podle obrazovky zakládacího formuláře** (tak to má `novyProjekt.*`
+od dávky 7b, do slovníčku se nic nepřidávalo): klient = customer, herci =
+narrators, normostrany = standard pages, ceník = price list.
+
+**Varování o složce na Disku není chyba, a přesto chodilo česky.** Projekt se
+založí i tehdy, když složku na Google Disku založit nejde — odpověď je `201`
+a vedle `id` jde `varovaniDisk`, které si obrazovka dosazuje do
+`novyProjekt.varovaniDisk`. Dvě z těch vět si psala routa sama, takže
+`odpovedChyby` na ně nesedí (odpověď není chybová): klíč proto jde ven vedle
+věty jako `varovaniDiskKlic` (+ `varovaniDiskHodnoty` pro značku `{firma}`)
+a `NovyProjektForm` si ho přečte stejným `hlaskaChyby`, jen mu podstrčí tahle
+tři pole. Čeština zůstává zdrojem pravdy — věta se do odpovědi vyrábí přes
+`prelozit('cs', …)`.
+
+**Smazání se seznamem překážek klíč nedostalo, schválně** — stejné rozhodnutí
+jako u firem v dávce 7y: když na projektu něco visí, routa posílá `409`
+s polem `prekazky` a `SmazatSPrekazkami` si celou větu skládá sám
+z `mazani.nejdeRovnouSmazat` a `mazani.visiNaNem` (překážky mají vlastní klíče
+od dávky 7j). Česká věta v `error` je tam jen jako záloha pro toho, kdo na
+routu sáhne jinak.
+
+**Co se NEDĚLALO (schválně, stejně jako v 7s–7ah):**
+
+1. **Hlášky ze `zod` schématu** — povinný název projektu má vlastní větu
+   („Vyplňte název projektu.") a jde ven bez klíče jako dosud. Routa se proto
+   rozdělila na dvě větve: s větou ze schématu odejde ta, bez ní
+   `odpovedChyby('chybaApi.neplatnaData', 400)`.
+2. **Technický důvod od Google Disku** (`vysledek.chyba`
+   z `lib/googleDrive.ts`, `err.message` u `500`) — to není věta portálu, ale
+   hlášení cizí služby. Jde na obrazovku bez klíče, stejně jako `{zprava}`
+   v `chybaApi.ulozeniNezdariloS` od dávky 7s. `lib/googleDrive.ts` se proto
+   nesahalo — volá ho i objednávka a přenos projektu.
+3. **Název projektu** (`nazevProjektuVelky`, `Projekt {id}` jako záloha) — to
+   jsou DATA (pravidlo 4).
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+
+**Co zbývá v `api/admin/**`:** po projektech zůstává **86 českých hlášek**
+v `error: '…'` — největší kusy jsou ceník (8), licence (7), vzory zpráv (6),
+vzory natáčení (6), Instagram (6) a hlavičky sloupců (6). Dál po agendách,
+jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

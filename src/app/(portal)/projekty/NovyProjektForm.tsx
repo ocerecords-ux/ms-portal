@@ -12,6 +12,7 @@ import { VyberHercu } from './VyberHercu';
 import { VyberPole } from '@/components/VyberPole';
 import { DatumPole } from '@/components/DatumPole';
 import { kodJazyka } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { useJazyk, usePreklad } from '../components/JazykProvider';
 
 /**
@@ -169,12 +170,20 @@ export function NovyProjektForm({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('novyProjekt.nepovedlo'));
+        setChyba(hlaskaChyby(data, t, t('novyProjekt.nepovedlo')));
         return;
       }
       if (data?.varovaniDisk) {
-        // Projekt vznikl, jen slozka na Disku ne - at to nezapadne.
-        setVarovani(data.varovaniDisk);
+        // Projekt vznikl, jen slozka na Disku ne - at to nezapadne. Kdyz routa
+        // posle i klic (davka 7ai), ukaze se veta v jazyku listy; duvod od
+        // Google Disku klic nema a jde dal, jak prisel.
+        setVarovani(
+          hlaskaChyby(
+            { error: data.varovaniDisk, klic: data.varovaniDiskKlic, hodnoty: data.varovaniDiskHodnoty },
+            t,
+            data.varovaniDisk,
+          ),
+        );
         router.refresh();
         return;
       }

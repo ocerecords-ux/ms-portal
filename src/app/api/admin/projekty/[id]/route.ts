@@ -6,6 +6,7 @@ import { canEditProjectMeta } from '@/lib/roles';
 import { popisPrekazek, prekazkyProjektu } from '@/lib/mazani';
 import { jeZpusobSmazani } from '@/lib/archiv';
 import { odstranProjekt } from '@/lib/archivServer';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * Smazání projektu (zadání 10. 9. 2026: "potřeboval bych, aby šly smazat
@@ -33,14 +34,14 @@ export const dynamic = 'force-dynamic';
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getServerSession(authOptions);
   if (!session || !canEditProjectMeta(session.user.role)) {
-    return NextResponse.json({ error: 'Nemáte oprávnění mazat projekty.' }, { status: 403 });
+    return odpovedChyby('chybaApi.bezOpravneni', 403);
   }
 
   const projekt = await prisma.projectMeta.findUnique({
     where: { caflouProjectId: params.id },
     select: { name: true, driveUrl: true },
   });
-  if (!projekt) return NextResponse.json({ error: 'Projekt nenalezen.' }, { status: 404 });
+  if (!projekt) return odpovedChyby('chybaApi.projektNenalezen', 404);
   const nazev = projekt.name || `Projekt ${params.id}`;
 
   const zpusob = req.nextUrl.searchParams.get('zpusob') ?? '';
@@ -74,9 +75,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
     return NextResponse.json({ smazano: true, slozka: projekt.driveUrl, ...vysledek });
   } catch (err) {
     console.error('Smazání projektu selhalo:', err);
-    return NextResponse.json(
-      { error: 'Smazání se nepodařilo dokončit, takže se nic nesmazalo.' },
-      { status: 409 },
-    );
+    return odpovedChyby('chybaApi.smazaniProjektuNedokonceno', 409);
   }
 }

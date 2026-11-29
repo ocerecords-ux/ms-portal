@@ -13359,6 +13359,59 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Mail neodešel.',
     en: 'The email was not sent.',
   },
+
+  /* Zalozeni a smazani projektu - routy `api/admin/projekty/**` (davka 7ai,
+     29. 11. 2026). Terminy podle obrazovky zakladaciho formulare: klient =
+     customer, herci = narrators, normostrany = standard pages, cenik = price
+     list (tak to ma `novyProjekt.*` od davky 7b). Veta „… nejde rovnou smazat,
+     visi na nem …" klic nema schvalne - stejne jako u firem v davce 7y si ji
+     obrazovka sklada sama z `mazani.*`, protoze zna i seznam prekazek.
+     `firmaBezOdkazuNaSlozkuS` a `bezFirmyNejdeSlozka` nejsou chyba, ale
+     varovani u zalozeneho projektu: routa je posila vedle klice a obrazovka je
+     dosazuje do `novyProjekt.varovaniDisk`. Technicky duvod od Google Disku jde
+     na obrazovku dal bez klice - neni to veta portalu (stejne jako duvod od
+     posty v davce 7ah). */
+  'chybaApi.projektNenalezen': { cs: 'Projekt nenalezen.', en: 'Project not found.' },
+  'chybaApi.firmaNeexistuje': {
+    cs: 'Vybraná firma neexistuje.',
+    en: 'The selected company does not exist.',
+  },
+  'chybaApi.herecNeexistuje': {
+    cs: 'Některý z vybraných herců neexistuje.',
+    en: 'One of the selected narrators does not exist.',
+  },
+  'chybaApi.klientNeexistuje': {
+    cs: 'Vybraný klient neexistuje.',
+    en: 'The selected customer does not exist.',
+  },
+  'chybaApi.typProjektuZCeniku': {
+    cs: 'Typ projektu musí být položka z ceníku.',
+    en: 'The project type has to be an item from the price list.',
+  },
+  'chybaApi.pocetNormostranCislo': {
+    cs: 'Počet normostran musí být číslo.',
+    en: 'The number of standard pages has to be a number.',
+  },
+  'chybaApi.zalozeniProjektuNezdarilo': {
+    cs: 'Projekt se nepodařilo založit.',
+    en: 'The project could not be created.',
+  },
+  'chybaApi.zalozeniProjektuNezdariloS': {
+    cs: 'Projekt se nepodařilo založit ({zprava}).',
+    en: 'The project could not be created ({zprava}).',
+  },
+  'chybaApi.smazaniProjektuNedokonceno': {
+    cs: 'Smazání se nepodařilo dokončit, takže se nic nesmazalo.',
+    en: 'The deletion could not be completed, so nothing was deleted.',
+  },
+  'chybaApi.firmaBezOdkazuNaSlozkuS': {
+    cs: 'Firma {firma} nemá v portálu vyplněný odkaz na svou složku, takže složku projektu nešlo založit.',
+    en: 'The company {firma} has no link to its folder filled in in the portal, so the project folder could not be created.',
+  },
+  'chybaApi.bezFirmyNejdeSlozka': {
+    cs: 'Bez vybrané firmy nejde složku projektu založit.',
+    en: 'Without a selected company the project folder cannot be created.',
+  },
 };
 
 /**
