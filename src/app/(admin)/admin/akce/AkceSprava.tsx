@@ -23,7 +23,7 @@ import {
   type PolozkaNakupu,
   type PozvankaPrehled,
 } from '@/lib/akce';
-import { JINE, tlacitkaPanelu, type HlaskaPrehled } from '@/lib/akcePanel';
+import { JINE, sekcePanelu, type HlaskaPrehled } from '@/lib/akcePanel';
 import { FormularPozvanky } from '@/app/pozvanka/[token]/FormularPozvanky';
 
 /**
@@ -165,7 +165,7 @@ export function AkceSprava({
   const [panelPrijemci, setPanelPrijemci] = useState<string[]>(panelPrijemciAkce);
   /** Náhled tlačítek na iPadu - počítá se ze stejných dat jako samotný panel. */
   const nahledTlacitek = useMemo(
-    () => tlacitkaPanelu(nakup, panelExtra.split('\n').map((r) => r.trim()).filter(Boolean)),
+    () => sekcePanelu(nakup, panelExtra.split('\n').map((r) => r.trim()).filter(Boolean)),
     [nakup, panelExtra],
   );
 
@@ -1343,19 +1343,35 @@ export function AkceSprava({
               </label>
               <div className="flex flex-col gap-1.5">
                 <span className={popisek}>Jak to bude na iPadu vypadat</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {[...nahledTlacitek, JINE].map((t) => (
-                    <span
-                      key={t}
-                      className="rounded-lg border border-brand-green/40 bg-brand-green/10 px-3 py-2 text-xs font-heading font-semibold text-brand-greenDeep"
-                    >
-                      {t}
-                    </span>
+                <div className="flex flex-col gap-2">
+                  {nahledTlacitek.map((sek) => (
+                    <div key={sek.nazev} className="flex flex-col gap-1">
+                      <span className="text-[10px] font-heading uppercase tracking-wide text-muted">
+                        {sek.nazev}
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {sek.tlacitka.map((t) => (
+                          <span
+                            key={t}
+                            className="rounded-lg border border-brand-green/40 bg-brand-green/10 px-3 py-2 text-xs font-heading font-semibold text-brand-greenDeep"
+                          >
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   ))}
+                  <span className="self-start rounded-lg border border-line bg-field px-3 py-2 text-xs font-heading font-semibold text-muted">
+                    {JINE}
+                  </span>
                 </div>
                 <p className="text-xs font-body text-muted m-0">
-                  Položky z nákupu se slučují do skupin — cukroví, dort i vánočka jsou jedno
-                  tlačítko Dezerty. Co se do žádné skupiny netrefí, zůstane pod svým jménem.
+                  Panel je rozdělený na <strong className="font-heading text-ink">pití</strong>{' '}
+                  a <strong className="font-heading text-ink">jídlo</strong>. U jídla se položky
+                  slučují do skupin — cukroví, dort i vánočka jsou jedno tlačítko Dezerty.
+                  Tvrdý alkohol se neslučuje: Pálenka, Whiskey, Rum i Vodka mají tlačítko
+                  každý svoje. Co se do žádné skupiny netrefí, zůstane pod svým jménem
+                  v Ostatním.
                 </p>
               </div>
             </div>

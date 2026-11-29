@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { JINE } from '@/lib/akcePanel';
+import { JINE, type SekcePanelu } from '@/lib/akcePanel';
 
 /**
  * TLAČÍTKA U STOLU (zadání 29. 11. 2026: „jednoduchá tlačítka na iPad, který
@@ -12,13 +12,17 @@ import { JINE } from '@/lib/akcePanel';
  * přes půl obrazovky, bez potvrzovacích dialogů a bez jakéhokoliv zadávání -
  * jedno klepnutí a hotovo. Potvrzení se ukáže přes celou plochu na tři
  * vteřiny, aby bylo vidět i z metru.
+ *
+ * PITÍ A JÍDLO ZVLÁŠŤ (zadání 29. 11. 2026: „rozděl to na tom panelu na
+ * pití a jídlo"). Dvacet tlačítek v jedné hromadě se očima neprohledá;
+ * ve dvou sloupcích ano.
  */
 export function PanelTlacitek({
   token,
-  tlacitka,
+  sekce,
 }: {
   token: string;
-  tlacitka: string[];
+  sekce: SekcePanelu[];
 }) {
   const [posilam, setPosilam] = useState<string | null>(null);
   const [hotovo, setHotovo] = useState<string | null>(null);
@@ -72,28 +76,35 @@ export function PanelTlacitek({
         </p>
       )}
 
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-3">
-        {tlacitka.map((t) => (
-          <button
-            key={t}
-            type="button"
-            disabled={posilam !== null}
-            onClick={() => posli(t)}
-            className="rounded-card border-2 border-brand-green/50 bg-brand-green/10 text-ink font-heading font-semibold text-2xl sm:text-3xl px-4 py-10 cursor-pointer active:bg-brand-green active:text-onAccent disabled:opacity-50 transition-colors"
-          >
-            {t}
-          </button>
-        ))}
+      {sekce.map((s) => (
+        <section key={s.nazev} className="flex flex-col gap-3">
+          <h2 className="font-heading font-semibold text-lg uppercase tracking-wide text-muted m-0">
+            {s.nazev}
+          </h2>
+          <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+            {s.tlacitka.map((t) => (
+              <button
+                key={t}
+                type="button"
+                disabled={posilam !== null}
+                onClick={() => posli(t)}
+                className="rounded-card border-2 border-brand-green/50 bg-brand-green/10 text-ink font-heading font-semibold text-xl sm:text-2xl px-3 py-8 cursor-pointer active:bg-brand-green active:text-onAccent disabled:opacity-50 transition-colors"
+              >
+                {t}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
 
-        <button
-          type="button"
-          disabled={posilam !== null}
-          onClick={() => setJineOtevrene((o) => !o)}
-          className="rounded-card border-2 border-line bg-field text-muted font-heading font-semibold text-2xl sm:text-3xl px-4 py-10 cursor-pointer disabled:opacity-50"
-        >
-          {JINE}
-        </button>
-      </div>
+      <button
+        type="button"
+        disabled={posilam !== null}
+        onClick={() => setJineOtevrene((o) => !o)}
+        className="rounded-card border-2 border-line bg-field text-muted font-heading font-semibold text-xl sm:text-2xl px-4 py-6 cursor-pointer disabled:opacity-50"
+      >
+        {JINE}
+      </button>
 
       {jineOtevrene && (
         <div className="flex flex-col gap-3 rounded-card border border-line bg-surface p-4">

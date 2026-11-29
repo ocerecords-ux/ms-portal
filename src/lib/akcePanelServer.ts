@@ -6,8 +6,10 @@ import {
   JINE,
   ocistiExtraTlacitka,
   ocistiPrijemce,
+  sekcePanelu,
   tlacitkaPanelu,
   type HlaskaPrehled,
+  type SekcePanelu,
 } from '@/lib/akcePanel';
 import { sendDosloEmail } from '@/lib/email';
 import { jazykPodleEmailu } from '@/lib/jazykPrijemce';
@@ -68,7 +70,8 @@ export type { HlaskaPrehled };
 export type PanelAkce = {
   id: string;
   nazev: string;
-  tlacitka: string[];
+  /** Pití, jídlo, ostatní (29. 11. 2026) - prázdné části se nevracejí. */
+  sekce: SekcePanelu[];
 };
 
 /** Co má iPad ukázat. Null = odkaz neplatí. */
@@ -82,7 +85,7 @@ export async function panelPodleTokenu(token: string): Promise<PanelAkce | null>
     return {
       id: akce.id,
       nazev: akce.nazev,
-      tlacitka: tlacitkaPanelu(ocistiNakup(akce.nakup), ocistiExtraTlacitka(akce.panelExtra)),
+      sekce: sekcePanelu(ocistiNakup(akce.nakup), ocistiExtraTlacitka(akce.panelExtra)),
     };
   } catch (err) {
     console.error('Panel se nepodařilo načíst:', err);

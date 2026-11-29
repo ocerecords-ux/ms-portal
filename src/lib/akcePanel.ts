@@ -15,36 +15,53 @@ import { type PolozkaNakupu } from '@/lib/akce';
  * vynechává - hotel u stolu nedojde.
  */
 
-type Skupina = { nazev: string; slova: string[] };
+export type Castka = 'piti' | 'jidlo' | 'ostatni';
+type Skupina = { nazev: string; kam: Castka; slova: string[] };
 
 /**
- * Pořadí je pořadí na iPadu: nejdřív pití, pak jídlo, nakonec věci kolem
- * stolu. Slova jsou kmeny bez háčků, hledá se v nich podřetězec - stejná
- * logika jako u odhadů v lib/akce.ts.
+ * Pořadí je pořadí na iPadu. Panel je rozdělený na PITÍ a JÍDLO (zadání
+ * 29. 11. 2026: „rozděl to na tom panelu na pití a jídlo"), zbytek kolem
+ * stolu spadne do Ostatního.
+ *
+ * TVRDÝ ALKOHOL SE NESLUČUJE (zadání 29. 11. 2026: „položka tvrdý alkohol
+ * je tam zbytečná, rozdělme to podle typu - Pálenka, Whiskey, Rum, Vodka").
+ * U jídla dává slučování smysl - dort i cukroví jsou dezert a doplňují se
+ * stejně. U tvrdého je to naopak: kdo jde pro rum, nepřinese vodku.
+ *
+ * Slova jsou kmeny bez háčků, hledá se v nich podřetězec - stejná logika
+ * jako u odhadů v lib/akce.ts.
  */
 const SKUPINY: Skupina[] = [
-  { nazev: 'Pivo', slova: ['piv', 'beer'] },
-  { nazev: 'Víno', slova: ['vin', 'wine', 'sekt', 'prosecco', 'bublink', 'champagne'] },
-  {
-    nazev: 'Tvrdý alkohol',
-    slova: ['whiskey', 'whisky', 'rum', 'gin', 'vodka', 'tequila', 'destilat', 'palenk', 'slivovic', 'becherovka', 'likér', 'liker'],
-  },
-  { nazev: 'Nealko', slova: ['nealko', 'limo', 'kofol', 'cola', 'dzus', 'juice', 'vod', 'mineralk'] },
-  { nazev: 'Káva a čaj', slova: ['kav', 'coffee', 'caj', 'tea'] },
-  { nazev: 'Led', slova: ['led', 'ice'] },
-  { nazev: 'Chlebíčky', slova: ['chlebic', 'jednohub', 'canape'] },
-  { nazev: 'Uzeniny', slova: ['sunk', 'salam', 'uzenin', 'prosciutto', 'slanin', 'klobas', 'parek', 'parky', 'spekac'] },
-  { nazev: 'Sýry', slova: ['syr', 'cheese', 'hermelin', 'eidam'] },
-  { nazev: 'Maso', slova: ['maso', 'steak', 'gril', 'kure', 'veprov', 'hovez', 'ryb', 'losos', 'kapr'] },
-  { nazev: 'Pečivo', slova: ['peciv', 'chleb', 'rohlik', 'baget', 'housk'] },
-  { nazev: 'Přílohy', slova: ['brambor', 'hranolk', 'ryze', 'testovin'] },
-  { nazev: 'Zelenina a ovoce', slova: ['salat', 'zelenin', 'okurk', 'rajc', 'paprik', 'ovoc', 'jablk', 'hrozn'] },
-  { nazev: 'Slané', slova: ['chips', 'orisk', 'tycink', 'slan', 'popcorn', 'krekr'] },
-  { nazev: 'Dezerty', slova: ['dezert', 'zakus', 'dort', 'kolac', 'cukrovi', 'sladk', 'bonbon', 'cokolad', 'vanock'] },
-  { nazev: 'Dipy a omáčky', slova: ['dip', 'omack', 'kecup', 'tatark', 'horcic'] },
-  { nazev: 'Polévka', slova: ['polevk'] },
-  { nazev: 'Ubrousky', slova: ['ubrous', 'servitk'] },
-  { nazev: 'Nádobí', slova: ['kelim', 'sklenic', 'talir', 'pribor', 'brcka'] },
+  // --- pití ---
+  { nazev: 'Pivo', kam: 'piti', slova: ['piv', 'beer'] },
+  { nazev: 'Víno', kam: 'piti', slova: ['vin', 'wine'] },
+  { nazev: 'Sekt', kam: 'piti', slova: ['sekt', 'prosecco', 'bublink', 'champagne', 'sampan'] },
+  { nazev: 'Pálenka', kam: 'piti', slova: ['palenk', 'slivovic', 'hruskovic', 'merunkovic', 'destilat'] },
+  { nazev: 'Whiskey', kam: 'piti', slova: ['whiskey', 'whisky', 'bourbon'] },
+  { nazev: 'Rum', kam: 'piti', slova: ['rum'] },
+  { nazev: 'Vodka', kam: 'piti', slova: ['vodka'] },
+  { nazev: 'Gin', kam: 'piti', slova: ['gin'] },
+  { nazev: 'Tequila', kam: 'piti', slova: ['tequila'] },
+  { nazev: 'Likér', kam: 'piti', slova: ['liker', 'becherovka', 'fernet'] },
+  { nazev: 'Nealko', kam: 'piti', slova: ['nealko', 'limo', 'kofol', 'cola', 'dzus', 'juice'] },
+  { nazev: 'Voda', kam: 'piti', slova: ['vod', 'mineralk'] },
+  { nazev: 'Káva a čaj', kam: 'piti', slova: ['kav', 'coffee', 'caj', 'tea'] },
+  { nazev: 'Led', kam: 'piti', slova: ['led', 'ice'] },
+  // --- jídlo ---
+  { nazev: 'Chlebíčky', kam: 'jidlo', slova: ['chlebic', 'jednohub', 'canape'] },
+  { nazev: 'Uzeniny', kam: 'jidlo', slova: ['sunk', 'salam', 'uzenin', 'prosciutto', 'slanin', 'klobas', 'parek', 'parky', 'spekac'] },
+  { nazev: 'Sýry', kam: 'jidlo', slova: ['syr', 'cheese', 'hermelin', 'eidam'] },
+  { nazev: 'Maso', kam: 'jidlo', slova: ['maso', 'steak', 'gril', 'kure', 'veprov', 'hovez', 'ryb', 'losos', 'kapr'] },
+  { nazev: 'Pečivo', kam: 'jidlo', slova: ['peciv', 'chleb', 'rohlik', 'baget', 'housk'] },
+  { nazev: 'Přílohy', kam: 'jidlo', slova: ['brambor', 'hranolk', 'ryze', 'testovin'] },
+  { nazev: 'Zelenina a ovoce', kam: 'jidlo', slova: ['salat', 'zelenin', 'okurk', 'rajc', 'paprik', 'ovoc', 'jablk', 'hrozn'] },
+  { nazev: 'Slané', kam: 'jidlo', slova: ['chips', 'orisk', 'tycink', 'slan', 'popcorn', 'krekr'] },
+  { nazev: 'Dezerty', kam: 'jidlo', slova: ['dezert', 'zakus', 'dort', 'kolac', 'cukrovi', 'sladk', 'bonbon', 'cokolad', 'vanock'] },
+  { nazev: 'Dipy a omáčky', kam: 'jidlo', slova: ['dip', 'omack', 'kecup', 'tatark', 'horcic'] },
+  { nazev: 'Polévka', kam: 'jidlo', slova: ['polevk'] },
+  // --- kolem stolu ---
+  { nazev: 'Ubrousky', kam: 'ostatni', slova: ['ubrous', 'servitk'] },
+  { nazev: 'Nádobí', kam: 'ostatni', slova: ['kelim', 'sklenic', 'talir', 'pribor', 'brcka'] },
 ];
 
 /** Co u stolu nedojde - hotel se nedoplňuje přinesením bedny. */
@@ -58,12 +75,23 @@ function bezHacku(text: string): string {
     .trim();
 }
 
+/**
+ * KRÁTKÉ KMENY JEN NA ZAČÁTKU SLOVA. „rum", „gin", „led" nebo „vod" se
+ * trefí doprostřed spousty nevinných slov (originál, sledě, průvodce),
+ * a tlačítko Gin u originální bagety by bylo k smíchu. Delší kmeny jsou
+ * dost specifické na to, aby stačil podřetězec kdekoliv.
+ */
+function sediSlovo(text: string, slovo: string): boolean {
+  if (slovo.length > 3) return text.includes(slovo);
+  return new RegExp(`(^|[^a-z0-9])${slovo}`).test(text);
+}
+
 /** Do jaké skupiny položka patří. Null = patří k stolu, ale skupinu nemá. */
-export function skupinaPolozky(nazev: string): string | null {
+export function skupinaPolozky(nazev: string): { nazev: string; kam: Castka } | null {
   const text = bezHacku(nazev);
   if (!text) return null;
   for (const s of SKUPINY) {
-    if (s.slova.some((slovo) => text.includes(slovo))) return s.nazev;
+    if (s.slova.some((slovo) => sediSlovo(text, slovo))) return { nazev: s.nazev, kam: s.kam };
   }
   return null;
 }
@@ -91,12 +119,16 @@ export function ocistiExtraTlacitka(vstup: unknown): string[] {
   return hotove;
 }
 
+/** Jedna část panelu - pití, jídlo, zbytek. */
+export type SekcePanelu = { nazev: string; tlacitka: string[] };
+
 /**
- * Seznam tlačítek pro iPad: skupiny ze seznamu nákupu v pořadí podle SKUPINY,
- * pak položky bez skupiny pod svým jménem, nakonec vlastní tlačítka navíc.
- * Duplicity se vyhazují - pořadatel může napsat „Led" i když už v nákupu je.
+ * Tlačítka pro iPad rozdělená na pití, jídlo a ostatní. Skupiny jdou
+ * v pořadí podle SKUPINY, pak položky bez skupiny pod svým jménem, nakonec
+ * vlastní tlačítka navíc. Duplicity se vyhazují - pořadatel může napsat
+ * „Led", i když už v nákupu je. Prázdné části se nevracejí.
  */
-export function tlacitkaPanelu(nakup: PolozkaNakupu[], extra: string[]): string[] {
+export function sekcePanelu(nakup: PolozkaNakupu[], extra: string[]): SekcePanelu[] {
   const zeSkupin = new Set<string>();
   const bezSkupiny: string[] = [];
 
@@ -104,7 +136,7 @@ export function tlacitkaPanelu(nakup: PolozkaNakupu[], extra: string[]): string[
     if (!patriNaStul(p.nazev)) continue;
     const skupina = skupinaPolozky(p.nazev);
     if (skupina) {
-      zeSkupin.add(skupina);
+      zeSkupin.add(skupina.nazev);
       continue;
     }
     const nazev = p.nazev.trim().slice(0, 40);
@@ -113,12 +145,25 @@ export function tlacitkaPanelu(nakup: PolozkaNakupu[], extra: string[]): string[
     }
   }
 
-  const serazene = SKUPINY.filter((s) => zeSkupin.has(s.nazev)).map((s) => s.nazev);
-  const vysledek = [...serazene, ...bezSkupiny];
+  const podleCasti = (kam: Castka) =>
+    SKUPINY.filter((s) => s.kam === kam && zeSkupin.has(s.nazev)).map((s) => s.nazev);
+
+  const ostatni = [...podleCasti('ostatni'), ...bezSkupiny];
   for (const e of extra) {
-    if (!vysledek.some((v) => v.toLowerCase() === e.toLowerCase())) vysledek.push(e);
+    const uz = [...podleCasti('piti'), ...podleCasti('jidlo'), ...ostatni];
+    if (!uz.some((v) => v.toLowerCase() === e.toLowerCase())) ostatni.push(e);
   }
-  return vysledek.slice(0, 40);
+
+  return [
+    { nazev: 'Pití', tlacitka: podleCasti('piti') },
+    { nazev: 'Jídlo', tlacitka: podleCasti('jidlo') },
+    { nazev: 'Ostatní', tlacitka: ostatni.slice(0, 40) },
+  ].filter((s) => s.tlacitka.length > 0);
+}
+
+/** Všechna tlačítka za sebou - na ověření, že přišlo něco, co na panelu je. */
+export function tlacitkaPanelu(nakup: PolozkaNakupu[], extra: string[]): string[] {
+  return sekcePanelu(nakup, extra).flatMap((s) => s.tlacitka);
 }
 
 /** Zaškrtnutí příjemců - pole id uživatelů, očištěné. */

@@ -38,7 +38,7 @@ export default async function StrankaPanelu({ params }: { params: { token: strin
           </p>
         </header>
 
-        <PanelTlacitek token={params.token} tlacitka={panel.tlacitka} />
+        <PanelTlacitek token={params.token} sekce={panel.sekce} />
       </div>
     </main>
   );
