@@ -610,6 +610,55 @@ export function AkceSprava({
         </div>
       </div>
 
+      {/* VELKÁ ČÍSLA NA PRVNÍ POHLED (zadání 29. 11. 2026: „pojďme ještě
+          udělat ty čísla větší, ať svítí na první obrazovce, kolik dorazí,
+          kolik pozvaných a kolik nedorazí"). Stojí nad záložkami, takže je
+          vidět z každé z nich. Pod číslem drobným písmem to, co se k němu
+          váže - kolik se ještě čeká, kolik pozvánek odešlo, kolik lidí
+          odpovědělo. */}
+      {detail.id && (
+        <div className="grid gap-3 grid-cols-3">
+          {[
+            {
+              popis: 'Dorazí',
+              hodnota: souhrn.dorazi,
+              pod: ceka.length > 0 ? `čeká se na ${ceka.length}` : 'všichni odpověděli',
+              barva: 'border-brand-green/40 bg-brand-green/10',
+              cislo: 'text-brand-greenDeep',
+            },
+            {
+              popis: 'Pozváno',
+              hodnota: souhrn.pozvano,
+              pod: `odesláno ${souhrn.odeslano}`,
+              barva: 'border-line bg-field',
+              cislo: 'text-ink',
+            },
+            {
+              popis: 'Nedorazí',
+              hodnota: souhrn.nedorazi,
+              pod: `odpovědělo ${souhrn.odpovedelo}`,
+              barva: 'border-line bg-dangerTint',
+              cislo: 'text-danger',
+            },
+          ].map((k) => (
+            <div
+              key={k.popis}
+              className={`rounded-card border px-3 py-3 sm:px-4 sm:py-4 flex flex-col items-center text-center gap-1 ${k.barva}`}
+            >
+              <span className="text-[11px] sm:text-xs font-heading font-semibold uppercase tracking-wide text-muted">
+                {k.popis}
+              </span>
+              <strong
+                className={`font-heading font-semibold tabular-nums leading-none text-4xl sm:text-5xl ${k.cislo}`}
+              >
+                {k.hodnota}
+              </strong>
+              <span className="text-[11px] font-body text-muted">{k.pod}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       {detail.id && (
         <div className="flex items-center gap-1.5 flex-wrap border-b border-line pb-3">
           {[
