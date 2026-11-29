@@ -9,6 +9,9 @@ import {
   smiSpravovatAkce,
 } from '@/lib/akceServer';
 import { ocistiNakup } from '@/lib/akce';
+import { ocistiExtraTlacitka } from '@/lib/akcePanel';
+import { adresaPanelu, hlaskyAkce, zajistiPanelToken } from '@/lib/akcePanelServer';
+import { qrSvg } from '@/lib/qr';
 import { AkceSprava } from './AkceSprava';
 
 /**
@@ -50,10 +53,23 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
   const vybranaId = searchParams.id || (akce[0] as { id?: string } | undefined)?.id || null;
   const vybrana = (akce as { id: string }[]).find((a) => a.id === vybranaId) ?? null;
 
-  const [pozvanky, kandidati] = await Promise.all([
+  const [pozvanky, kandidati, panelToken, hlasky] = await Promise.all([
     vybrana ? pozvankyAkce(vybrana.id) : Promise.resolve([]),
     kandidatiNaPozvanku(),
+    // Odkaz na panel u stolu vzniká při prvním otevření akce (29. 11. 2026) -
+    // pořadatel nemá co zapínat, jen si vezme QR kód.
+    vybrana ? zajistiPanelToken(vybrana.id) : Promise.resolve(null),
+    vybrana ? hlaskyAkce(vybrana.id) : Promise.resolve([]),
   ]);
+
+  const panelOdkaz = panelToken ? adresaPanelu(panelToken) : null;
+  /**
+   * QR kód se kreslí na serveru (lib/qr.ts, stejný jako na instalační
+   * stránce) - iPad se k panelu dostane naskenováním, bez ťukání dlouhé
+   * adresy. Když se nepovede, zůstane aspoň odkaz; kvůli obrázku se
+   * obrazovka neshodí.
+   */
+  const panelQr = panelOdkaz ? await qrSvg(panelOdkaz).catch(() => null) : null;
 
   const a = vybrana as
     | {
@@ -68,6 +84,7 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
         odpovedDo: Date | null;
         otazky?: unknown;
         nakup?: unknown;
+        panelExtra?: unknown;
       }
     | null;
 
@@ -93,6 +110,10 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
       nakupAkce={ocistiNakup(a?.nakup ?? [])}
       pozvanky={pozvanky}
       kandidati={kandidati}
+      panelOdkaz={panelOdkaz}
+      panelQr={panelQr}
+      panelExtraAkce={ocistiExtraTlacitka(a?.panelExtra ?? []).join('\n')}
+      hlasky={hlasky}
     />
   );
 }

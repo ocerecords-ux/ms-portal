@@ -1272,6 +1272,23 @@ export const SLOVNIK_EMAILU: Record<string, { cs: string; en: string }> = {
     cs: 'Kdyby se vám to na poslední chvíli nevyšlo, dejte prosím vědět — odpověď jde v pozvánce přepsat.',
     en: 'If something comes up at the last minute, please let us know — you can rewrite your reply in the invitation.',
   },
+
+  /* PANEL U STOLU (29. 11. 2026) - hláška z iPadu, že něco došlo. */
+  'mail.akceDoslo.stitek': { cs: 'Došlo u stolu', en: 'Running out' },
+  'mail.akceDoslo.predmet': { cs: 'Došlo: {polozka} — {nazev}', en: 'Running out: {polozka} — {nazev}' },
+  'mail.akceDoslo.preheader': {
+    cs: 'Někdo u stolu zmáčkl tlačítko: {polozka}.',
+    en: 'Someone pressed the button at the table: {polozka}.',
+  },
+  'mail.akceDoslo.uvod': {
+    cs: 'Někdo u stolu zmáčkl tlačítko. Tohle došlo:',
+    en: 'Someone pressed the button at the table. This has run out:',
+  },
+  'mail.akceDoslo.tlacitko': { cs: 'Otevřít přehled akce', en: 'Open the event overview' },
+  'mail.akceDoslo.ticho': {
+    cs: 'Na tutéž položku pošleme další hlášku nejdřív za deset minut — ať se maily nehromadí, když tlačítko zmáčkne víc lidí.',
+    en: 'We will send another alert for the same item in ten minutes at the earliest — so the inbox stays calm when several people press the button.',
+  },
 };
 
 /** Přeloží klíč pošty. Co ve slovníku není, projde česky - a je to vidět. */

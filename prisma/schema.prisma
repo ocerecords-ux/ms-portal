@@ -6290,6 +6290,18 @@ model Akce {
   /// se - jinak by zastaraly při každé nové odpovědi.
   nakup     Json?
 
+  /// PANEL U STOLU (zadání 29. 11. 2026: „jednoduchá tlačítka na iPad, který
+  /// bude stát u jídla a pití - když něco dojde, může to libovolný člověk
+  /// zmáčknout a dojde to vybraným osobám z týmu").
+  ///
+  /// Otevřený odkaz jako u pozvánek: iPad u stolu se nepřihlašuje a mačká na
+  /// něj kdokoliv. Vzniká až ve chvíli, kdy si ho pořadatel vyžádá - akce,
+  /// která panel nepoužívá, žádný odkaz nemá.
+  panelToken String? @unique
+  /// Tlačítka navíc k těm, co se poskládají ze seznamu nákupu (zadání:
+  /// „vzal bych to ze seznamu nákupního + můžeme něco dopsat"). Pole názvů.
+  panelExtra Json?
+
   /// Kdo akci založil - jméno do patičky mailu a do přehledu.
   zalozilId    String?
   zalozilJmeno String?
@@ -6298,6 +6310,31 @@ model Akce {
   updatedAt DateTime @updatedAt
 
   pozvanky PozvankaNaAkci[]
+  hlasky   HlaskaPanelu[]
+}
+
+/// JEDNO ZMÁČKNUTÍ TLAČÍTKA U STOLU (29. 11. 2026).
+///
+/// Ukládá se i to, co se nerozeslalo: když během deseti minut zmáčkne totéž
+/// tlačítko pět lidí, mail odejde jednou, ale v přehledu je vidět, že se po
+/// tom ptalo pět lidí - to je samo o sobě informace.
+model HlaskaPanelu {
+  id     String @id @default(cuid())
+  akceId String
+  akce   Akce   @relation(fields: [akceId], references: [id], onDelete: Cascade)
+
+  /// Název tlačítka, jak ho ten člověk viděl („Pivo", „Dezerty", „Led").
+  polozka String
+  /// Vlastní text z tlačítka „Něco jiného".
+  poznamka String?
+  /// Odešla kvůli téhle hlášce pošta? Při opakovaném mačkání ne.
+  poslanoAt DateTime?
+  /// Kdy to někdo doplnil - odškrtává se v administraci.
+  vyrizenoAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([akceId, createdAt])
 }
 
 /// JEDNA POZVÁNKA = JEDEN ČLOVĚK = JEDEN ODKAZ.

@@ -23,6 +23,7 @@ import {
   type PolozkaNakupu,
   type PozvankaPrehled,
 } from '@/lib/akce';
+import { JINE, tlacitkaPanelu, type HlaskaPrehled } from '@/lib/akcePanel';
 import { FormularPozvanky } from '@/app/pozvanka/[token]/FormularPozvanky';
 
 /**
@@ -109,6 +110,10 @@ export function AkceSprava({
   pozvanky,
   kandidati,
   nakupAkce,
+  panelOdkaz,
+  panelQr,
+  panelExtraAkce,
+  hlasky,
 }: {
   akce: { id: string; nazev: string }[];
   vybrana: Detail | null;
@@ -116,6 +121,11 @@ export function AkceSprava({
   pozvanky: PozvankaPrehled[];
   kandidati: Kandidat[];
   nakupAkce: PolozkaNakupu[];
+  /** Adresa pro iPad u stolu (29. 11. 2026) a její QR kód (hotové SVG). */
+  panelOdkaz: string | null;
+  panelQr: string | null;
+  panelExtraAkce: string;
+  hlasky: HlaskaPrehled[];
 }) {
   const router = useRouter();
   const [detail, setDetail] = useState<Detail>(vybrana ?? PRAZDNA);
@@ -144,6 +154,16 @@ export function AkceSprava({
     jednotka: 'ks',
     proKoho: PRO_VSECHNY,
   });
+  /**
+   * PANEL U STOLU (29. 11. 2026). Tlačítka se skládají ze seznamu nákupu ve
+   * skupinách; tohle je to, co se k nim dopisuje ručně - jedno na řádek.
+   */
+  const [panelExtra, setPanelExtra] = useState(panelExtraAkce);
+  /** Náhled tlačítek na iPadu - počítá se ze stejných dat jako samotný panel. */
+  const nahledTlacitek = useMemo(
+    () => tlacitkaPanelu(nakup, panelExtra.split('\n').map((r) => r.trim()).filter(Boolean)),
+    [nakup, panelExtra],
+  );
 
   /**
    * ZÁLOŽKY (zadání 26. 11. 2026: „vůbec to není přehledné, musíme
@@ -329,6 +349,18 @@ export function AkceSprava({
   }
 
   /** Uložení nákupního seznamu. Pošle se jen on, zbytek akce se nedotkne. */
+  /** Tlačítka navíc se ukládají při odkliknutí z pole - jako nákupní tabulka. */
+  async function ulozPanelExtra() {
+    if (!detail.id) return;
+    if (panelExtra === panelExtraAkce) return;
+    await fetch(`/api/admin/akce/${detail.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ panelExtra }),
+    }).catch(() => null);
+    router.refresh();
+  }
+
   async function ulozNakup(seznam: PolozkaNakupu[]) {
     setNakup(seznam);
     if (!detail.id) return;
@@ -1214,6 +1246,114 @@ export function AkceSprava({
               ti, kdo ještě neodpověděli, rozpočítají v poměru, v jakém odpověděli ostatní. Změny se
               ukládají samy.
             </p>
+          </section>
+
+          {/* PANEL U STOLU (zadání 29. 11. 2026: „jednoduchá tlačítka na iPad,
+              který bude stát u jídla a pití a když něco dojde, tak to může
+              libovolný člověk zmáčknout a dojde to vybraným osobám z týmu").
+              Tlačítka se skládají ze seznamu nákupu ve skupinách, ať jich na
+              iPadu není milion; sem se jen dopisují ta navíc. */}
+          <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
+            <h2 className="font-heading font-semibold text-base text-ink m-0">
+              Panel u stolu (iPad)
+            </h2>
+            <p className="text-sm font-body text-muted m-0">
+              Postav k jídlu a pití iPad s touhle stránkou. Kdokoliv klepne na to, co došlo,
+              a hláška přijde mailem i do zvonku všem, kdo spravují akce. Na tutéž položku
+              pošleme další hlášku nejdřív za deset minut, ať se maily nehromadí.
+            </p>
+
+            {panelOdkaz ? (
+              <div className="grid gap-4 sm:grid-cols-[auto,1fr] items-start">
+                {panelQr && (
+                  <div
+                    aria-label="QR kód na panel u stolu"
+                    className="w-[160px] rounded-lg bg-white p-2 [&>svg]:w-full [&>svg]:h-auto [&>svg]:block"
+                    dangerouslySetInnerHTML={{ __html: panelQr }}
+                  />
+                )}
+                <div className="flex flex-col gap-2 min-w-0">
+                  <code className="text-sm font-body text-ink bg-field border border-line rounded-lg px-3 py-2 break-all">
+                    {panelOdkaz}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(panelOdkaz);
+                      setHlaska('Odkaz na panel je ve schránce.');
+                    }}
+                    className="self-start rounded-lg border border-line px-3 py-2 text-xs font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
+                  >
+                    Zkopírovat odkaz
+                  </button>
+                  <p className="text-xs font-body text-muted m-0">
+                    Na iPadu odkaz otevři v Safari a dej „Přidat na plochu" — pustí se na celou
+                    obrazovku. Přihlašování stránka nechce.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm font-body text-muted m-0">Akci nejdřív ulož.</p>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="flex flex-col gap-1.5">
+                <span className={popisek}>Tlačítka navíc (jedno na řádek)</span>
+                <textarea
+                  value={panelExtra}
+                  onChange={(e) => setPanelExtra(e.target.value)}
+                  onBlur={() => void ulozPanelExtra()}
+                  rows={5}
+                  placeholder={'Led\nPrázdné sklenice\nUklidit stůl'}
+                  className={`${pole} resize-y`}
+                />
+              </label>
+              <div className="flex flex-col gap-1.5">
+                <span className={popisek}>Jak to bude na iPadu vypadat</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {[...nahledTlacitek, JINE].map((t) => (
+                    <span
+                      key={t}
+                      className="rounded-lg border border-brand-green/40 bg-brand-green/10 px-3 py-2 text-xs font-heading font-semibold text-brand-greenDeep"
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+                <p className="text-xs font-body text-muted m-0">
+                  Položky z nákupu se slučují do skupin — cukroví, dort i vánočka jsou jedno
+                  tlačítko Dezerty. Co se do žádné skupiny netrefí, zůstane pod svým jménem.
+                </p>
+              </div>
+            </div>
+
+            {hlasky.length > 0 && (
+              <div className="flex flex-col gap-1.5">
+                <span className={popisek}>Co už u stolu došlo</span>
+                <ul className="list-none p-0 m-0 flex flex-col gap-1 max-h-[220px] overflow-y-auto">
+                  {hlasky.map((h) => (
+                    <li
+                      key={h.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-line bg-field px-3 py-2"
+                    >
+                      <span className="text-sm font-body text-ink">
+                        {h.polozka}
+                        {h.poznamka ? `: ${h.poznamka}` : ''}
+                      </span>
+                      <span className="text-xs font-body text-muted tabular-nums">
+                        {new Intl.DateTimeFormat('cs-CZ', {
+                          timeZone: 'Europe/Prague',
+                          day: 'numeric',
+                          month: 'numeric',
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }).format(new Date(h.kdy))}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
           </>
           )}

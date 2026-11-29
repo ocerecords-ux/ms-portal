@@ -4825,3 +4825,81 @@ export async function sendPripomenutiAkceEmail(input: PripomenutiAkceInput) {
 
   return overOdeslani(vysledekPosty, 'sendPripomenutiAkceEmail');
 }
+
+/* ------------------------------------------------------------------ *
+ * DOŠLO U STOLU (zadání 29. 11. 2026: „jednoduchá tlačítka na iPad… když
+ * něco dojde, tak to může libovolný člověk zmáčknout a dojde to vybraným
+ * osobám z týmu").
+ *
+ * Mail je schválně strohý: jedno velké slovo, čas a odkaz. Člověk ho čte
+ * v chodbě na telefonu a potřebuje vědět jen, co má přinést.
+ * ------------------------------------------------------------------ */
+
+type DosloInput = {
+  to: string;
+  jmenoPrijemce: string | null;
+  nazevAkce: string;
+  polozka: string;
+  poznamka?: string | null;
+  kdy: Date;
+  odkaz: string;
+  jazyk?: Jazyk;
+};
+
+export function buildDosloHtml(input: DosloInput): string {
+  const jazyk = input.jazyk ?? 'cs';
+  const cas = new Intl.DateTimeFormat(jazyk === 'en' ? 'en-GB' : 'cs-CZ', {
+    timeZone: 'Europe/Prague',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(input.kdy);
+  return emailShell({
+    jazyk,
+    tag: prelozitEmail(jazyk, 'mail.akceDoslo.stitek'),
+    preheader: prelozitEmailS(jazyk, 'mail.akceDoslo.preheader', { polozka: input.polozka }),
+    body: `
+    <span class="badge">${prelozitEmail(jazyk, 'mail.akceDoslo.stitek')}</span>
+    <h2>${escapeHtml(input.polozka)}</h2>
+    <p>${prelozitEmail(jazyk, 'mail.akceDoslo.uvod')}</p>
+    ${input.poznamka ? `<p><strong>${escapeHtml(input.poznamka)}</strong></p>` : ''}
+
+    <table role="presentation" class="field-table">
+      <tr><th>${escapeHtml(input.nazevAkce)}</th><td>${escapeHtml(cas)}</td></tr>
+    </table>
+
+    <div class="cta-row">
+      <a href="${escapeHtml(input.odkaz)}" class="cta">${prelozitEmail(jazyk, 'mail.akceDoslo.tlacitko')}</a>
+    </div>
+    <p class="small">${prelozitEmail(jazyk, 'mail.akceDoslo.ticho')}</p>
+  `,
+  });
+}
+
+export async function sendDosloEmail(input: DosloInput) {
+  const transport = getTransport();
+  if (!transport) return { sent: false, reason: 'SMTP_NOT_CONFIGURED' as const };
+
+  const jazyk = input.jazyk ?? 'cs';
+  const vysledekPosty = await transport.sendMail({
+    ...odesilatelMediaspace(),
+    to: input.to,
+    subject: prelozitEmailS(jazyk, 'mail.akceDoslo.predmet', {
+      polozka: input.polozka,
+      nazev: input.nazevAkce,
+    }),
+    text: [
+      pozdravPosty(jazyk, input.jmenoPrijemce),
+      '',
+      prelozitEmail(jazyk, 'mail.akceDoslo.uvod'),
+      input.polozka,
+      input.poznamka ?? '',
+      '',
+      input.odkaz,
+    ]
+      .filter((r) => r !== '')
+      .join('\n'),
+    html: buildDosloHtml(input),
+  });
+
+  return overOdeslani(vysledekPosty, 'sendDosloEmail');
+}
