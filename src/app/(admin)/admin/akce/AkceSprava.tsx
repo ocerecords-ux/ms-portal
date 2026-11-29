@@ -23,7 +23,7 @@ import {
   type PolozkaNakupu,
   type PozvankaPrehled,
 } from '@/lib/akce';
-import { JINE, sekcePanelu, type HlaskaPrehled } from '@/lib/akcePanel';
+import { JINE, lahvePolozky, sekcePanelu, type HlaskaPrehled } from '@/lib/akcePanel';
 import { FormularPozvanky } from '@/app/pozvanka/[token]/FormularPozvanky';
 
 /**
@@ -363,6 +363,21 @@ export function AkceSprava({
       body: JSON.stringify({ panelExtra }),
     }).catch(() => null);
     router.refresh();
+  }
+
+  /** Nákupní seznam do schránky - do mailu, do zprávy, na papír. */
+  function seznamDoSchranky(): string {
+    return nakup
+      .map((polozka) => {
+        const pocet = pocetProCil(pozvanky, polozka.proKoho);
+        const kolik = mnozstviPolozky(polozka.naOsobu, pocet.jiste);
+        const lahve = lahvePolozky(polozka.nazev, polozka.jednotka, kolik);
+        const mnozstvi = lahve
+          ? `${lahve.pocet}× ${lahve.objem} l (${kolik} ${polozka.jednotka})`
+          : `${kolik} ${polozka.jednotka}`;
+        return `${polozka.koupeno ? '[x]' : '[ ]'} ${polozka.nazev} — ${mnozstvi}`;
+      })
+      .join('\n');
   }
 
   /** Zaškrtnutí příjemce se ukládá hned - je to přepínač, ne formulář. */
@@ -1077,6 +1092,105 @@ export function AkceSprava({
 
           {vidimZalozku === 'nakup' && (
           <>
+          {/* NÁKUPNÍ SEZNAM S ODŠKRTÁVÁNÍM (zadání 29. 11. 2026: „udělej mi
+              přehledný nákupní seznam s checklistem, ať si můžu odškrtávat,
+              co máme. Ale u alkoholu musíme zohlednit i množství").
+              Tabulka níž je plánování - kolik čeho na osobu; tohle je to, co
+              si člověk vezme do obchodu. Odškrtnutí se drží u akce, ne
+              v prohlížeči: nakupuje víc lidí a každý má vidět, co už je. */}
+          {nakup.length > 0 && (
+          <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="font-heading font-semibold text-base text-ink m-0">Nákupní seznam</h2>
+              <span className="flex items-center gap-3 flex-wrap">
+                <span className="text-xs font-body text-muted tabular-nums">
+                  Hotovo {nakup.filter((p) => p.koupeno).length} z {nakup.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(seznamDoSchranky());
+                    setHlaska('Nákupní seznam je ve schránce.');
+                  }}
+                  className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
+                >
+                  Zkopírovat seznam
+                </button>
+                {nakup.some((p) => p.koupeno) && (
+                  <button
+                    type="button"
+                    onClick={() => void ulozNakup(nakup.map((p) => ({ ...p, koupeno: false })))}
+                    className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-muted hover:border-brand-purple transition-colors"
+                  >
+                    Zrušit odškrtání
+                  </button>
+                )}
+              </span>
+            </div>
+
+            <ul className="list-none p-0 m-0 grid gap-1.5 sm:grid-cols-2">
+              {nakup.map((polozka) => {
+                const pocet = pocetProCil(pozvanky, polozka.proKoho);
+                const kolik = mnozstviPolozky(polozka.naOsobu, pocet.jiste);
+                const strop = mnozstviPolozky(polozka.naOsobu, pocet.strop);
+                const lahve = lahvePolozky(polozka.nazev, polozka.jednotka, kolik);
+                return (
+                  <li key={polozka.id}>
+                    <label
+                      className={`flex items-start gap-3 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+                        polozka.koupeno
+                          ? 'border-brand-green/40 bg-brand-green/10'
+                          : 'border-line bg-field hover:border-brand-purple'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(polozka.koupeno)}
+                        onChange={() =>
+                          void ulozNakup(
+                            nakup.map((x) =>
+                              x.id === polozka.id ? { ...x, koupeno: !x.koupeno } : x,
+                            ),
+                          )
+                        }
+                        className="mt-0.5 w-5 h-5 accent-brand-green cursor-pointer shrink-0"
+                      />
+                      <span className="flex flex-col gap-0.5 min-w-0">
+                        <span
+                          className={`font-heading font-semibold text-sm ${
+                            polozka.koupeno ? 'text-muted line-through' : 'text-ink'
+                          }`}
+                        >
+                          {polozka.nazev}
+                        </span>
+                        <span className="text-xs font-body text-muted tabular-nums">
+                          <strong className="font-heading text-ink">
+                            {lahve ? `${lahve.pocet}× ${lahve.objem} l` : `${kolik} ${polozka.jednotka}`}
+                          </strong>
+                          {lahve ? ` (${kolik} ${polozka.jednotka} celkem)` : ''}
+                          {strop > kolik ? ` · strop ${strop} ${polozka.jednotka}` : ''}
+                        </span>
+                        <span className="text-[11px] font-body text-muted">
+                          {popisCile(otazky, polozka.proKoho)} — {pocet.jiste}
+                          {pocet.strop > pocet.jiste ? `/${pocet.strop}` : ''} lidí
+                        </span>
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+
+            <p className="text-xs font-body text-muted m-0">
+              Tučné číslo je to, co kupuješ. U vína a tvrdého se litry přepočítávají na lahve{' '}
+              <strong className="font-heading text-ink">z celkového množství</strong>, ne na osobu —
+              čtvrt litru krát šestnáct lidí jsou čtyři litry, tedy šest lahví, ne šest lahví na
+              hlavu. Zaokrouhluje se nahoru, načatou lahev obchod neprodá. Odškrtnutí vidí všichni,
+              kdo akci spravují.
+            </p>
+          </section>
+          )}
+
           {/* 4. CO NAKOUPIT (zadání 26. 11. 2026: „odhad, kolik toho nakoupit…
               plánovač jídla - napíšu položku, třeba šunka, a vedle mi to
               udělá odhad, kolik toho koupit celkem").

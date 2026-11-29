@@ -373,6 +373,13 @@ export type PolozkaNakupu = {
    * pořadatel přepíše, příznak zmizí a portál do čísla už nemluví.
    */
   odhad?: boolean;
+  /**
+   * ODŠKRTNUTO V NÁKUPNÍM SEZNAMU (29. 11. 2026: „udělej mi přehledný
+   * nákupní seznam s checklistem, ať si můžu odškrtávat, co máme").
+   * Drží se u akce, ne v prohlížeči - nakupuje víc lidí a každý má vidět,
+   * co už je koupené.
+   */
+  koupeno?: boolean;
 };
 
 export function novyKlicPolozky(): string {
@@ -407,6 +414,7 @@ export function ocistiNakup(vstup: unknown): PolozkaNakupu[] {
       jednotka: String(r.jednotka ?? '').trim().slice(0, 20),
       proKoho: String(r.proKoho ?? PRO_VSECHNY).trim().slice(0, 200) || PRO_VSECHNY,
       odhad: r.odhad === true,
+      koupeno: r.koupeno === true,
     });
   }
   return hotove;

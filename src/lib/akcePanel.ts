@@ -166,6 +166,42 @@ export function tlacitkaPanelu(nakup: PolozkaNakupu[], extra: string[]): string[
   return sekcePanelu(nakup, extra).flatMap((s) => s.tlacitka);
 }
 
+/**
+ * KOLIK LAHVÍ (zadání 29. 11. 2026: „u alkoholu musíme zohlednit i
+ * množství" — a hned nato „ne že každý vypije 14 lahví").
+ *
+ * POČÍTÁ SE Z CELKU, NE Z DÁVKY NA OSOBU. Dávka na osobu je dvě deci;
+ * lahve se kupují na celý večer. Čtvrt litru krát šestnáct lidí jsou čtyři
+ * litry, tedy šest lahví - ne šest lahví na hlavu.
+ *
+ * Zaokrouhluje se nahoru: obchod načatou lahev neprodá.
+ */
+const OBJEM_LAHVE: Record<string, number> = {
+  'Víno': 0.75,
+  Sekt: 0.75,
+  'Pálenka': 0.7,
+  Whiskey: 0.7,
+  Rum: 0.7,
+  Vodka: 0.7,
+  Gin: 0.7,
+  Tequila: 0.7,
+  'Likér': 0.5,
+};
+
+export function lahvePolozky(
+  nazev: string,
+  jednotka: string,
+  celkem: number,
+): { pocet: number; objem: number } | null {
+  const jedn = bezHacku(jednotka);
+  if (jedn !== 'l' && jedn !== 'litr' && jedn !== 'litry' && jedn !== 'litru') return null;
+  if (!(celkem > 0)) return null;
+  const skupina = skupinaPolozky(nazev);
+  const objem = skupina ? OBJEM_LAHVE[skupina.nazev] : undefined;
+  if (!objem) return null;
+  return { pocet: Math.ceil(celkem / objem), objem };
+}
+
 /** Zaškrtnutí příjemců - pole id uživatelů, očištěné. */
 export function ocistiPrijemce(vstup: unknown): string[] {
   if (!Array.isArray(vstup)) return [];
