@@ -9,7 +9,7 @@ import {
   smiSpravovatAkce,
 } from '@/lib/akceServer';
 import { ocistiNakup } from '@/lib/akce';
-import { ocistiExtraTlacitka } from '@/lib/akcePanel';
+import { ocistiExtraTlacitka, ocistiPrijemce } from '@/lib/akcePanel';
 import { adresaPanelu, hlaskyAkce, zajistiPanelToken } from '@/lib/akcePanelServer';
 import { qrSvg } from '@/lib/qr';
 import { AkceSprava } from './AkceSprava';
@@ -85,6 +85,7 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
         otazky?: unknown;
         nakup?: unknown;
         panelExtra?: unknown;
+        panelPrijemci?: unknown;
       }
     | null;
 
@@ -113,6 +114,7 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
       panelOdkaz={panelOdkaz}
       panelQr={panelQr}
       panelExtraAkce={ocistiExtraTlacitka(a?.panelExtra ?? []).join('\n')}
+      panelPrijemciAkce={ocistiPrijemce(a?.panelPrijemci ?? [])}
       hlasky={hlasky}
     />
   );

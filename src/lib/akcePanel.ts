@@ -121,6 +121,18 @@ export function tlacitkaPanelu(nakup: PolozkaNakupu[], extra: string[]): string[
   return vysledek.slice(0, 40);
 }
 
+/** Zaškrtnutí příjemců - pole id uživatelů, očištěné. */
+export function ocistiPrijemce(vstup: unknown): string[] {
+  if (!Array.isArray(vstup)) return [];
+  const hotove: string[] = [];
+  for (const radek of vstup.slice(0, 60)) {
+    const id = String(radek ?? '').trim().slice(0, 40);
+    if (!id || hotove.includes(id)) continue;
+    hotove.push(id);
+  }
+  return hotove;
+}
+
 /** Tlačítko na volný text - vždycky poslední, ať se vejde i to, co nikdo nečekal. */
 export const JINE = 'Něco jiného';
 

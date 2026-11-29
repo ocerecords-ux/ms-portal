@@ -5,7 +5,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { smiSpravovatAkce } from '@/lib/akceServer';
 import { ocistiNakup, ocistiOtazky, datumZPrahy } from '@/lib/akce';
-import { ocistiExtraTlacitka } from '@/lib/akcePanel';
+import { ocistiExtraTlacitka, ocistiPrijemce } from '@/lib/akcePanel';
 import { odpovedChyby } from '@/lib/chybyApi';
 
 /** Úprava akce - viz ../route.ts. */
@@ -24,6 +24,8 @@ const schema = z.object({
   nakup: z.array(z.record(z.unknown())).max(100).optional(),
   /** Tlačítka navíc pro panel u stolu (29. 11. 2026) - jedno na řádek. */
   panelExtra: z.string().max(2000).nullable().optional(),
+  /** Komu chodí hlášky z panelu (29. 11. 2026) - pole id uživatelů. */
+  panelPrijemci: z.array(z.string().max(40)).max(60).optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
@@ -52,6 +54,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         ...(d.nakup !== undefined ? { nakup: ocistiNakup(d.nakup) } : {}),
         ...(d.panelExtra !== undefined
           ? { panelExtra: ocistiExtraTlacitka(d.panelExtra ?? '') }
+          : {}),
+        ...(d.panelPrijemci !== undefined
+          ? { panelPrijemci: ocistiPrijemce(d.panelPrijemci) }
           : {}),
       },
     });

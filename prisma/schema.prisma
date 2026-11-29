@@ -6301,6 +6301,10 @@ model Akce {
   /// Tlačítka navíc k těm, co se poskládají ze seznamu nákupu (zadání:
   /// „vzal bych to ze seznamu nákupního + můžeme něco dopsat"). Pole názvů.
   panelExtra Json?
+  /// KOMU HLÁŠKY CHODÍ (zadání 29. 11. 2026: „dodělej zaškrtávátka"). Pole
+  /// id uživatelů. Prázdno = všem, kdo mají na kartě *Spravuje akce* -
+  /// aby panel fungoval i u akce, kde to nikdo nenastavil.
+  panelPrijemci Json?
 
   /// Kdo akci založil - jméno do patičky mailu a do přehledu.
   zalozilId    String?

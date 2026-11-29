@@ -59,16 +59,25 @@ self.addEventListener('push', (event) => {
     data = {};
   }
 
-  const titulek = data.titulek || 'MS Chat';
+  /*
+   * UPOZORNENI UZ NENI JEN Z CHATU (29. 11. 2026: panel u stolu hlasi, ze
+   * neco doslo). Podle odkazu se pozna, odkud prislo - a podle toho se vezme
+   * ikona i vychozi titulek.
+   */
+  const odkazZBalicku = data.odkaz || '/chat';
+  const zChatu = String(odkazZBalicku).includes('/chat');
+  const ikona = zChatu ? '/ikony/chat-192.png' : '/ikony/portal-192.png';
+
+  const titulek = data.titulek || (zChatu ? 'MS Chat' : 'MS Portal');
   const nastaveni = {
     body: data.text || 'Nová zpráva',
-    icon: '/ikony/chat-192.png',
-    badge: '/ikony/chat-192.png',
+    icon: ikona,
+    badge: ikona,
     // Stejná značka = nové upozornění přepíše předchozí ze stejné
     // konverzace, aby se na zamčené obrazovce nekupil sloupec hlášek.
     tag: data.znacka || 'ms-chat',
     renotify: true,
-    data: { odkaz: data.odkaz || '/chat' },
+    data: { odkaz: odkazZBalicku },
   };
 
   /*
@@ -109,9 +118,19 @@ self.addEventListener('notificationclick', (event) => {
   const odkaz = (event.notification.data && event.notification.data.odkaz) || '/chat';
   const konverzace = konverzaceZOdkazu(odkaz);
 
+  /*
+   * JEN UPOZORNENI Z CHATU PATRI DO OKNA CHATU (29. 11. 2026). Hlasku
+   * z panelu u stolu by jinak chytlo otevrene okno chatu a prepsalo ho -
+   * clovek by prisel o rozepsanou zpravu. Kdyz odkaz do chatu nevede, bere
+   * se okno, ktere uz je na te adrese, jinak kterekoliv.
+   */
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (okna) => {
-      const okno = okna.find((o) => o.url.includes('/chat')) || okna[0];
+      const doChatu = String(odkaz).includes('/chat');
+      const cilovaCesta = String(odkaz).split('?')[0];
+      const okno = doChatu
+        ? okna.find((o) => o.url.includes('/chat')) || okna[0]
+        : okna.find((o) => o.url.includes(cilovaCesta)) || okna[0];
       if (!okno) return self.clients.openWindow(odkaz);
 
       if ('focus' in okno) await okno.focus();

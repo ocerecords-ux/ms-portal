@@ -2,19 +2,33 @@ import { randomBytes } from 'crypto';
 import { prisma } from '@/lib/db';
 import { zakladniAdresa } from '@/lib/aplikace';
 import { ocistiNakup } from '@/lib/akce';
-import { JINE, ocistiExtraTlacitka, tlacitkaPanelu, type HlaskaPrehled } from '@/lib/akcePanel';
+import {
+  JINE,
+  ocistiExtraTlacitka,
+  ocistiPrijemce,
+  tlacitkaPanelu,
+  type HlaskaPrehled,
+} from '@/lib/akcePanel';
 import { sendDosloEmail } from '@/lib/email';
 import { jazykPodleEmailu } from '@/lib/jazykPrijemce';
 import { notifyMany } from '@/lib/notifications';
+import { posliPush } from '@/lib/pushServer';
 
 /**
  * PANEL U STOLU - serverová část (zadání 29. 11. 2026: „jednoduchá tlačítka
  * na iPad, který bude stát u jídla a pití a když něco dojde, tak to může
  * libovolný člověk zmáčknout a dojde to vybraným osobám z týmu").
  *
- * KDO HLÁŠKY DOSTÁVÁ: lidé se zaškrtnutým *Spravuje akce* a ten, kdo akci
- * založil. Žádný další seznam se nenastavuje - kdo večírek chystá, ten ho
- * i doplňuje.
+ * KDO HLÁŠKY DOSTÁVÁ: zaškrtnutí lidé v kartě akce (29. 11. 2026: „dodělej
+ * zaškrtávátka"). Dokud nikdo zaškrtnutý není, jdou hlášky všem, kdo mají
+ * na kartě *Spravuje akce* - panel má fungovat i u akce, kde to nikdo
+ * nenastavil.
+ *
+ * TŘI CESTY NARÁZ: mail, zvonek v portálu a upozornění do telefonu
+ * (zadání 29. 11. 2026: „chci, ať se mi ukáže na mobilu přes web apku MS
+ * portálu a když kliknu na notifikaci, tak se mi ukáže, co chybí").
+ * Upozornění do telefonu chodí na zařízení, která si ho v portálu povolila;
+ * kdo si ho nepovolil, dostane aspoň mail.
  *
  * PROČ TICHO NA DESET MINUT: u stolu stojí deset lidí a pivo dojde jednou.
  * Kdyby každé zmáčknutí poslalo mail, přišlo by jich deset a jedenáctý už
@@ -78,13 +92,23 @@ export async function panelPodleTokenu(token: string): Promise<PanelAkce | null>
 
 type Prijemce = { id: string; email: string; name: string | null };
 
-/** Komu hlášky chodí: kdo spravuje akce, plus zakladatel té akce. */
-async function prijemciHlasek(zalozilId: string | null): Promise<Prijemce[]> {
+/**
+ * Komu hlášky chodí: zaškrtnutí lidé, a dokud nikdo zaškrtnutý není, všichni,
+ * kdo spravují akce, plus zakladatel té akce.
+ */
+async function prijemciHlasek(
+  zalozilId: string | null,
+  vybrani: string[],
+): Promise<Prijemce[]> {
+  const kde =
+    vybrani.length > 0
+      ? { active: true, id: { in: vybrani } }
+      : {
+          active: true,
+          OR: [{ spravujeAkce: true }, ...(zalozilId ? [{ id: zalozilId }] : [])],
+        };
   const lide = (await prisma.user.findMany({
-    where: {
-      active: true,
-      OR: [{ spravujeAkce: true }, ...(zalozilId ? [{ id: zalozilId }] : [])],
-    },
+    where: kde,
     select: { id: true, email: true, name: true },
   })) as { id: string; email: string | null; name: string | null }[];
 
@@ -113,9 +137,23 @@ export async function nahlasDosle(
   try {
     const akce = (await prisma.akce.findUnique({
       where: { panelToken: token },
-      select: { id: true, nazev: true, nakup: true, panelExtra: true, zalozilId: true },
+      select: {
+        id: true,
+        nazev: true,
+        nakup: true,
+        panelExtra: true,
+        panelPrijemci: true,
+        zalozilId: true,
+      },
     })) as
-      | { id: string; nazev: string; nakup: unknown; panelExtra: unknown; zalozilId: string | null }
+      | {
+          id: string;
+          nazev: string;
+          nakup: unknown;
+          panelExtra: unknown;
+          panelPrijemci: unknown;
+          zalozilId: string | null;
+        }
       | null;
     if (!akce) return { ok: false, duvod: 'neplatny-odkaz' };
 
@@ -148,17 +186,30 @@ export async function nahlasDosle(
 
     if (!poslat) return { ok: true, polozka: vybrana, poslano: false };
 
-    const prijemci = await prijemciHlasek(akce.zalozilId);
+    const prijemci = await prijemciHlasek(akce.zalozilId, ocistiPrijemce(akce.panelPrijemci));
     const odkaz = `${zakladniAdresa()}/admin/akce?id=${encodeURIComponent(akce.id)}`;
     const nadpis = text ? `${vybrana}: ${text}` : vybrana;
 
+    const vPortalu = `/admin/akce?id=${encodeURIComponent(akce.id)}`;
     await notifyMany(
       prijemci.map((p) => p.id),
       {
         kind: 'akce-doslo',
         title: `Došlo u stolu: ${nadpis}`,
         body: akce.nazev,
-        url: `/admin/akce?id=${encodeURIComponent(akce.id)}`,
+        url: vPortalu,
+      },
+    );
+
+    // Do telefonu. Značka je společná pro celou akci, takže se na zamčené
+    // obrazovce nekupí sloupec hlášek - poslední přepíše předchozí.
+    await posliPush(
+      prijemci.map((p) => p.id),
+      {
+        titulek: `Došlo: ${nadpis}`,
+        text: akce.nazev,
+        odkaz: vPortalu,
+        znacka: `akce-doslo-${akce.id}`,
       },
     );
 

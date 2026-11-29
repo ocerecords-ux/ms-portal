@@ -203,6 +203,7 @@ async function main() {
   await siteJenOndrejovi();
   await akceJenOndrejovi();
   await akceTakyPeterKarolinaHelca();
+  await panelHlaskyZatimOndrejovi();
   await zalozTechnickeParametry();
   await palubovkaJenOndrejovi();
   await zalozHistoriiPortalu();
@@ -526,6 +527,44 @@ async function akceTakyPeterKarolinaHelca() {
     console.log(`  akce: sekce zapnuta u dalsich ${vysledek.count} uctu`);
   } catch (err) {
     console.warn('  akce se nepodarilo zapnout produkci:', err);
+  }
+}
+
+/**
+ * HLÁŠKY Z PANELU U STOLU ZATÍM JEN ONDŘEJOVI (zadání 29. 11. 2026:
+ * „dodělej zaškrtávátka a zatím to zaškrtni mě").
+ *
+ * Jednorázově, ať to nemusí nikdo doklikávat; dál to řídí zaškrtávátka
+ * v kartě akce, záložka Co nakoupit. Akce, kde už někdo někoho zaškrtl,
+ * se nechají být - seed nemá přepisovat, co si pořadatel nastavil.
+ */
+async function panelHlaskyZatimOndrejovi() {
+  const ZNAMKA = 'panel-prijemci-2026-11-29';
+  try {
+    const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+    if (uz) return;
+    const ondrej = await prisma.user.findFirst({
+      where: { active: true, email: { startsWith: 'ondrej.cerny@', mode: 'insensitive' } },
+      select: { id: true },
+    });
+    if (!ondrej) {
+      console.log('  panel: Ondrejuv ucet nenalezen, prijemci se nechavaji prazdni');
+      return;
+    }
+    const akce = (await prisma.akce.findMany({
+      select: { id: true, panelPrijemci: true },
+    })) as { id: string; panelPrijemci: unknown }[];
+    let zmeneno = 0;
+    for (const a of akce) {
+      const uzNekdo = Array.isArray(a.panelPrijemci) && a.panelPrijemci.length > 0;
+      if (uzNekdo) continue;
+      await prisma.akce.update({ where: { id: a.id }, data: { panelPrijemci: [ondrej.id] } });
+      zmeneno += 1;
+    }
+    await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+    console.log(`  panel: hlasky u ${zmeneno} akci chodi zatim Ondrejovi`);
+  } catch (err) {
+    console.warn('  panel: prijemce se nepodarilo nastavit:', err);
   }
 }
 

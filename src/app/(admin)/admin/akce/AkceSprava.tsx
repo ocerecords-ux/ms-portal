@@ -113,6 +113,7 @@ export function AkceSprava({
   panelOdkaz,
   panelQr,
   panelExtraAkce,
+  panelPrijemciAkce,
   hlasky,
 }: {
   akce: { id: string; nazev: string }[];
@@ -125,6 +126,8 @@ export function AkceSprava({
   panelOdkaz: string | null;
   panelQr: string | null;
   panelExtraAkce: string;
+  /** Id lidí, kterým chodí hlášky z panelu. Prázdno = všem, kdo spravují akce. */
+  panelPrijemciAkce: string[];
   hlasky: HlaskaPrehled[];
 }) {
   const router = useRouter();
@@ -159,6 +162,7 @@ export function AkceSprava({
    * skupinách; tohle je to, co se k nim dopisuje ručně - jedno na řádek.
    */
   const [panelExtra, setPanelExtra] = useState(panelExtraAkce);
+  const [panelPrijemci, setPanelPrijemci] = useState<string[]>(panelPrijemciAkce);
   /** Náhled tlačítek na iPadu - počítá se ze stejných dat jako samotný panel. */
   const nahledTlacitek = useMemo(
     () => tlacitkaPanelu(nakup, panelExtra.split('\n').map((r) => r.trim()).filter(Boolean)),
@@ -359,6 +363,20 @@ export function AkceSprava({
       body: JSON.stringify({ panelExtra }),
     }).catch(() => null);
     router.refresh();
+  }
+
+  /** Zaškrtnutí příjemce se ukládá hned - je to přepínač, ne formulář. */
+  async function prepniPrijemce(id: string) {
+    const nove = panelPrijemci.includes(id)
+      ? panelPrijemci.filter((x) => x !== id)
+      : [...panelPrijemci, id];
+    setPanelPrijemci(nove);
+    if (!detail.id) return;
+    await fetch(`/api/admin/akce/${detail.id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ panelPrijemci: nove }),
+    }).catch(() => null);
   }
 
   async function ulozNakup(seznam: PolozkaNakupu[]) {
@@ -595,8 +613,17 @@ export function AkceSprava({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-start justify-between gap-3 flex-wrap">
+        {/* NADPIS JE NÁZEV AKCE (zadání 29. 11. 2026: „tady bych už měl být
+            na stránce té akce, takže by měl být název velkým"). Sekce se
+            jmenuje drobným písmem nad ním - z přehledu se stránka stala
+            stránkou jednoho večírku. */}
         <div>
-          <h1 className="font-heading font-semibold text-xl text-ink m-0">Akce a pozvánky</h1>
+          <span className="text-[11px] font-heading uppercase tracking-wide text-muted">
+            Akce a pozvánky
+          </span>
+          <h1 className="font-heading font-semibold text-2xl sm:text-3xl text-ink m-0 mt-0.5 uppercase">
+            {detail.id ? detail.nazev : 'Nová akce'}
+          </h1>
           <p className="text-sm font-body text-muted m-0 mt-1">
             Napište pozvánku, vyberte koho pozvat a rozešlete ji. Každý dostane vlastní odkaz
             s dotazníkem - účast, ubytování a co pije.
@@ -611,19 +638,21 @@ export function AkceSprava({
               {' · '}odesláno <strong className="text-ink tabular-nums">{souhrn.odeslano}</strong>
             </span>
           )}
-          {akce.map((a) => (
-            <a
-              key={a.id}
-              href={`/admin/akce?id=${encodeURIComponent(a.id)}`}
-              className={`rounded-pill border px-3.5 py-2 text-xs font-heading font-semibold no-underline transition-colors ${
-                a.id === detail.id
-                  ? 'border-brand-purple bg-brand-purple/10 text-brand-purple'
-                  : 'border-line text-muted hover:text-brand-purple hover:border-brand-purple'
-              }`}
-            >
-              {a.nazev}
-            </a>
-          ))}
+          {/* PŘEPÍNAČ JEN KDYŽ JE CO PŘEPÍNAT (29. 11. 2026: „je to podstránka,
+              defakto. Když kliknu na tu dočasnou ikonu, tak je to jen
+              zkratka"). U jediné akce by pilulka jen opakovala nadpis. */}
+          {akce.length > 1 &&
+            akce
+              .filter((a) => a.id !== detail.id)
+              .map((a) => (
+                <a
+                  key={a.id}
+                  href={`/admin/akce?id=${encodeURIComponent(a.id)}`}
+                  className="rounded-pill border border-line px-3.5 py-2 text-xs font-heading font-semibold text-muted no-underline hover:text-brand-purple hover:border-brand-purple transition-colors"
+                >
+                  {a.nazev}
+                </a>
+              ))}
           {/* POZVÁNÍ A ROZESLÁNÍ JE VŽDYCKY NAHOŘE (zadání 27. 11. 2026:
               „akce, kdy dávám lidi do pozvánek a posílám, musí být až ve
               vyskakovacím okně, ne v záložce. A chci to tlačítko mít vždy
@@ -645,6 +674,10 @@ export function AkceSprava({
               {nepozvani > 0 && <span className="tabular-nums opacity-80">{nepozvani}</span>}
             </button>
           )}
+          {/* NOVÁ AKCE UŽ TU NEVELÍ (29. 11. 2026: „novou akci udělám přes
+              odkaz Akce na horní liště až pak"). Tahle stránka je jeden
+              večírek; zakládání je drobný odkaz, ne druhé barevné tlačítko
+              vedle nadpisu. */}
           <button
             type="button"
             onClick={() => {
@@ -652,7 +685,7 @@ export function AkceSprava({
               setHlaska(null);
               setChyba(null);
             }}
-            className="rounded-pill bg-brand-purple text-white font-heading font-semibold text-xs px-3.5 py-2 border-0 cursor-pointer"
+            className="rounded-pill border border-line bg-transparent text-muted font-heading font-semibold text-xs px-3.5 py-2 cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors"
           >
             Nová akce
           </button>
@@ -1325,6 +1358,41 @@ export function AkceSprava({
                   tlačítko Dezerty. Co se do žádné skupiny netrefí, zůstane pod svým jménem.
                 </p>
               </div>
+            </div>
+
+            {/* KOMU TO CHODÍ (zadání 29. 11. 2026: „dodělej zaškrtávátka").
+                Nabízí se tým - hercům a klientům se o prázdné míse
+                neoznamuje. Dokud není nikdo zaškrtnutý, jdou hlášky všem,
+                kdo mají na kartě *Spravuje akce*. */}
+            <div className="flex flex-col gap-1.5">
+              <span className={popisek}>Komu chodí hlášky</span>
+              <div className="flex flex-wrap gap-1.5">
+                {kandidati
+                  .filter((k) => k.skupina === 'TYM')
+                  .map((k) => {
+                    const zaskrtnuty = panelPrijemci.includes(k.id);
+                    return (
+                      <button
+                        key={k.id}
+                        type="button"
+                        onClick={() => void prepniPrijemce(k.id)}
+                        className={`rounded-pill border px-3 py-1.5 text-xs font-heading font-semibold transition-colors ${
+                          zaskrtnuty
+                            ? 'border-brand-green bg-brand-green text-onAccent'
+                            : 'border-line text-muted hover:text-brand-purple hover:border-brand-purple'
+                        }`}
+                      >
+                        {zaskrtnuty ? '✓ ' : ''}
+                        {k.jmeno}
+                      </button>
+                    );
+                  })}
+              </div>
+              <p className="text-xs font-body text-muted m-0">
+                {panelPrijemci.length === 0
+                  ? 'Nikdo zaškrtnutý — hlášky chodí všem, kdo mají na kartě „Spravuje akce".'
+                  : `Hlášky chodí ${panelPrijemci.length} ${panelPrijemci.length === 1 ? 'člověku' : 'lidem'} — mailem, do zvonku v portálu i do telefonu, kdo si upozornění povolil.`}
+              </p>
             </div>
 
             {hlasky.length > 0 && (
