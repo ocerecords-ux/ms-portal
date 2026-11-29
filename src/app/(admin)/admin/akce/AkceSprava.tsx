@@ -164,6 +164,8 @@ export function AkceSprava({
     () => pozvanky.filter((p) => p.dorazi !== true && p.dorazi !== false),
     [pozvanky],
   );
+  /** Kolik lidí v seznamu ještě nedostalo pozvánku - číslo u tlačítka „Pozvat". */
+  const nepozvani = useMemo(() => pozvanky.filter((p) => !p.odeslanoAt).length, [pozvanky]);
 
   /** Otázky bez té základní („Dorazíte?") - ta má v tabulce vlastní sloupec. */
   const otazkyBezDorazeni = useMemo(() => otazkyPoDorazeni(otazky), [otazky]);
@@ -591,9 +593,16 @@ export function AkceSprava({
             <button
               type="button"
               onClick={() => setRozesilaniOtevrene(true)}
-              className="rounded-pill bg-brand-green text-onAccent font-heading font-semibold text-xs px-3.5 py-2 border-0 cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-pill bg-brand-green text-onAccent font-heading font-semibold text-sm px-4 py-2.5 border-0 cursor-pointer shadow-sm hover:brightness-95 transition"
             >
-              Pozvat a rozeslat ({pozvanky.filter((p) => !p.odeslanoAt).length})
+              <span
+                aria-hidden
+                className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-onAccent/20 text-base leading-none"
+              >
+                +
+              </span>
+              Pozvat
+              {nepozvani > 0 && <span className="tabular-nums opacity-80">{nepozvani}</span>}
             </button>
           )}
           <button
@@ -843,16 +852,12 @@ export function AkceSprava({
           <>
           {/* 3. KDO DORAZÍ (zadání 26. 11. 2026: „chci přehledně vidět na
               jednom místě, kdo dorazí"). Nejdřív jména ve třech sloupcích -
-              dorazí, nedorazí, čeká se - a teprve pod nimi podrobnosti.
+              dorazí, nedorazí, čeká se - a teprve pod nimi podrobnosti. Počty
+              se tu neopakují (29. 11. 2026): ty svítí velkým písmem nahoře.
               Rozesílání se přestěhovalo do záložky Lidé; tahle záložka se
               jen kouká. */}
           <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
-            <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="font-heading font-semibold text-base text-ink m-0">Kdo dorazí</h2>
-              <span className="text-xs font-body text-muted">
-                Odpovědělo {souhrn.odpovedelo} z {souhrn.pozvano}
-              </span>
-            </div>
+            <h2 className="font-heading font-semibold text-base text-ink m-0">Kdo dorazí</h2>
 
             {/* Tři sloupce jmen - tohle je to „jedno místo". */}
             <div className="grid gap-3 sm:grid-cols-3">
@@ -862,9 +867,7 @@ export function AkceSprava({
                 { nazev: 'Čeká se', lide: ceka, barva: 'border-line bg-field text-muted' },
               ].map((sl) => (
                 <div key={sl.nazev} className={`rounded-lg border px-3 py-2.5 flex flex-col gap-1.5 ${sl.barva}`}>
-                  <span className="text-[11px] font-heading uppercase tracking-wide">
-                    {sl.nazev} <strong className="tabular-nums">{sl.lide.length}</strong>
-                  </span>
+                  <span className="text-[11px] font-heading uppercase tracking-wide">{sl.nazev}</span>
                   {sl.lide.length === 0 ? (
                     <span className="text-xs font-body opacity-70">—</span>
                   ) : (
@@ -877,23 +880,6 @@ export function AkceSprava({
                     </ul>
                   )}
                 </div>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {[
-                { popis: 'Odesláno', hodnota: souhrn.odeslano },
-                { popis: 'Odpovědělo', hodnota: souhrn.odpovedelo },
-                { popis: 'Dorazí', hodnota: souhrn.dorazi },
-                { popis: 'Nedorazí', hodnota: souhrn.nedorazi },
-              ].map((s) => (
-                <span
-                  key={s.popis}
-                  className="rounded-lg border border-line bg-field px-3 py-2 text-sm font-body text-muted"
-                >
-                  {s.popis}{' '}
-                  <strong className="font-heading text-ink tabular-nums">{s.hodnota}</strong>
-                </span>
               ))}
             </div>
 
