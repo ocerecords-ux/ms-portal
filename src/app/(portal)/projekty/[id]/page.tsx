@@ -7,6 +7,10 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { smiNaKartyFirem } from '@/lib/pristupyServer';
 import { smiMenitStavProjektu } from '@/lib/stavProjektuPravo';
+import { hotovoProcent, mapaProjektu } from '@/lib/prubehProjektu';
+import { maVlastniPrubeh, milnikyFirmy } from '@/lib/prubehServer';
+import { kodStavu } from '@/lib/stavyProjektu';
+import { MapaPrubehu } from './MapaPrubehu';
 import {
   canEditProjectMeta,
   canManageCalendar,
@@ -367,6 +371,21 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
    * u jiného vydavatele se musí nabídnout taky, jinak vznikne stejný název
    * podruhé v jiné podobě. Klientská objednávka zůstává u sérií své firmy.
    */
+  /**
+   * MAPA PRŮBĚHU (zadání 29. 11. 2026). Body si pojmenovala firma (karta
+   * firmy → Průběh projektu); kdo si je nenastavil, jede na výchozí cestě
+   * audioknihy, takže mapu má každý projekt.
+   */
+  const idFirmy = metaPoSync?.companyId ?? meta?.companyId ?? company?.id ?? null;
+  const [milnikyProjektu, firmaMaVlastni] = await Promise.all([
+    milnikyFirmy(idFirmy),
+    idFirmy ? maVlastniPrubeh(idFirmy) : Promise.resolve(false),
+  ]);
+  const bodyMapy = mapaProjektu(
+    milnikyProjektu,
+    kodStavu(metaPoSync?.statusName ?? meta?.statusName ?? project?.statusName ?? null),
+  );
+
   const serieFirmy = await nactiSerieFirmy(metaPoSync?.companyId, metaPoSync?.serie, {
     vsechnySerie: true,
   });
@@ -1649,6 +1668,11 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
           </div>
         )}
       </div>
+
+      {/* KDE PROJEKT STOJÍ (zadání 29. 11. 2026: „grafický přehled… po bodech
+          nějakou horizontální mapu - progres"). Nad záložkami, ať je to první,
+          co je po hlavičce vidět. */}
+      <MapaPrubehu body={bodyMapy} procent={hotovoProcent(bodyMapy)} vlastni={firmaMaVlastni} />
 
       <ProjectTabs tabs={tabs} />
     </section>

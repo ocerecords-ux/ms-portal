@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { prisma } from '@/lib/db';
 import { CompanyForm } from './CompanyForm';
+import { VYCHOZI_MILNIKY } from '@/lib/prubehProjektu';
+import { PrubehPanel } from './PrubehPanel';
 import { NotifikaceFirmyPanel } from './NotifikaceFirmyPanel';
 import { PriraditKlientaPanel } from './PriraditKlientaPanel';
 import { ZakazkyFirmyPanel, type ZakazkaRadek } from './ZakazkyFirmyPanel';
@@ -20,7 +22,7 @@ import { formatDatum, prelozit } from '@/lib/jazyk';
  * stranka tak zustava serverova, da se na konkretni zalozku poslat odkaz
  * a po ulozeni se clovek vrati tam, kde byl.
  */
-type Zalozka = 'udaje' | 'notifikace' | 'ucty' | 'zakazky';
+type Zalozka = 'udaje' | 'notifikace' | 'prubeh' | 'ucty' | 'zakazky';
 
 export default async function CompanyDetailPage({
   params,
@@ -48,10 +50,23 @@ export default async function CompanyDetailPage({
   // Dodavatel nema projekty ani prihlasovaci ucty - zbyde mu jen jedna
   // zalozka a lista se u nej vubec neukazuje.
   const jeKlient = company.type === 'KLIENT';
+
+  /** Body průběhu projektu u téhle firmy (29. 11. 2026). */
+  const milniky = jeKlient
+    ? ((await prisma.milnikFirmy
+        .findMany({
+          where: { companyId: company.id },
+          orderBy: [{ poradi: 'asc' }],
+          select: { nazev: true, popis: true, poradi: true, stavy: true },
+        })
+        .catch(() => [])) as { nazev: string; popis: string | null; poradi: number; stavy: string[] }[])
+    : [];
   const zalozky: { klic: Zalozka; label: string }[] = jeKlient
     ? [
         { klic: 'udaje', label: prelozit(jazyk, 'firma.zalozkaUdaje') },
         { klic: 'notifikace', label: prelozit(jazyk, 'firma.zalozkaNotifikace') },
+        // Průběh projektu - body vodorovné mapy u projektů téhle firmy (29. 11. 2026).
+        { klic: 'prubeh', label: 'Průběh projektu' },
         { klic: 'ucty', label: prelozit(jazyk, 'firma.zalozkaUcty') },
         // Doplneni herce a dokladu k zakazkam firmy potichu (25. 9. 2026).
         { klic: 'zakazky', label: prelozit(jazyk, 'firma.zalozkaZakazky') },
@@ -179,6 +194,26 @@ export default async function CompanyDetailPage({
       {/* Notifikace klientovi podle stavu projektu (zadani 10. 9. 2026).
           U dodavatele nedava smysl - zadne projekty pod sebou nema. */}
       {jeKlient && zvolena === 'notifikace' && <NotifikaceFirmyPanel companyId={company.id} />}
+
+      {/* PRŮBĚH PROJEKTU (zadání 29. 11. 2026: „u každého klienta si nastavit
+          různý typ průběhu projektu"). Body, ze kterých se v detailu projektu
+          kreslí vodorovná mapa. */}
+      {jeKlient && zvolena === 'prubeh' && (
+        <PrubehPanel
+          companyId={company.id}
+          maVlastni={milniky.length > 0}
+          pocatecni={
+            milniky.length > 0
+              ? milniky.map((m) => ({
+                  nazev: m.nazev,
+                  popis: m.popis,
+                  poradi: m.poradi,
+                  stavy: m.stavy,
+                }))
+              : VYCHOZI_MILNIKY.map((m) => ({ ...m }))
+          }
+        />
+      )}
 
       {/* Herec, nabidka a faktura k zakazkam firmy - potichu (25. 9. 2026). */}
       {jeKlient && zvolena === 'zakazky' && (

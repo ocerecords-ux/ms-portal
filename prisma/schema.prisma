@@ -319,6 +319,8 @@ model Company {
   pozvankyUdaju PozvankaUdaju[] @relation("PozvankaUdajuFirma")
   /// Technické parametry výroby, které se u této firmy dodržují (27. 9. 2026).
   technickeProfily TechnickyProfil[] @relation("FirmaTechProfil")
+  /// Body mapy průběhu projektu (29. 11. 2026) - každý klient má svůj.
+  milniky MilnikFirmy[]
 }
 
 model User {
@@ -4587,6 +4589,42 @@ model BrunoPrirucka {
   updatedAt DateTime @updatedAt
   /// Kdo příručku naposledy uložil - jméno, ne vazba; je to jen popisek.
   updatedBy String?
+}
+
+/// JEDEN BOD NA MAPĚ PRŮBĚHU PROJEKTU (zadání 29. 11. 2026: „potřeboval bych
+/// u každého projektu udělat nějaký grafický přehled. U každého klienta si
+/// nastavit různý typ průběhu projektu. Tak nějak po bodech nějakou
+/// horizontální mapu - progres").
+///
+/// PROČ VLASTNÍ BODY A NE ROVNOU STAVY: stavů je jedenáct a jsou psané pro
+/// nás - „Natáčíme/stříháme" nebo „Dotočeno/stříháme" klientovi ani manažerovi
+/// nic neřeknou. Každá firma si proto body pojmenuje a poskládá po svém:
+/// Audiotéka chce pět bodů, Jota tři, u reklamy je cesta jiná úplně.
+///
+/// MAPA SE POSOUVÁ SAMA. Bod drží seznam stavů, které do něj spadají; podle
+/// stavu projektu se pozná, kde zrovna stojí. Nic se neodškrtává ručně - jak
+/// se přehodí stav, posune se mapa (volba 29. 11. 2026: „ne, jen ukázat").
+/// Bod může pokrýt víc stavů najednou, takže „Natáčení" sebere Natáčíme
+/// i Natáčíme/stříháme a je po nepřehlednosti.
+///
+/// Firma bez vlastních bodů dostane výchozí průběh z lib/prubehProjektu.ts -
+/// mapu má tím pádem každý projekt od prvního dne.
+model MilnikFirmy {
+  id        String  @id @default(cuid())
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  nazev  String
+  /// Jednou větou, co se v tom bodě děje - bublina u bodu.
+  popis  String?
+  poradi Int     @default(0)
+  /// Kódy stavů, které do bodu spadají (viz KodStavu v lib/stavyProjektu.ts).
+  stavy  String[] @default([])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([companyId, poradi])
 }
 
 /// PRAVIDLO, KTERÉ BRUNA NĚKDO NAUČIL (zadání 29. 11. 2026: „potřebovali
