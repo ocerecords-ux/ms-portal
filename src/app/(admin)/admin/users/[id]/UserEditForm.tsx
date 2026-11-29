@@ -69,6 +69,7 @@ type EditableUser = {
   tracklistKlienta: boolean;
   /** Spravuje firemní akce a pozvánky (27. 11. 2026). */
   spravujeAkce: boolean;
+  uciBruna: boolean;
   /** Vidí sekci Banka (zadání 17. 9. 2026). */
   vidiBanku: boolean;
   vidiPokladnu: boolean;
@@ -197,6 +198,7 @@ export function UserEditForm({
    * seed ho jednou zapne těm třem a dál se to dává a bere tady.
    */
   const [spravujeAkce, setSpravujeAkce] = useState(user.spravujeAkce ?? false);
+  const [uciBruna, setUciBruna] = useState(user.uciBruna ?? false);
   const [vidiBanku, setVidiBanku] = useState(user.vidiBanku);
   const [vidiPokladnu, setVidiPokladnu] = useState(user.vidiPokladnu);
   const [spravujeTechParametry, setSpravujeTechParametry] = useState(user.spravujeTechParametry);
@@ -350,6 +352,7 @@ export function UserEditForm({
         if (isMediaspace) fd.set('fakturaceProjektu', fakturaceProjektu ? '1' : '0');
         if (isMediaspace) fd.set('tracklistKlienta', tracklistKlienta ? '1' : '0');
         if (isMediaspace) fd.set('spravujeAkce', spravujeAkce ? '1' : '0');
+        if (isMediaspace) fd.set('uciBruna', uciBruna ? '1' : '0');
         if (isMediaspace) fd.set('vidiBanku', vidiBanku ? '1' : '0');
         if (isMediaspace) fd.set('vidiPokladnu', vidiPokladnu ? '1' : '0');
         if (isMediaspace) fd.set('spravujeTechParametry', spravujeTechParametry ? '1' : '0');
@@ -1050,6 +1053,29 @@ export function UserEditForm({
                 Spravuje akce
                 <span className="block text-xs text-muted">
                   Firemní akce a pozvánky - rozesílání, kdo dorazí, co nakoupit.
+                </span>
+              </span>
+            </label>
+          </div>
+        )}
+
+        {/* SMÍ UČIT BRUNA (29. 11. 2026: „když mu třeba Peter něco napíše,
+            ať si to zafixuje a dělá to tak"). Co takový člověk Brunovi
+            napíše jako pravidlo, si Bruno zafixuje; ostatním řekne, ať to
+            proberou s někým z nich. Taky jim chodí jeho nálezy z hlídek. */}
+        {zalozka === 'PRISTUPY' && isMediaspace && (
+          <div className="flex-1 min-w-[240px] flex items-end">
+            <label className="flex items-center gap-2.5 pb-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={uciBruna}
+                onChange={(e) => setUciBruna(e.target.checked)}
+                className="w-4 h-4 accent-brand-purple"
+              />
+              <span className="text-sm font-body text-ink">
+                Smí učit Bruna
+                <span className="block text-xs text-muted">
+                  Co Brunovi napíše, si zafixuje jako pravidlo. Chodí mu i to, co Bruno uhlídá.
                 </span>
               </span>
             </label>

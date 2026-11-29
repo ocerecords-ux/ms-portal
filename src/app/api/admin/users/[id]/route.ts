@@ -56,6 +56,7 @@ const schema = z.object({
   /** Zvoneček, když klient vyplní tracklist (19. 11. 2026). */
   tracklistKlienta: z.string().trim().optional(),
   spravujeAkce: z.string().trim().optional(),
+  uciBruna: z.string().trim().optional(),
   vidiBanku: z.string().trim().optional(),
   vidiPokladnu: z.string().trim().optional(),
   spravujeTechParametry: z.string().trim().optional(),
@@ -128,6 +129,7 @@ function readFormData(formData: FormData) {
     fakturaceProjektu: has('fakturaceProjektu') ? formData.get('fakturaceProjektu') : undefined,
     tracklistKlienta: has('tracklistKlienta') ? formData.get('tracklistKlienta') : undefined,
     spravujeAkce: has('spravujeAkce') ? formData.get('spravujeAkce') : undefined,
+    uciBruna: has('uciBruna') ? formData.get('uciBruna') : undefined,
     vidiBanku: has('vidiBanku') ? formData.get('vidiBanku') : undefined,
     vidiPokladnu: has('vidiPokladnu') ? formData.get('vidiPokladnu') : undefined,
     spravujeTechParametry: has('spravujeTechParametry') ? formData.get('spravujeTechParametry') : undefined,
@@ -356,6 +358,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         ? { kopieNabidekTerminu: data.kopieNabidekTerminu === '1' }
         : {}),
       ...(data.spravujeAkce !== undefined ? { spravujeAkce: data.spravujeAkce === '1' } : {}),
+      ...(data.uciBruna !== undefined ? { uciBruna: data.uciBruna === '1' } : {}),
       ...(data.tracklistKlienta !== undefined
         ? { tracklistKlienta: data.tracklistKlienta === '1' }
         : {}),

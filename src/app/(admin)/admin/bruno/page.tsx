@@ -2,7 +2,9 @@ import { prisma } from '@/lib/db';
 import { nactiPrirukuProUpravy } from '@/lib/brunoPrirucka';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { kodJazyka, prelozit, prelozitS } from '@/lib/jazyk';
+import { pravidlaProSpravu } from '@/lib/brunoPravidla';
 import { PrirukaForm } from './PrirukaForm';
+import { PravidlaPanel } from './PravidlaPanel';
 
 /**
  * BRUNO — co ví o naší práci (zadání 16. 9. 2026: „nedokázali bychom Bruna
@@ -23,13 +25,22 @@ export const dynamic = 'force-dynamic';
 
 export default async function BrunoPage() {
   const jazyk = nactiJazyk();
-  const [prirucka, poznamky] = await Promise.all([
+  const [prirucka, poznamky, pravidla, hlidky] = await Promise.all([
     nactiPrirukuProUpravy(),
     prisma.brunoPamet
       .findMany({
         orderBy: { createdAt: 'desc' },
         take: 40,
         select: { id: true, poznamka: true, caflouProjectId: true, createdAt: true },
+      })
+      .catch(() => []),
+    pravidlaProSpravu(),
+    prisma.brunoHlidka
+      .findMany({
+        where: { splnenoAt: null },
+        orderBy: [{ doKdy: 'asc' }, { createdAt: 'desc' }],
+        take: 40,
+        select: { id: true, text: true, doKdy: true, kdoJmeno: true },
       })
       .catch(() => []),
   ]);
@@ -64,6 +75,21 @@ export default async function BrunoPage() {
         vychozi={prirucka.vychozi}
         ulozilKdo={prirucka.ulozilKdo}
         ulozenoKdy={prirucka.ulozenoKdy}
+      />
+
+      {/* CO HO NAUČIL TÝM a CO HLÍDÁ (29. 11. 2026: „když mu třeba Peter něco
+          napíše, ať si to zafixuje a dělá to tak a hlídá věci"). Vzniká to
+          v chatu; tady je kontrola nad tím, co si zafixoval. */}
+      <PravidlaPanel
+        pravidla={pravidla}
+        hlidky={(hlidky as { id: string; text: string; doKdy: Date | null; kdoJmeno: string | null }[]).map(
+          (h) => ({
+            id: h.id,
+            text: h.text,
+            doKdy: h.doKdy ? h.doKdy.toISOString() : null,
+            kdoJmeno: h.kdoJmeno,
+          }),
+        )}
       />
 
       <div className="bg-surface rounded-card border border-line shadow-sm p-5 flex flex-col gap-4">

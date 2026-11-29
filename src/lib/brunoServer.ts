@@ -7,6 +7,7 @@ import { nactiPrirucku } from '@/lib/brunoPrirucka';
 import { napovedaProRoli } from '@/lib/brunoNapoveda';
 import { brunoOdpoved } from '@/lib/brunoOdpoved';
 import { bezTitulu } from '@/lib/jmena';
+import { pravidlaProZadani } from '@/lib/brunoPravidla';
 import { BRUNO_EMAIL } from '@/lib/brunoUcet';
 
 /**
@@ -226,6 +227,8 @@ type Kontext = {
    * i v soukrome zprave se ho nekdo muze zeptat, jak co u nas funguje.
    */
   prirucka: string;
+  /** Co Bruna naučil tým (29. 11. 2026) - pravidla z chatu, i s podpisem. */
+  pravidla: string;
   /**
    * Mapa portalu a seznam navodu podle prav toho, kdo pise (zadani
    * 23. 9. 2026: „Bruno musi mit poneti o celem portalu"). Viz
@@ -293,6 +296,8 @@ na něco, co nevíš, řekni to rovnou.`;
 
   return `JAK TO U NÁS CHODÍ (napsali lidi z Mediaspace — tohle platí, i když si chat říká něco jiného):
 ${k.prirucka}
+
+${k.pravidla}
 
 ${k.napoveda}
 
@@ -567,6 +572,7 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
 
       const text = await brunoOdpoved({
         kdo: { userId: zprava.userId, role: pisatel.role },
+        pravidla: await pravidlaProZadani(null),
         jmeno: bezTitulu(zpravyProModel[zpravyProModel.length - 1]?.kdo ?? '') || 'kolego',
         prirucka,
         napoveda,
@@ -601,6 +607,7 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
       caflouProjectId,
       oslovenPrimo,
       prirucka,
+      pravidla: await pravidlaProZadani(caflouProjectId),
       napoveda,
       nazevProjektu: meta?.name || zprava.conversation.name || null,
       oProjektu,

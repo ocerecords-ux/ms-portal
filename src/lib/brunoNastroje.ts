@@ -8,6 +8,7 @@ import { utcParts, zonedToUtc } from '@/lib/calendar';
 import { bezTitulu } from '@/lib/jmena';
 import { brunoVyridVzkaz } from '@/lib/brunoOznameni';
 import { jenCoUzPlati } from '@/lib/tasksServer';
+import { zapamatujPravidlo } from '@/lib/brunoPravidla';
 import type { Role } from '@prisma/client';
 
 /**
@@ -115,6 +116,44 @@ export const NASTROJE = [
     },
   },
   {
+    name: 'zapamatuj_si',
+    description:
+      'Zapíše si PRAVIDLO, podle kterého se od té chvíle chováš. Použij ho pokaždé, když ti někdo řekne, jak se co má dělat, opraví tě, nebo ti vysvětlí, co u nás znamená nějaké slovo - „tohle už nedělej", „u Albatrosu piš vždycky i Karolíně", „to není dotáčka, to je přeposlech". Formuluj pravidlo krátce, jednou větou, obecně - ne jako poznámku o jedné zprávě. Učit tě smí jen někdo; když ten člověk právo nemá, nástroj ti to řekne a ty mu to vyřídíš slušně.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        pravidlo: {
+          type: 'string',
+          description: 'Pravidlo jednou větou, tak, aby mu rozuměl i někdo, kdo tu zprávu nečetl.',
+        },
+        projekt: {
+          type: 'string',
+          description: 'Číslo projektu, když pravidlo platí jen u něj. Bez toho platí všude.',
+        },
+        odvozene: {
+          type: 'boolean',
+          description:
+            'true, když sis pravidlo odvodil z opravy nebo z běžné řeči; false, když ti ho někdo řekl výslovně („pamatuj si, že…").',
+        },
+      },
+      required: ['pravidlo'],
+    },
+  },
+  {
+    name: 'hlidej',
+    description:
+      'Zapíše si, co má hlídat, a sám se ozve, až na to dojde. Použij, když tě někdo požádá, ať na něco dohlédneš nebo mu to připomeneš - „hlídej, jestli u Albatrosu přibude tracklist do pátku". Termíny projektů, faktury po splatnosti a chybějící údaje hlídáš i bez toho, ty si zapisovat nemusíš.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        co: { type: 'string', description: 'Co hlídat, celou větou.' },
+        projekt: { type: 'string', description: 'Číslo projektu, když se to týká jednoho.' },
+        doKdy: { type: 'string', description: 'Datum ve tvaru RRRR-MM-DD, když má termín.' },
+      },
+      required: ['co'],
+    },
+  },
+  {
     name: 'hledej_navod',
     description:
       'Prohledá návody k portálu (Nápověda) a vrátí kus textu i s odkazem. Používej, když se někdo ptá, jak se co dělá nebo kde co je.',
@@ -146,6 +185,10 @@ export async function spustNastroj(
         return await mojeUkoly(kdo);
       case 'pripominky_k_portalu':
         return await pripominkyKPortalu(Number(vstup.dni ?? 0), kdo);
+      case 'zapamatuj_si':
+        return await zapamatujSi(vstup, kdo);
+      case 'hlidej':
+        return await hlidej(vstup, kdo);
       case 'hledej_navod':
         return await hledejNavod(String(vstup.dotaz ?? ''), kdo);
       case 'posli_zpravu':
@@ -479,4 +522,66 @@ async function pripominkyKPortalu(dni: number, kdo: KdoSePta): Promise<string> {
   });
 
   return `Nevyřízené připomínky k portálu (${visici.length}), nejstarší napřed:\n${radky.join('\n')}`;
+}
+
+/* ------------------------------------------------------------------ *
+ * UČENÍ A HLÍDÁNÍ (zadání 29. 11. 2026: „když mu třeba Peter něco napíše,
+ * ať si to zafixuje a dělá to tak a hlídá věci").
+ *
+ * Tohle jsou jediné dva nástroje, které zapisují - a oba jen do Brunovy
+ * vlastní hlavy. Do projektů ani dokladů nesahají.
+ * ------------------------------------------------------------------ */
+
+/** Jméno pisatele do podpisu pravidla - ať je vidět, kdo ho naučil. */
+async function jmenoCloveka(userId: string): Promise<string | null> {
+  const u = (await prisma.user.findUnique({
+    where: { id: userId },
+    select: { name: true, email: true },
+  })) as { name: string | null; email: string } | null;
+  if (!u) return null;
+  return u.name || u.email;
+}
+
+async function zapamatujSi(vstup: Record<string, unknown>, kdo: KdoSePta): Promise<string> {
+  const pravidlo = String(vstup.pravidlo ?? '').trim();
+  if (!pravidlo) return 'Nenapsal jsi, co si mám zapamatovat.';
+  const projekt = String(vstup.projekt ?? '').trim() || null;
+
+  const vysledek = await zapamatujPravidlo({
+    text: pravidlo,
+    caflouProjectId: projekt,
+    kdoId: kdo.userId,
+    kdoJmeno: await jmenoCloveka(kdo.userId),
+    zdroj: vstup.odvozene === true ? 'ODVOZENE' : 'PRIMO',
+  });
+  return vysledek.hlaska;
+}
+
+async function hlidej(vstup: Record<string, unknown>, kdo: KdoSePta): Promise<string> {
+  const co = String(vstup.co ?? '').trim().slice(0, 600);
+  if (!co) return 'Nenapsal jsi, co mám hlídat.';
+
+  const doKdyText = String(vstup.doKdy ?? '').trim();
+  const shoda = /^(\d{4})-(\d{2})-(\d{2})$/.exec(doKdyText);
+  const doKdy = shoda
+    ? zonedToUtc(Number(shoda[1]), Number(shoda[2]), Number(shoda[3]), 9, PASMO)
+    : null;
+
+  try {
+    await prisma.brunoHlidka.create({
+      data: {
+        text: co,
+        caflouProjectId: String(vstup.projekt ?? '').trim() || null,
+        doKdy,
+        kdoId: kdo.userId,
+        kdoJmeno: await jmenoCloveka(kdo.userId),
+      },
+    });
+    return doKdy
+      ? `Hlídám. Ozvu se, až se bude blížit ${doKdyText}.`
+      : 'Hlídám a ozvu se, až na to dojde.';
+  } catch (err) {
+    console.error('Bruno: hlídku se nepodařilo uložit:', err);
+    return 'Zápis hlídky se nepovedl, portál neodpověděl.';
+  }
 }

@@ -209,6 +209,7 @@ export default async function UserEditPage({ params }: { params: { id: string } 
           fakturaceProjektu: user.fakturaceProjektu ?? false,
           tracklistKlienta: user.tracklistKlienta ?? false,
           spravujeAkce: (user as { spravujeAkce?: boolean | null }).spravujeAkce ?? false,
+          uciBruna: (user as { uciBruna?: boolean | null }).uciBruna ?? false,
           vidiBanku: user.vidiBanku,
           vidiPokladnu: user.vidiPokladnu,
           spravujeTechParametry: user.spravujeTechParametry,

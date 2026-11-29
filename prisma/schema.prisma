@@ -601,6 +601,10 @@ model User {
   /// každý jiný. Příznak u účtu, ne jméno v kódu: až to má převzít někdo
   /// další, překlikne se to v Administraci.
   spravujeAkce   Boolean   @default(false)
+  /// SMÍ UČIT BRUNA (zadání 29. 11. 2026: „jen vybraní lidé"). Co takový
+  /// člověk Brunovi napíše jako pravidlo, si Bruno zafixuje a chová se
+  /// podle toho; ostatním řekne, že tohle musí přes někoho z nich.
+  uciBruna       Boolean   @default(false)
   /// Spravuje technické parametry výroby (zadání 27. 9. 2026: „měnit to můžu
   /// hromadně já nebo Peter. Ostatní zvukaři by to neměli mít možnost
   /// upravovat"). Kdo to nemá, vidí parametry jen ke čtení. Příznak u účtu,
@@ -4583,6 +4587,89 @@ model BrunoPrirucka {
   updatedAt DateTime @updatedAt
   /// Kdo příručku naposledy uložil - jméno, ne vazba; je to jen popisek.
   updatedBy String?
+}
+
+/// PRAVIDLO, KTERÉ BRUNA NĚKDO NAUČIL (zadání 29. 11. 2026: „potřebovali
+/// bychom z Bruna udělat takového asistenta, který by hlídal spoustu věcí
+/// a učil se. Normální člen týmu. Když mu třeba Peter něco napíše, ať si to
+/// zafixuje a dělá to tak").
+///
+/// TŘETÍ VRSTVA VEDLE PŘÍRUČKY A PAMĚTI. Příručku píšou lidi v administraci
+/// a je to souvislý text; paměť si Bruno plní sám po rozhodnutí o straně.
+/// Pravidlo je mezi tím: krátká věta, kterou mu někdo řekl v chatu („tohle
+/// už nikdy nedělej", „Albatrosu piš vždycky i Karolíně"), s podpisem toho,
+/// kdo ho naučil. Podle toho se Bruno chová a dá se to kdykoliv smazat.
+///
+/// PŘÍMO versus ODVOZENĚ. Co mu někdo řekl rovnou, platí hned. Co si odnesl
+/// z opravy („to není dotáčka, to je přeposlech"), platí taky - ale je u něj
+/// vidět, že si to odvodil sám, takže se to dá snáz vyhodit.
+model BrunoPravidlo {
+  id   String @id @default(cuid())
+  text String @db.Text
+  /// Prázdné = platí všude; jinak jen u toho projektu.
+  caflouProjectId String?
+  /// Kdo ho naučil - id kvůli dohledání, jméno kvůli popisku.
+  kdoId    String?
+  kdoJmeno String?
+  /// PRIMO = řekl mu to výslovně, ODVOZENE = odnesl si to z opravy.
+  zdroj String @default("PRIMO")
+  /// Vypnuté pravidlo zůstává k nahlédnutí, ale Bruno ho nedostane.
+  platne Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([platne, createdAt])
+}
+
+/// CO SI MÁ BRUNO HLÍDAT (zadání 29. 11. 2026: „a hlídá věci").
+///
+/// Vlastní hlídka vlastními slovy - „hlídej, jestli u Albatrosu přibude
+/// tracklist do pátku". Zabudované kontroly (termíny, faktury, díry v datech)
+/// žádný řádek nepotřebují, ty umí portál sám; tohle je to, co ho někdo
+/// naučil hlídat navíc.
+model BrunoHlidka {
+  id   String @id @default(cuid())
+  text String @db.Text
+  caflouProjectId String?
+  /// Dokdy to má být splněné - podle toho se pozná, že je čas se ozvat.
+  doKdy DateTime?
+  kdoId    String?
+  kdoJmeno String?
+  /// Odškrtnuto - hlídka doběhla a už se nehlásí.
+  splnenoAt DateTime?
+  /// Kdy se naposledy ozval, ať neotravuje každou čtvrthodinu.
+  hlasenoAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([splnenoAt, doKdy])
+}
+
+/// JEDEN NÁLEZ HLÍDKY (29. 11. 2026).
+///
+/// PROČ SE UKLÁDÁ: hlídka běží každou čtvrthodinu a „faktura po splatnosti"
+/// je po splatnosti pořád. Bez záznamu by Bruno hlásil totéž donekonečna.
+/// Klíč je druh a to, čeho se to týká - podruhé už se tentýž nález jen najde
+/// a mlčí se.
+model BrunoNalez {
+  id   String @id @default(cuid())
+  /// Druh a cíl dohromady, například „termin:cm123" - jeden nález, jeden klíč.
+  klic String @unique
+  druh String
+  text String @db.Text
+  /// Kam se dá kliknout, když si to chce člověk otevřít.
+  odkaz String?
+  caflouProjectId String?
+
+  nahlasenoAt DateTime?
+  /// Kdy nález pominul - faktura zaplacená, tracklist doplněný.
+  pominulAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([pominulAt, createdAt])
 }
 
 /// Kdo prave pise v konverzaci (zadani 12. 9. 2026: „aby bylo videt, kdyz

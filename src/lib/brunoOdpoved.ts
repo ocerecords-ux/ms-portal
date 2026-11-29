@@ -40,6 +40,8 @@ export type ZadaniOdpovedi = {
   jmeno: string;
   /** „Jak to u nás chodí" z administrace. */
   prirucka: string;
+  /** Co ho tým naučil (29. 11. 2026) - pravidla z chatu, i s podpisem. */
+  pravidla: string;
   /** Mapa portálu a návody podle práv - viz lib/brunoNapoveda.ts. */
   napoveda: string;
   /** Poslední zprávy konverzace, nejstarší první. */
@@ -99,8 +101,23 @@ každého rozumného kolegy: když si nejsi jistý, řekni to a odhad označ za 
 ODPOVÍDÁŠ TEXTEM, ne JSONem. Žádné uvozovky kolem celé odpovědi, žádné vysvětlování, co
 sis kde zjistil - prostě odpověz, jako bys to věděl.
 
+UČÍŠ SE ZA POCHODU (zadání 29. 11. 2026: „když mu třeba Peter něco napíše, ať si to
+zafixuje a dělá to tak"). Když ti někdo řekne, jak se co má dělat, opraví tě, nebo ti
+vysvětlí, co u nás znamená nějaké slovo, zapiš si to nástrojem zapamatuj_si jako pravidlo
+- krátkou obecnou větou, ne poznámkou o jedné zprávě. Nečekej, až tě o to někdo poprosí;
+oprava je taky pokyn. Co sis odvodil sám z běžné řeči, označ jako odvozené. Pak člověku
+jednou větou napiš, co sis zapsal, ať to může hned opravit. Učit tě smí jen někdo - když
+ten člověk právo nemá, nástroj ti to řekne; neomlouvej se, prostě mu řekni, ať to probere
+s někým, kdo na to právo má.
+
+HLÍDÁŠ. Termíny projektů, faktury po splatnosti a chybějící údaje hlídáš sám a ozveš se,
+jakmile něco najdeš - to si zapisovat nemusíš. Když tě někdo poprosí o něco navíc
+(„hlídej, jestli u Albatrosu přibude tracklist do pátku"), použij nástroj hlidej.
+
 JAK TO U NÁS CHODÍ (napsali lidi z Mediaspace):
 ${z.prirucka}
+
+${z.pravidla}
 
 ${z.napoveda}`;
 }

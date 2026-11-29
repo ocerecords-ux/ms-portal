@@ -204,6 +204,7 @@ async function main() {
   await akceJenOndrejovi();
   await akceTakyPeterKarolinaHelca();
   await panelHlaskyZatimOndrejovi();
+  await brunaUciOndrejAPeter();
   await zalozTechnickeParametry();
   await palubovkaJenOndrejovi();
   await zalozHistoriiPortalu();
@@ -527,6 +528,36 @@ async function akceTakyPeterKarolinaHelca() {
     console.log(`  akce: sekce zapnuta u dalsich ${vysledek.count} uctu`);
   } catch (err) {
     console.warn('  akce se nepodarilo zapnout produkci:', err);
+  }
+}
+
+/**
+ * BRUNA ZATÍM UČÍ ONDŘEJ A PETER (zadání 29. 11. 2026: „když mu třeba Peter
+ * něco napíše, ať si to zafixuje… jen vybraní lidé").
+ *
+ * Jednorázově, ať to nemusí nikdo doklikávat; dál to řídí zaškrtávátko
+ * *Smí učit Bruna* na kartě uživatele, záložka Přístupy. Komu příznak chybí,
+ * ten ho dostane; komu už ho někdo dal, tomu se nic nemění.
+ */
+async function brunaUciOndrejAPeter() {
+  const ZNAMKA = 'bruno-uci-2026-11-29';
+  try {
+    const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+    if (uz) return;
+    const vysledek = await prisma.user.updateMany({
+      where: {
+        active: true,
+        OR: [
+          { email: { startsWith: 'ondrej.cerny@', mode: 'insensitive' } },
+          { name: { contains: 'Dratva', mode: 'insensitive' } },
+        ],
+      },
+      data: { uciBruna: true },
+    });
+    await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+    console.log(`  bruno: ucit ho smi ${vysledek.count} uctu`);
+  } catch (err) {
+    console.warn('  bruno: pravo ucit se nepodarilo nastavit:', err);
   }
 }
 
