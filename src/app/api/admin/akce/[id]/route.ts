@@ -16,6 +16,9 @@ const schema = z.object({
   kdy: z.string().trim().max(40).nullable().optional(),
   misto: z.string().trim().max(300).nullable().optional(),
   mapa: z.string().trim().max(500).nullable().optional(),
+  /** Hotel pro ubytované (30. 11. 2026) - název a odkaz na cestu. */
+  hotelNazev: z.string().trim().max(200).nullable().optional(),
+  hotelMapa: z.string().trim().max(500).nullable().optional(),
   text: z.string().trim().max(8000).nullable().optional(),
   textPotvrzeni: z.string().trim().max(8000).nullable().optional(),
   textPripomenuti: z.string().trim().max(8000).nullable().optional(),
@@ -46,6 +49,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         ...(d.kdy !== undefined ? { kdy: datumZPrahy(d.kdy) } : {}),
         ...(d.misto !== undefined ? { misto: d.misto || null } : {}),
         ...(d.mapa !== undefined ? { mapa: d.mapa || null } : {}),
+        ...(d.hotelNazev !== undefined ? { hotelNazev: d.hotelNazev || null } : {}),
+        ...(d.hotelMapa !== undefined ? { hotelMapa: d.hotelMapa || null } : {}),
         ...(d.text !== undefined ? { text: d.text || null } : {}),
         ...(d.textPotvrzeni !== undefined ? { textPotvrzeni: d.textPotvrzeni || null } : {}),
         ...(d.textPripomenuti !== undefined ? { textPripomenuti: d.textPripomenuti || null } : {}),

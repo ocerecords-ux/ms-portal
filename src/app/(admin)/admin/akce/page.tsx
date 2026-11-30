@@ -82,6 +82,8 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
         textPotvrzeni: string | null;
         textPripomenuti: string | null;
         odpovedDo: Date | null;
+        hotelNazev?: string | null;
+        hotelMapa?: string | null;
         otazky?: unknown;
         nakup?: unknown;
         panelExtra?: unknown;
@@ -104,6 +106,8 @@ export default async function AkcePage({ searchParams }: { searchParams: { id?: 
               textPotvrzeni: a.textPotvrzeni ?? '',
               textPripomenuti: a.textPripomenuti ?? '',
               odpovedDo: proVstup(a.odpovedDo, false),
+              hotelNazev: a.hotelNazev ?? '',
+              hotelMapa: a.hotelMapa ?? '',
             }
           : null
       }

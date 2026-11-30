@@ -27,6 +27,9 @@ const schema = z.object({
   text: z.string().trim().max(8000).nullable().optional(),
   odpovedDo: z.string().trim().max(40).nullable().optional(),
   mapa: z.string().trim().max(500).nullable().optional(),
+  /** Hotel (30. 11. 2026) - v náhledu připomínky, ať je vidět, co ubytovaným odejde. */
+  hotelNazev: z.string().trim().max(200).nullable().optional(),
+  hotelMapa: z.string().trim().max(500).nullable().optional(),
   textPotvrzeni: z.string().trim().max(8000).nullable().optional(),
   textPripomenuti: z.string().trim().max(8000).nullable().optional(),
   /** Komu je náhled adresovaný - jen do oslovení. */
@@ -92,6 +95,17 @@ export async function POST(req: NextRequest) {
             ...spolecne,
             text: d.textPripomenuti || null,
             odpovedi: ukazkove,
+            // V náhledu se hotel ukáže, jakmile je u akce vyplněný - ať je
+            // vidět, co ubytovaným doopravdy odejde. Check-in je ukázkový,
+            // skutečný má každý vlastní.
+            hotel:
+              d.hotelNazev || d.hotelMapa
+                ? {
+                    nazev: d.hotelNazev ?? null,
+                    mapa: d.hotelMapa ?? null,
+                    checkin: 'https://checkin.hotel.cz/ukazka',
+                  }
+                : null,
           })
         : buildPozvankaAkceHtml({
             ...spolecne,

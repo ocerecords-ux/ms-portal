@@ -5,7 +5,9 @@ import {
   datumZPrahy,
   ocistiOdpovedi,
   ocistiOtazky,
+  maUbytovani,
   odkazNaMapu,
+  otazkaUbytovani,
   radkyOdpovedi,
   sOtazkouDorazi,
   type Kandidat,
@@ -163,6 +165,7 @@ export async function pozvankyAkce(akceId: string): Promise<PozvankaPrehled[]> {
       odpovedelAt: Date | null;
       dorazi: boolean | null;
       odpovedi: unknown;
+      checkinOdkaz: string | null;
       ubytovani: boolean | null;
       piti: string[] | null;
       pitiText: string | null;
@@ -178,6 +181,7 @@ export async function pozvankyAkce(akceId: string): Promise<PozvankaPrehled[]> {
         odpovedelAt: p.odpovedelAt ? p.odpovedelAt.toISOString() : null,
         dorazi: p.dorazi,
         odpovedi,
+        checkinOdkaz: p.checkinOdkaz,
       };
     });
   } catch (err) {
@@ -352,6 +356,8 @@ export async function pripomenAkce(): Promise<{ odeslano: number; akci: number }
     misto: string | null;
     mapa: string | null;
     textPripomenuti: string | null;
+    hotelNazev: string | null;
+    hotelMapa: string | null;
     otazky?: unknown;
   }[];
   if (akce.length === 0) return { odeslano: 0, akci: 0 };
@@ -371,7 +377,17 @@ export async function pripomenAkce(): Promise<{ odeslano: number; akci: number }
       email: string;
       token: string;
       odpovedi: unknown;
+      dorazi: boolean | null;
+      checkinOdkaz: string | null;
     }[];
+
+    /**
+     * HOTEL JEN UBYTOVANÝM (zadání 30. 11. 2026: „bych chtěl zaslat každému
+     * člověku odkaz na mapu, jak se dostanou na hotel" - volba: jen
+     * ubytovaným). Komu hotel nikdo neplatí, tomu je cesta k němu k ničemu
+     * a v připomínce by jen překážela.
+     */
+    const otazkaHotelu = otazkaUbytovani(otazky);
 
     for (const p of pozvanky) {
       try {
@@ -385,6 +401,20 @@ export async function pripomenAkce(): Promise<{ odeslano: number; akci: number }
           odkaz: `${zaklad}/pozvanka/${p.token}`,
           mapa,
           odpovedi: radkyOdpovedi(otazky, (p.odpovedi ?? {}) as Odpovedi),
+          hotel: maUbytovani(
+            {
+              id: p.id,
+              jmeno: p.jmeno,
+              email: p.email,
+              odeslanoAt: null,
+              odpovedelAt: null,
+              dorazi: p.dorazi,
+              odpovedi: (p.odpovedi ?? {}) as Odpovedi,
+            },
+            otazkaHotelu,
+          )
+            ? { nazev: a.hotelNazev, mapa: a.hotelMapa, checkin: p.checkinOdkaz }
+            : null,
           jazyk: await jazykPodleEmailu(p.email),
         });
         if (!vysledek.sent) continue;

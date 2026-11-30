@@ -6447,6 +6447,16 @@ model Akce {
   /// aby panel fungoval i u akce, kde to nikdo nenastavil.
   panelPrijemci Json?
 
+  /// HOTEL PRO UBYTOVANÉ (zadání 30. 11. 2026: „mám tady ještě odkazy na
+  /// online check-in pro hosty, kteří mají hotel… + bych chtěl zaslat
+  /// každému člověku odkaz na mapu, jak se dostanou na hotel").
+  ///
+  /// Název je jen popisek do mailu, mapa je odkaz na cestu. Posílá se to
+  /// JEN TOMU, KDO V ANKETĚ ŘEKL, ŽE POTŘEBUJE PŘESPAT - komu hotel nikdo
+  /// neplatí, tomu je cesta k němu k ničemu.
+  hotelNazev String?
+  hotelMapa  String?
+
   /// Kdo akci založil - jméno do patičky mailu a do přehledu.
   zalozilId    String?
   zalozilJmeno String?
@@ -6511,6 +6521,13 @@ model PozvankaNaAkci {
   /// Kdy odešla připomínka den předem. Jednou a dost - cron běží každý den
   /// a bez tohohle razítka by připomínal pořád dokola.
   pripomenutoAt DateTime?
+
+  /// ONLINE CHECK-IN DO HOTELU (zadání 30. 11. 2026: „ten je unikátní").
+  ///
+  /// Odkaz dostane od hotelu každý host vlastní, takže to nemůže být údaj
+  /// akce - patří k jedné pozvánce. Prázdno = ten člověk check-in nemá
+  /// a v připomínce se mu o něm nic nepíše.
+  checkinOdkaz String?
 
   /// Dorazí? Prázdno = ještě neodpověděl.
   dorazi    Boolean?

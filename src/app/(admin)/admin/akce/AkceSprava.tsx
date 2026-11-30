@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import {
   cileNakupu,
   KLIC_DORAZI,
+  maUbytovani,
   mnozstviPolozky,
   navrhNakupu,
   novyKlicOtazky,
   novyKlicPolozky,
   odhadPolozky,
+  otazkaUbytovani,
   otazkyPoDorazeni,
   pocetProCil,
   popisCile,
@@ -53,6 +55,9 @@ type Detail = {
   textPotvrzeni: string;
   textPripomenuti: string;
   odpovedDo: string;
+  /** Hotel pro ubytované (30. 11. 2026) - název a odkaz na cestu. */
+  hotelNazev: string;
+  hotelMapa: string;
 };
 
 /** Otázky se drží zvlášť - jsou to řádky, ne políčko formuláře. */
@@ -63,6 +68,8 @@ const PRAZDNA: Detail = {
   kdy: '',
   misto: '',
   mapa: '',
+  hotelNazev: '',
+  hotelMapa: '',
   text: '',
   textPotvrzeni: '',
   textPripomenuti: '',
@@ -163,6 +170,14 @@ export function AkceSprava({
    */
   const [panelExtra, setPanelExtra] = useState(panelExtraAkce);
   const [panelPrijemci, setPanelPrijemci] = useState<string[]>(panelPrijemciAkce);
+  /**
+   * ODKAZY NA ONLINE CHECK-IN (zadání 30. 11. 2026: „ten je unikátní").
+   * Každý host dostane od hotelu vlastní, takže se drží u pozvánky; tady je
+   * rozepsaná kopie, ze které se ukládá po odkliknutí políčka.
+   */
+  const [checkiny, setCheckiny] = useState<Record<string, string>>(() =>
+    Object.fromEntries(pozvanky.map((p) => [p.id, p.checkinOdkaz ?? ''])),
+  );
   /** Náhled tlačítek na iPadu - počítá se ze stejných dat jako samotný panel. */
   const nahledTlacitek = useMemo(
     () => sekcePanelu(nakup, panelExtra.split('\n').map((r) => r.trim()).filter(Boolean)),
@@ -195,6 +210,13 @@ export function AkceSprava({
   const otazkyBezDorazeni = useMemo(() => otazkyPoDorazeni(otazky), [otazky]);
   /** Do tabulky jen ti, kdo odpověděli (volba 26. 11. 2026). */
   const odpovedeli = useMemo(() => pozvanky.filter((p) => p.odpovedelAt), [pozvanky]);
+  /** Kdo u nás spí - podle odpovědi v anketě, ne podle zvláštního seznamu. */
+  const otazkaHotelu = useMemo(() => otazkaUbytovani(otazky), [otazky]);
+  const ubytovani = useMemo(
+    () => pozvanky.filter((p) => maUbytovani(p, otazkaHotelu)),
+    [pozvanky, otazkaHotelu],
+  );
+
   /** Nabídka „pro koho" v nákupu - všichni, kdo dorazí, plus každá odpověď. */
   const cile = useMemo(() => cileNakupu(otazky), [otazky]);
   /** Co portál navrhne k rozepsané položce - ukazuje se rovnou pod formulářem. */
@@ -235,6 +257,8 @@ export function AkceSprava({
     textPotvrzeni: detail.textPotvrzeni,
     textPripomenuti: detail.textPripomenuti,
     odpovedDo: detail.odpovedDo,
+    hotelNazev: detail.hotelNazev,
+    hotelMapa: detail.hotelMapa,
     typ: druhNahledu,
     // Potvrzení i připomínka vypisují odpovědi - náhled je ukáže podle toho,
     // jak je anketa rozepsaná teď.
@@ -320,6 +344,8 @@ export function AkceSprava({
       kdy: detail.kdy || null,
       misto: detail.misto || null,
       mapa: detail.mapa || null,
+      hotelNazev: detail.hotelNazev || null,
+      hotelMapa: detail.hotelMapa || null,
       text: detail.text || null,
       textPotvrzeni: detail.textPotvrzeni || null,
       textPripomenuti: detail.textPripomenuti || null,
@@ -378,6 +404,20 @@ export function AkceSprava({
         return `${polozka.koupeno ? '[x]' : '[ ]'} ${polozka.nazev} — ${mnozstvi}`;
       })
       .join('\n');
+  }
+
+  /** Odkaz na check-in se ukládá po odkliknutí políčka - jako nákupní tabulka. */
+  async function ulozCheckin(pozvankaId: string) {
+    if (!detail.id) return;
+    const puvodni = pozvanky.find((p) => p.id === pozvankaId)?.checkinOdkaz ?? '';
+    const nove = checkiny[pozvankaId] ?? '';
+    if (nove.trim() === puvodni.trim()) return;
+    await fetch(`/api/admin/akce/${detail.id}/checkin`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pozvankaId, odkaz: nove.trim() || null }),
+    }).catch(() => null);
+    router.refresh();
   }
 
   /** Zaškrtnutí příjemce se ukládá hned - je to přepínač, ne formulář. */
@@ -975,6 +1015,77 @@ export function AkceSprava({
                 </div>
               ))}
             </div>
+
+            {/* HOTEL (zadání 30. 11. 2026: „mám tady ještě odkazy na online
+                check-in pro hosty, kteří mají hotel. Ten je unikátní.
+                + bych chtěl zaslat každému člověku odkaz na mapu, jak se
+                dostanou na hotel").
+
+                KDO MÁ HOTEL, SE NEVYPISUJE ZVLÁŠŤ - jsou to ti, co v anketě
+                řekli, že potřebují přespat. Odkaz na check-in je u každého
+                jiný (dostane ho od hotelu), mapa je jedna pro všechny.
+                Obojí odejde v PŘIPOMÍNCE DEN PŘEDEM, a jen ubytovaným. */}
+            {otazkaHotelu && ubytovani.length > 0 && (
+              <div className="rounded-card border border-line bg-field p-3 sm:p-4 flex flex-col gap-3">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <h3 className="font-heading font-semibold text-sm text-ink m-0">
+                    Hotel ({ubytovani.length})
+                  </h3>
+                  <span className="text-xs font-body text-muted">
+                    Odejde v připomínce den předem — jen těm, kdo u nás spí.
+                  </span>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="flex flex-col gap-1.5">
+                    <span className={popisek}>Název hotelu</span>
+                    <input
+                      value={detail.hotelNazev}
+                      onChange={(e) => setDetail({ ...detail, hotelNazev: e.target.value })}
+                      onBlur={() => void ulozDetail()}
+                      placeholder="Hotel Zlatá husa"
+                      className={pole}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className={popisek}>Odkaz na mapu k hotelu</span>
+                    <input
+                      value={detail.hotelMapa}
+                      onChange={(e) => setDetail({ ...detail, hotelMapa: e.target.value })}
+                      onBlur={() => void ulozDetail()}
+                      placeholder="https://maps.app.goo.gl/…"
+                      className={pole}
+                    />
+                  </label>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <span className={popisek}>Online check-in — každý má svůj</span>
+                  <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
+                    {ubytovani.map((p) => (
+                      <li key={p.id} className="flex items-center gap-2 flex-wrap">
+                        <span className="w-[180px] shrink-0 text-sm font-body text-ink truncate">
+                          {p.jmeno}
+                        </span>
+                        <input
+                          value={checkiny[p.id] ?? ''}
+                          onChange={(e) =>
+                            setCheckiny((c) => ({ ...c, [p.id]: e.target.value }))
+                          }
+                          onBlur={() => void ulozCheckin(p.id)}
+                          placeholder="https://checkin.hotel.cz/…"
+                          className={`${pole} flex-1 min-w-[220px]`}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-xs font-body text-muted m-0">
+                    Komu odkaz nevyplníš, tomu v připomínce zůstane jen cesta k hotelu.
+                    Ukládá se po odkliknutí políčka.
+                  </p>
+                </div>
+              </div>
+            )}
 
             {/* KAŽDÁ OTÁZKA SVOJE KARTA (zadání 27. 11. 2026: „seznam pití bych
                 dal do karty"). Počítá se jen z těch, kdo dorazí - skleničku

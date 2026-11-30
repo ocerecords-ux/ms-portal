@@ -269,7 +269,42 @@ export type PozvankaPrehled = {
   odpovedelAt: string | null;
   dorazi: boolean | null;
   odpovedi: Odpovedi;
+  /** Vlastní odkaz na online check-in do hotelu (30. 11. 2026). */
+  checkinOdkaz?: string | null;
 };
+
+/* ------------------------------------------------------------------ *
+ * HOTEL (zadání 30. 11. 2026: „mám tady ještě odkazy na online check-in
+ * pro hosty, kteří mají hotel… + bych chtěl zaslat každému člověku odkaz
+ * na mapu, jak se dostanou na hotel").
+ *
+ * KDO MÁ HOTEL, SE NEPTÁ ZVLÁŠŤ. Je to odpověď v anketě - „Potřebujete
+ * přespat?" - a pořadatel si tu otázku může přejmenovat nebo smazat.
+ * Hledá se proto podle smyslu, ne podle id: ano/ne otázka, v jejímž textu
+ * je přespání, ubytování, hotel nebo nocleh.
+ * ------------------------------------------------------------------ */
+
+const SLOVA_UBYTOVANI = ['prespat', 'ubytovan', 'hotel', 'nocleh', 'pokoj', 'postel'];
+
+/** Otázka, podle které se pozná, kdo potřebuje hotel. Null = anketa ji nemá. */
+export function otazkaUbytovani(otazky: Otazka[]): Otazka | null {
+  return (
+    otazky.find((o) => {
+      if (o.typ !== 'ANO_NE' || o.id === KLIC_DORAZI) return false;
+      const text = o.text
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+      return SLOVA_UBYTOVANI.some((slovo) => text.includes(slovo));
+    }) ?? null
+  );
+}
+
+/** Řekl ten člověk, že potřebuje přespat? */
+export function maUbytovani(p: PozvankaPrehled, otazka: Otazka | null): boolean {
+  if (!otazka) return false;
+  return p.dorazi === true && p.odpovedi[otazka.id] === true;
+}
 
 /**
  * Člověk, kterého jde pozvat. Je to tu, a ne v akceServer.ts, aby si typ

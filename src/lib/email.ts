@@ -4761,8 +4761,38 @@ type PripomenutiAkceInput = {
   odkaz: string;
   mapa?: string | null;
   odpovedi: OdpovedRadek[];
+  /**
+   * HOTEL (30. 11. 2026: „mám tady ještě odkazy na online check-in pro
+   * hosty, kteří mají hotel… + bych chtěl zaslat každému člověku odkaz na
+   * mapu, jak se dostanou na hotel"). Null = ten člověk hotel nemá a nic
+   * se mu o něm nepíše. `checkin` je jeho vlastní odkaz - od hotelu ho
+   * dostane každý host jiný.
+   */
+  hotel?: { nazev: string | null; mapa: string | null; checkin: string | null } | null;
   jazyk?: Jazyk;
 };
+
+/** Blok s hotelem do připomínky - jen tomu, kdo u nás spí. */
+function blokHotelu(jazyk: Jazyk, hotel: PripomenutiAkceInput['hotel']): string {
+  if (!hotel) return '';
+  const { nazev, mapa, checkin } = hotel;
+  if (!nazev && !mapa && !checkin) return '';
+  return `
+    <h3 style="margin:24px 0 8px">${prelozitEmail(jazyk, 'mail.akceHotel.nadpis')}${nazev ? ` — ${escapeHtml(nazev)}` : ''}</h3>
+    <p>${prelozitEmail(jazyk, 'mail.akceHotel.uvod')}</p>
+    <div class="cta-row">
+      ${
+        checkin
+          ? `<a href="${escapeHtml(checkin)}" class="cta">${prelozitEmail(jazyk, 'mail.akceHotel.checkin')}</a>&nbsp;`
+          : ''
+      }
+      ${
+        mapa
+          ? `<a href="${escapeHtml(mapa)}" class="cta-dark">${prelozitEmail(jazyk, 'mail.akceHotel.mapa')}</a>`
+          : ''
+      }
+    </div>`;
+}
 
 export function buildPripomenutiAkceHtml(input: PripomenutiAkceInput): string {
   const jazyk = input.jazyk ?? 'cs';
@@ -4793,6 +4823,9 @@ export function buildPripomenutiAkceHtml(input: PripomenutiAkceInput): string {
       }
       <a href="${escapeHtml(input.odkaz)}" class="cta-dark">${prelozitEmail(jazyk, 'mail.akcePripomenuti.tlacitkoPozvanka')}</a>
     </div>
+
+    ${blokHotelu(jazyk, input.hotel)}
+
     <p class="small">${prelozitEmail(jazyk, 'mail.akcePripomenuti.zmena')}</p>
   `,
   });
@@ -4814,6 +4847,13 @@ export async function sendPripomenutiAkceEmail(input: PripomenutiAkceInput) {
       input.kdy ? `${prelozitEmail(jazyk, 'mail.akce.kdy')}: ${datumCasPosty(jazyk, input.kdy)}` : '',
       input.misto ? `${prelozitEmail(jazyk, 'mail.akce.kde')}: ${input.misto}` : '',
       input.mapa ? `${prelozitEmail(jazyk, 'mail.akcePripomenuti.textMapa')} ${input.mapa}` : '',
+      input.hotel?.nazev || input.hotel?.mapa || input.hotel?.checkin
+        ? `\n${prelozitEmail(jazyk, 'mail.akceHotel.nadpis')}${input.hotel?.nazev ? ` — ${input.hotel.nazev}` : ''}`
+        : '',
+      input.hotel?.checkin
+        ? `${prelozitEmail(jazyk, 'mail.akceHotel.textCheckin')} ${input.hotel.checkin}`
+        : '',
+      input.hotel?.mapa ? `${prelozitEmail(jazyk, 'mail.akceHotel.textMapa')} ${input.hotel.mapa}` : '',
       '',
       prelozitEmail(jazyk, 'mail.akcePripomenuti.zmena'),
       input.odkaz,

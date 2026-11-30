@@ -1285,6 +1285,17 @@ export const SLOVNIK_EMAILU: Record<string, { cs: string; en: string }> = {
     en: 'Someone pressed the button at the table. This has run out:',
   },
   'mail.akceDoslo.tlacitko': { cs: 'Otevřít přehled akce', en: 'Open the event overview' },
+  /* HOTEL PRO UBYTOVANÉ (30. 11. 2026) - v připomínce den předem. */
+  'mail.akceHotel.nadpis': { cs: 'Hotel', en: 'Hotel' },
+  'mail.akceHotel.uvod': {
+    cs: 'Spíte u nás v hotelu. Tady je, kam dorazit a jak se odbavit:',
+    en: 'You are staying at the hotel. Here is where to go and how to check in:',
+  },
+  'mail.akceHotel.checkin': { cs: 'Online check-in', en: 'Online check-in' },
+  'mail.akceHotel.mapa': { cs: 'Cesta k hotelu', en: 'Directions to the hotel' },
+  'mail.akceHotel.textCheckin': { cs: 'Online check-in:', en: 'Online check-in:' },
+  'mail.akceHotel.textMapa': { cs: 'Cesta k hotelu:', en: 'Directions to the hotel:' },
+
   'mail.akceDoslo.ticho': {
     cs: 'Na tutéž položku pošleme další hlášku nejdřív za deset minut — ať se maily nehromadí, když tlačítko zmáčkne víc lidí.',
     en: 'We will send another alert for the same item in ten minutes at the earliest — so the inbox stays calm when several people press the button.',
