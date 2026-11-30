@@ -1,5 +1,6 @@
 'use client';
 
+import { BARVY_TEXTU, VELIKOSTI_TEXTU } from '@/lib/nataceniText';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { KresbaIkony, tridaBarvyIkony } from '@/lib/ikonyTypu';
@@ -562,6 +563,37 @@ function VystupRadek({
     }
   }
 
+  /**
+   * Obalí výběr značkami. `poRadcich` je pro velikost a barvu: list se
+   * skládá po řádcích, takže značka otevřená na jednom řádku a zavřená na
+   * jiném by se nevykreslila - u víceřádkového výběru se proto obalí každý
+   * řádek zvlášť. U tučného a kurzívy to netřeba, ty se píšou do slova.
+   */
+  function obalVyber(pred: string, za: string, poRadcich = false) {
+    const pole = poleTextu.current;
+    if (!pole) return;
+    const od = pole.selectionStart;
+    const do_ = pole.selectionEnd;
+    const vybrany = text.slice(od, do_);
+
+    const obaleny =
+      poRadcich && vybrany.includes('\n')
+        ? vybrany
+            .split('\n')
+            .map((radek) => (radek.trim() ? `${pred}${radek}${za}` : radek))
+            .join('\n')
+        : `${pred}${vybrany}${za}`;
+
+    setText(`${text.slice(0, od)}${obaleny}${text.slice(do_)}`);
+    // Kurzor zůstane uvnitř značek, ať se dá rovnou psát.
+    requestAnimationFrame(() => {
+      pole.focus();
+      const zacatek = od + pred.length;
+      const konec = zacatek + (poRadcich && vybrany.includes('\n') ? obaleny.length - pred.length - za.length : vybrany.length);
+      pole.setSelectionRange(vybrany ? konec : zacatek, konec);
+    });
+  }
+
   const delkaSekund = textNaDelku(delka);
 
   /**
@@ -793,7 +825,7 @@ function VystupRadek({
             * nerozbije. Jak značky vypadají v listu, řeší lib/nataceniText.
             */}
           {canEdit && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 flex-wrap">
               {([
                 { znacka: '**', popis: t('vystupy.tucne'), styl: 'font-bold' },
                 { znacka: '*', popis: t('vystupy.kurziva'), styl: 'italic' },
@@ -805,26 +837,53 @@ function VystupRadek({
                   title={v.popis}
                   aria-label={v.popis}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    const pole = poleTextu.current;
-                    if (!pole) return;
-                    const od = pole.selectionStart;
-                    const do_ = pole.selectionEnd;
-                    const vybrany = text.slice(od, do_);
-                    const novy = `${text.slice(0, od)}${v.znacka}${vybrany}${v.znacka}${text.slice(do_)}`;
-                    setText(novy);
-                    // Kurzor zůstane uvnitř značek, ať se dá rovnou psát.
-                    requestAnimationFrame(() => {
-                      pole.focus();
-                      const kam = od + v.znacka.length + vybrany.length;
-                      pole.setSelectionRange(vybrany ? kam : od + v.znacka.length, kam);
-                    });
-                  }}
+                  onClick={() => obalVyber(v.znacka, v.znacka)}
                   className={`rounded-pill border border-line bg-surface px-2.5 py-0.5 text-xs text-muted cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors ${v.styl}`}
                 >
                   {v.popis.charAt(0)}
                 </button>
               ))}
+
+              {/* VELIKOST A BARVA (zadání 30. 11. 2026: „potřeboval bych
+                  u výstupu nastavovat i velikost písma a barvu písma").
+                  Nabídka je krátká schválně - scénář není plakát; kdo chce
+                  jiný odstín, napíše do značky hex. Popisky jsou tady
+                  v komponentě, ne ve slovníku: slovník drží překladová
+                  dávka a nové klíče by se jí pletly pod ruku. */}
+              <span className="inline-flex items-center gap-1 pl-1 ml-1 border-l border-line">
+                <span className="text-[11px] font-body text-muted">Velikost</span>
+                {VELIKOSTI_TEXTU.map((v) => (
+                  <button
+                    key={v.klic}
+                    type="button"
+                    title={`${v.popis} (${v.klic} px)`}
+                    aria-label={v.popis}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => obalVyber(`[v=${v.klic}]`, '[/v]', true)}
+                    className="rounded-pill border border-line bg-surface px-2 py-0.5 text-muted cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors leading-none"
+                    style={{ fontSize: `${Math.round(v.klic * 0.6)}px` }}
+                  >
+                    A
+                  </button>
+                ))}
+              </span>
+
+              <span className="inline-flex items-center gap-1 pl-1 ml-1 border-l border-line">
+                <span className="text-[11px] font-body text-muted">Barva</span>
+                {BARVY_TEXTU.map((b) => (
+                  <button
+                    key={b.klic}
+                    type="button"
+                    title={b.popis}
+                    aria-label={b.popis}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => obalVyber(`[b=${b.klic}]`, '[/b]', true)}
+                    className="w-4 h-4 rounded-full border border-line cursor-pointer hover:scale-110 transition-transform"
+                    style={{ backgroundColor: b.hex }}
+                  />
+                ))}
+              </span>
+
               <span className="text-[11px] font-body text-muted">{t('vystupy.formatovaniNapoveda')}</span>
             </div>
           )}

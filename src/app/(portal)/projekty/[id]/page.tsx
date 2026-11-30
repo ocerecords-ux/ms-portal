@@ -1382,6 +1382,9 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
               prelozitS(jazyk, 'projekt.zaloha.nazev', { id: caflouProjectId })
             }
             pocatecniStav={preposlech}
+            // Hláška o chybějících stopách se ukáže až od odevzdání
+            // (30. 11. 2026) - ve střihu chybí schválně.
+            statusName={metaPoSync?.statusName ?? meta?.statusName ?? project?.statusName ?? null}
           />
         </div>
       ),

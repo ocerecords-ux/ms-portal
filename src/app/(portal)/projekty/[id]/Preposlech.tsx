@@ -25,6 +25,7 @@ import {
 import { PlochaProPretazeni } from '@/components/PlochaProPretazeni';
 import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { vypisCisla } from '@/lib/mezeryVeStopach';
+import { stavJeOdevzdany } from '@/lib/stavyProjektu';
 
 /**
  * AudioTagger — přeposlech nahrávky proti textu (zadání 11. 9. 2026).
@@ -194,12 +195,18 @@ export function Preposlech({
   jenPoslech = false,
   /** Vstupenka z mailu. Když je, jde s každým požadavkem místo přihlášení. */
   token = null,
+  /**
+   * STAV PROJEKTU (30. 11. 2026). Jen kvůli hlášce o chybějících stopách -
+   * dokud se stříhá, chybí schválně a hlásit to je zavádějící.
+   */
+  statusName = null,
 }: {
   caflouProjectId: string;
   projectName: string;
   pocatecniStav: Stav;
   jenPoslech?: boolean;
   token?: string | null;
+  statusName?: string | null;
 }) {
   // Jazyk portalu (zadani 13. 9. 2026). Tagger bezi i mimo skupinu (portal),
   // na klientove odkazu - jazyk mu tam rozdava JazykProvider ve stránce.
@@ -2721,9 +2728,26 @@ export function Preposlech({
         </p>
       )}
 
-      {mezery && (mezery.chybi.length > 0 || mezery.duplicity.length > 0) && (
+      {/**
+        * CHYBĚJÍCÍ STOPY HLÁSÍME AŽ OD ODEVZDÁNÍ (oprava 30. 11. 2026: „ta
+        * hláška o chybějících tracích je špatně. Dokud není projekt ve stavu
+        * Dokončeno - ke schválení, tak tam nejsou všechny tracky a ještě se
+        * stříhají").
+        *
+        * Ve střihu je díra v číslování normální stav věcí - stopy přibývají
+        * po jedné. Červené „ve složce chybí stopy 32-45" tam neříkalo nic
+        * než „ještě není hotovo", a protože svítilo celou dobu, přestalo se
+        * číst i ve chvíli, kdy by o něco šlo.
+        *
+        * DUPLICITY HLÁSÍME POŘÁD. Dvakrát totéž číslo je chyba v každém
+        * stavu - nepřibude samo od sebe a při odevzdání se na ni přijde
+        * pozdě.
+        */}
+      {mezery &&
+        ((stavJeOdevzdany(statusName) && mezery.chybi.length > 0) ||
+          mezery.duplicity.length > 0) && (
         <p className="text-sm font-body text-danger bg-dangerTint border border-line rounded-lg px-4 py-3 m-0">
-          {mezery.chybi.length > 0 && (
+          {stavJeOdevzdany(statusName) && mezery.chybi.length > 0 && (
             <span className="block">
               {t('preposlech.chybiStopy').replace('{cisla}', vypisCisla(mezery.chybi))}
             </span>

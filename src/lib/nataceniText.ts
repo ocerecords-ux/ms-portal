@@ -24,6 +24,43 @@ const INKOUST = '#201a33';
 const SEDA = '#6b6880';
 const LINKA = '#E3E0EC';
 
+/**
+ * VELIKOST A BARVA PÍSMA V TEXTU SPOTU (zadání 30. 11. 2026: „potřeboval
+ * bych u výstupu nastavovat i velikost písma a barvu písma").
+ *
+ * Stejná úvaha jako u tučného a kurzívy: text zůstává PROSTÝ, formátování
+ * je jen značka v něm. Jinak by se do scénáře nedalo kdykoliv vložit něco
+ * z Wordu nebo z mailu.
+ *
+ *     [v=18]větší písmo[/v]        [b=cervena]červeně[/b]
+ *
+ * Nabídka je schválně krátká - scénář není plakát. Kdo potřebuje jiný
+ * odstín, napíše do značky rovnou hex („[b=#C81E1E]").
+ */
+export const VELIKOSTI_TEXTU = [
+  { klic: 12, popis: 'Malé' },
+  { klic: 16, popis: 'Větší' },
+  { klic: 20, popis: 'Velké' },
+  { klic: 26, popis: 'Hodně velké' },
+] as const;
+
+export const BARVY_TEXTU = [
+  { klic: 'cervena', popis: 'Červená', hex: '#C81E1E' },
+  { klic: 'oranzova', popis: 'Oranžová', hex: '#C2620A' },
+  { klic: 'zelena', popis: 'Zelená', hex: '#12813C' },
+  { klic: 'modra', popis: 'Modrá', hex: '#1D4ED8' },
+  { klic: 'fialova', popis: 'Fialová', hex: FIALOVA },
+  { klic: 'seda', popis: 'Šedá', hex: SEDA },
+] as const;
+
+/** Barva podle názvu ze značky; hex projde rovnou. Nic jiného se nepustí. */
+function barvaZnacky(hodnota: string): string | null {
+  const nazev = hodnota.trim().toLowerCase();
+  const zPalety = BARVY_TEXTU.find((b) => b.klic === nazev);
+  if (zPalety) return zPalety.hex;
+  return /^#[0-9a-f]{6}$/i.test(nazev) ? nazev : null;
+}
+
 /** Co se dá do vzoru napsat jako proměnná. */
 export const PROMENNE_NATACENI = [
   { klic: 'projekt', popis: 'Název projektu' },
@@ -155,10 +192,29 @@ const escapeHtml = (text: string): string =>
  * ukáže jako text, ne jako značka.
  */
 function znacky(escapovany: string): string {
-  return escapovany
-    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
-    .replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, '$1<i>$2</i>')
-    .replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, '$1<u>$2</u>');
+  return (
+    escapovany
+      /*
+       * VELIKOST A BARVA NAPŘED (30. 11. 2026) - uvnitř nich má pořád
+       * fungovat tučné a kurzíva, takže se zpracují dřív a vnitřek projde
+       * zbytkem pravidel.
+       *
+       * Styl se píše rovnou do atributu: list se na Disku převádí na
+       * dokument Google a ten si bere inline styly, ne <style> v hlavičce.
+       */
+      .replace(/\[v=(\d{1,2})\]([\s\S]*?)\[\/v\]/g, (_cela, velikost: string, obsah: string) => {
+        const px = Math.min(Math.max(Number(velikost), 8), 48);
+        return `<span style="font-size:${px}px">${obsah}</span>`;
+      })
+      .replace(/\[b=([#\w]+)\]([\s\S]*?)\[\/b\]/g, (cela, hodnota: string, obsah: string) => {
+        const barva = barvaZnacky(hodnota);
+        // Neznámá barva zůstane textem - lepší než tiše vyrobit prázdný styl.
+        return barva ? `<span style="color:${barva}">${obsah}</span>` : cela;
+      })
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, '$1<i>$2</i>')
+      .replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, '$1<u>$2</u>')
+  );
 }
 
 /**

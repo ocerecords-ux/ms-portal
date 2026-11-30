@@ -8,6 +8,7 @@ import {
   type MezeryVeStopach,
 } from '@/lib/mezeryVeStopach';
 import { nactiZDisku } from '@/lib/preposlechDriveServer';
+import { stavJeOdevzdany } from '@/lib/stavyProjektu';
 
 /**
  * BRUNO HLÍDÁ ÚPLNOST STOP (zadání 19. 11. 2026).
@@ -24,6 +25,15 @@ import { nactiZDisku } from '@/lib/preposlechDriveServer';
  * KŘIČÍ SE JEN JEDNOU. Otisk nálezu leží v PreposlechStav.mezeryOtisk; dokud
  * se nález nezmění, Bruno mlčí. Když se stopy doplní, otisk se smaže a příští
  * díra se zase ohlásí.
+ *
+ * CHYBĚJÍCÍ STOPY AŽ OD ODEVZDÁNÍ (oprava 30. 11. 2026: „ta hláška
+ * o chybějících tracích je špatně. Dokud není projekt ve stavu Dokončeno -
+ * ke schválení, tak tam nejsou všechny tracky a ještě se stříhají").
+ *
+ * Ve střihu je díra v číslování normální stav věcí - stopy přibývají po
+ * jedné. Hlásit ji znamenalo říkat „ještě není hotovo" a odnaučit lidi tu
+ * hlášku číst. DUPLICITY se hlásí pořád: dvakrát totéž číslo je chyba
+ * v každém stavu a sama od sebe nezmizí.
  */
 
 export type NalezStop = {
@@ -100,6 +110,17 @@ export async function zkontrolujUplnostStop(
       ? await zjistiMezeryZeStop(caflouProjectId, stopy)
       : await zjistiMezery(caflouProjectId);
     if (!nalez) return false;
+
+    /**
+     * DOKUD SE STŘÍHÁ, CHYBĚJÍCÍ STOPY NEHLÁSÍME (30. 11. 2026) - viz
+     * poznámka nahoře. Duplicity zůstávají, ty jsou chyba vždycky.
+     */
+    const projekt = await prisma.projectMeta
+      .findUnique({ where: { caflouProjectId }, select: { statusName: true } })
+      .catch(() => null);
+    if (!stavJeOdevzdany(projekt?.statusName ?? null)) {
+      nalez.mezery = { ...nalez.mezery, chybi: [] };
+    }
 
     const stav = await prisma.preposlechStav
       .findUnique({ where: { caflouProjectId }, select: { mezeryOtisk: true } })
