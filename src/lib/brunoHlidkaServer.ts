@@ -8,7 +8,8 @@ import { brunoNapisSoukrome } from '@/lib/brunoOznameni';
  * ČTYŘI RODINY KONTROL:
  *   1. termíny projektů  - blíží se datum vydání a projekt není hotový
  *   2. doklady a faktury - po splatnosti, nebo hotový projekt bez faktury
- *   3. díry v datech     - projekt bez manažera, bez herce, bez data vydání
+ *   3. díry v datech     - projekt bez manažera, bez herce, bez data vydání,
+ *                          a dokončení naplánované až po vydání
  *   4. vlastní hlídky    - co mu kdo řekl, ať hlídá (BrunoHlidka)
  *
  * KAŽDÝ NÁLEZ JEN JEDNOU (`BrunoNalez`). Hlídka běží každou čtvrthodinu
@@ -133,6 +134,7 @@ async function diry(): Promise<Nalez[]> {
       name: true,
       managerUserId: true,
       releaseDate: true,
+      endDate: true,
       herci: { select: { id: true } },
     },
     take: 150,
@@ -141,11 +143,27 @@ async function diry(): Promise<Nalez[]> {
     name: string | null;
     managerUserId: string | null;
     releaseDate: Date | null;
+    endDate: Date | null;
     herci: { id: string }[];
   }[];
 
   const nalezy: Nalez[] = [];
   for (const p of projekty) {
+    /**
+     * DOKONČENÍ PO VYDÁNÍ (pravidlo 30. 11. 2026). Nové se takhle uložit
+     * nedá, ale starší projekty tu dvojici mají z dřívějška - a nikdo si jí
+     * nevšimne, dokud na ni neupozorní.
+     */
+    if (p.endDate && p.releaseDate && p.endDate.getTime() > p.releaseDate.getTime()) {
+      nalezy.push({
+        klic: `terminy:${p.caflouProjectId}`,
+        druh: 'Termíny',
+        text: `${p.name || 'Projekt'} má dokončení ${datum(p.endDate)}, ale vydání už ${datum(p.releaseDate)}.`,
+        odkaz: `/projekty/${p.caflouProjectId}`,
+        caflouProjectId: p.caflouProjectId,
+      });
+    }
+
     const chybi: string[] = [];
     if (!p.managerUserId) chybi.push('manažer');
     if (p.herci.length === 0) chybi.push('herec');

@@ -486,6 +486,15 @@ export function ProjectMetaForm({
   const PRODLEVA_MS = 400;
   const PRODLEVA_PSANI_MS = 900;
 
+  /**
+   * Náš termín nemůže být po termínu klienta (30. 11. 2026). Stejný den
+   * projde - odevzdat v den vydání je těsné, ale legitimní.
+   */
+  const terminyNesedi =
+    Boolean(values.endDate) &&
+    Boolean(values.releaseDate) &&
+    values.endDate > values.releaseDate;
+
   const valuesRef = useRef(values);
   const casovacRef = useRef<number | null>(null);
   const poradiRef = useRef(0);
@@ -932,6 +941,19 @@ export function ProjectMetaForm({
             // U reklamy musi druhe misto v radku zustat prazdne - jinak by se
             // stav projektu vysunul nahoru vedle data a rozpadlo by se poradi.
             <span aria-hidden />
+          )}
+
+          {/* DOKONČENÍ PO VYDÁNÍ JE CHYBA (zadání 30. 11. 2026: „pojďme
+              zadefinovat pravidlo, že datum dokončení nemůže být dál, než
+              datum vydání"). Server takovou dvojici neuloží; tady se to řekne
+              rovnou u polí, ať se na to nepřijde až po odkliknutí. Starší
+              projekty, které tu dvojici mají z dřívějška, se tím označí
+              taky - a dokud se neopraví, nepůjdou uložit. */}
+          {terminyNesedi && (
+            <p className="sm:col-span-2 text-sm font-body text-danger bg-dangerTint rounded-lg px-3 py-2 m-0">
+              Dokončení je po datu vydání. Odevzdat až po vydání nejde — posuň
+              vydání dál, nebo dokončení dřív.
+            </p>
           )}
 
           {/* NORMOSTRANY (zadání 29. 9. 2026: „potřeboval bych u projektů
