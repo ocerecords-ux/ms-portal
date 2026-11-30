@@ -13,10 +13,35 @@ import {
   type Opakovani,
   type PoradaVKalendari,
 } from '@/lib/porady';
+import { VYCHOZI_PRAVIDLO, type PravidloOpakovani } from '@/lib/opakovani';
+import { NastaveniOpakovani } from './NastaveniOpakovani';
 import { prelozitKolem } from '@/lib/jazyk';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
 type Osoba = { id: string; label: string };
+
+/**
+ * Z jednoduchého výčtu udělá rozepsané pravidlo (30. 11. 2026). Kdo si
+ * otevře „Vlastní…", má v něm najít to, co měl vybrané - ne výchozí
+ * hodnoty, které by musel nastavovat znovu.
+ */
+function zVyctu(o: Opakovani, den: string): PravidloOpakovani {
+  const denVTydnu = new Date(`${den}T12:00:00Z`).getUTCDay();
+  switch (o) {
+    case 'DENNE':
+      return { ...VYCHOZI_PRAVIDLO, frekvence: 'DEN', interval: 1 };
+    case 'PRACOVNI_DNY':
+      return { ...VYCHOZI_PRAVIDLO, frekvence: 'TYDEN', interval: 1, dny: [1, 2, 3, 4, 5] };
+    case 'TYDNE':
+      return { ...VYCHOZI_PRAVIDLO, frekvence: 'TYDEN', interval: 1, dny: [denVTydnu] };
+    case 'KAZDE_DVA_TYDNY':
+      return { ...VYCHOZI_PRAVIDLO, frekvence: 'TYDEN', interval: 2, dny: [denVTydnu] };
+    case 'MESICNE':
+      return { ...VYCHOZI_PRAVIDLO, frekvence: 'MESIC', interval: 1, rezim: 'DEN_V_MESICI' };
+    default:
+      return { ...VYCHOZI_PRAVIDLO, frekvence: 'TYDEN', interval: 1, dny: [denVTydnu] };
+  }
+}
 
 /**
  * Jak často se porada opakuje - kód z lib/porady.ts a k němu klíč do
@@ -100,6 +125,15 @@ export function PoradaForm({
   );
   const [opakovani, setOpakovani] = useState<Opakovani>(upravovana?.opakovani ?? 'NE');
   const [opakovatDo, setOpakovatDo] = useState(upravovana?.opakovatDo ?? '');
+  /**
+   * VLASTNÍ OPAKOVÁNÍ (zadání 30. 11. 2026: „rozšířené nastavení opakované
+   * události, jak to je např. v Apple kalendáři, ať jde nastavit cokoli").
+   * Výběr nahoře zůstal pro ty, kdo chtějí „každý týden" a nic víc; volba
+   * „Vlastní…" otevře celé nastavení pod ním.
+   */
+  const [vlastni, setVlastni] = useState<PravidloOpakovani | null>(
+    upravovana?.opakovaniPravidlo ?? null,
+  );
   const [odkaz, setOdkaz] = useState(upravovana?.odkazVideo ?? '');
   const [poznamka, setPoznamka] = useState(upravovana?.poznamka ?? '');
   const [bezi, setBezi] = useState(false);
@@ -147,7 +181,8 @@ export function PoradaForm({
             casDo,
             ucastnici,
             opakovani,
-            opakovatDo: opakovani !== 'NE' && opakovatDo ? opakovatDo : null,
+            opakovatDo: !vlastni && opakovani !== 'NE' && opakovatDo ? opakovatDo : null,
+            opakovaniPravidlo: vlastni,
             odkazVideo: odkaz.trim() || null,
             poznamka: poznamka.trim() || null,
           }),
@@ -286,15 +321,32 @@ export function PoradaForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-body text-ink">{t('porady.opakovani')}</span>
-          <VyberPole value={opakovani} onChange={(e) => setOpakovani(e.target.value as Opakovani)} className={inputClass}>
+          <VyberPole
+            value={vlastni ? 'VLASTNI' : opakovani}
+            onChange={(e) => {
+              const v = e.target.value;
+              if (v === 'VLASTNI') {
+                // Začne se tím, co je zrovna vybrané - „každý týden" se
+                // nerozsype na výchozí hodnoty, jen se dá rozepsat.
+                setVlastni(vlastni ?? zVyctu(opakovani, den));
+                return;
+              }
+              setVlastni(null);
+              setOpakovani(v as Opakovani);
+            }}
+            className={inputClass}
+          >
             {MOZNOSTI_OPAKOVANI.map((m) => (
               <option key={m.hodnota} value={m.hodnota}>
                 {t(KLICE_OPAKOVANI[m.hodnota])}
               </option>
             ))}
+            {/* Celé nastavení se otevře až po vybrání - formulář porady má
+                zůstat krátký pro toho, kdo chce „každý týden" a nic víc. */}
+            <option value="VLASTNI">Vlastní…</option>
           </VyberPole>
         </label>
-        {opakovani !== 'NE' && (
+        {!vlastni && opakovani !== 'NE' && (
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-body text-ink">
               {opakovatDoPopisek[0]}
@@ -304,6 +356,14 @@ export function PoradaForm({
           </label>
         )}
       </div>
+
+      {vlastni && (
+        <NastaveniOpakovani
+          pravidlo={vlastni}
+          prvniDen={upravovana && opakovana && prvni ? prvni.den : den}
+          onChange={setVlastni}
+        />
+      )}
 
       <label className="flex flex-col gap-1.5">
         <span className="text-sm font-body text-ink">

@@ -947,7 +947,7 @@ export function AkceSprava({
             <h2 className="font-heading font-semibold text-base text-ink m-0">Kdo dorazí</h2>
 
             {/* Tři sloupce jmen - tohle je to „jedno místo". */}
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-3 items-start">
               {[
                 { nazev: 'Dorazí', lide: dorazi, barva: 'border-brand-green/40 bg-brand-green/10 text-brand-greenDeep' },
                 { nazev: 'Nedorazí', lide: nedorazi, barva: 'border-line bg-dangerTint text-danger' },
@@ -958,7 +958,13 @@ export function AkceSprava({
                   {sl.lide.length === 0 ? (
                     <span className="text-xs font-body opacity-70">—</span>
                   ) : (
-                    <ul className="list-none p-0 m-0 flex flex-col gap-0.5 max-h-[240px] overflow-y-auto">
+                    // BEZ POSUVNÍKU (zadání 30. 11. 2026: „a tady v těch
+                    // oknech dejme pryč ty posuvníky, ať je vždy vidět celý
+                    // seznam ve sloupcích"). Sloupce byly stejně vysoké
+                    // a dlouhý se uvnitř scrolloval - kdo hledal jméno,
+                    // musel scrollovat v každém zvlášť. Teď se natáhnou
+                    // podle obsahu a stránka se roluje jako celek.
+                    <ul className="list-none p-0 m-0 flex flex-col gap-0.5">
                       {sl.lide.map((p) => (
                         <li key={p.id} className="text-xs font-body text-ink">
                           {p.jmeno}

@@ -13,6 +13,8 @@ import { prelozit, type Jazyk } from '@/lib/jazyk';
  * Načítání je v lib/poradyServer.ts, zápis v /api/kalendar/porady.
  */
 
+import { dnyPodlePravidla, type PravidloOpakovani } from '@/lib/opakovani';
+
 export const NAZEV_KALENDARE_PORADY = 'Porady';
 
 /**
@@ -102,6 +104,8 @@ export type PoradaVKalendari = {
   zalozil: string | null;
   /** Poslední změna porady (ISO) - pro odběr v telefonu. */
   upraveno: string;
+  /** Rozšířené opakování (30. 11. 2026), když ho porada má. */
+  opakovaniPravidlo?: PravidloOpakovani | null;
 };
 
 /** Pravidlo porady - co je potřeba k dopočítání výskytů. */
@@ -111,6 +115,12 @@ export type PravidloPorady = {
   opakovani: Opakovani;
   opakovatDo: string | null;
   vynechano: string[];
+  /**
+   * ROZŠÍŘENÉ OPAKOVÁNÍ (30. 11. 2026). Když je vyplněné, platí ono a na
+   * `opakovani` ani `opakovatDo` se nekouká - ten výčet je jen zkratka pro
+   * stará místa v portálu. Viz lib/opakovani.ts.
+   */
+  pravidlo?: PravidloOpakovani | null;
 };
 
 /** Den a minuta v Praze z okamžiku. */
@@ -150,6 +160,25 @@ export function vyskytyPorady(p: PravidloPorady, od: Date, doKdy: Date): { den: 
   const delka = p.end.getTime() - p.start.getTime();
   const zaklad = cisloDne(prvni.den);
   const [, , denVMesici] = prvni.den.split('-').map(Number);
+
+  /**
+   * ROZŠÍŘENÉ PRAVIDLO MÁ PŘEDNOST (30. 11. 2026). Počítá ho lib/opakovani.ts;
+   * tady se z dnů jen udělají konkrétní časy v pražském pásmu.
+   */
+  if (p.pravidlo) {
+    // Den před začátkem rozsahu - porada přes půlnoc by jinak vypadla.
+    const odDne = denZCisla(Math.max(zaklad, cisloDne(vPraze(od).den) - 1));
+    const doDne = vPraze(doKdy).den;
+    const dny = dnyPodlePravidla(p.pravidlo, prvni.den, odDne, doDne, p.vynechano);
+    const vysledek: { den: string; start: Date; end: Date }[] = [];
+    for (const den of dny) {
+      const [y, m, d] = den.split('-').map(Number);
+      const start = zonedToUtc(y, m, d, prvni.minuty, PASMO_PORAD);
+      const end = new Date(start.getTime() + delka);
+      if (end > od && start < doKdy) vysledek.push({ den, start, end });
+    }
+    return vysledek;
+  }
 
   if (p.opakovani === 'NE') {
     if (p.end > od && p.start < doKdy && !p.vynechano.includes(prvni.den)) {

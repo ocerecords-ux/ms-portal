@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db';
 import { vyskytyPorady, type DruhPorady, type Opakovani, type PoradaVKalendari } from '@/lib/porady';
+import { ocistiPravidlo } from '@/lib/opakovani';
 
 /**
  * Porady a schůzky, na které je přihlášený pozvaný, rozepsané na výskyty
@@ -57,8 +58,17 @@ export async function nactiPorady(
       const ucastnici = p.ucastnici
         .map((u) => ({ id: u.user.id, label: u.user.name || u.user.email }))
         .sort((a, b) => a.label.localeCompare(b.label, 'cs'));
+      // Rozšířené pravidlo má přednost (30. 11. 2026) - viz lib/opakovani.ts.
+      const pravidlo = ocistiPravidlo((p as { opakovaniPravidlo?: unknown }).opakovaniPravidlo ?? null);
       for (const v of vyskytyPorady(
-        { start: p.start, end: p.end, opakovani: p.opakovani as Opakovani, opakovatDo, vynechano: p.vynechano },
+        {
+          start: p.start,
+          end: p.end,
+          opakovani: p.opakovani as Opakovani,
+          opakovatDo,
+          vynechano: p.vynechano,
+          pravidlo,
+        },
         od,
         doKdy,
       )) {
@@ -72,6 +82,7 @@ export async function nactiPorady(
           end: v.end.toISOString(),
           opakovani: p.opakovani as Opakovani,
           opakovatDo,
+          opakovaniPravidlo: pravidlo,
           odkazVideo: p.odkazVideo,
           poznamka: p.poznamka,
           ucastnici,

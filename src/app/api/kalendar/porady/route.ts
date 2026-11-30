@@ -8,6 +8,7 @@ import { zonedToUtc } from '@/lib/calendar';
 import { notifyMany } from '@/lib/notifications';
 import { userLabel } from '@/lib/chatServer';
 import { zapisZmenuKalendare } from '@/lib/kalendarLogServer';
+import { naStaryVycet, ocistiPravidlo, popisPravidla } from '@/lib/opakovani';
 import { PASMO_PORAD, platnyOdkaz, popisOpakovani, type Opakovani } from '@/lib/porady';
 
 /**
@@ -39,6 +40,14 @@ const schema = z.object({
   opakovani: z.enum(OPAKOVANI).default('NE'),
   /** YYYY-MM-DD nebo nic = opakovat pořád */
   opakovatDo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  /**
+   * ROZŠÍŘENÉ OPAKOVÁNÍ (30. 11. 2026: „ať jde nastavit cokoli"). Když
+   * přijde, platí ono; `opakovani` se z něj dopočítá na nejbližší hodnotu
+   * starého výčtu, aby stará místa v portálu fungovala beze změny.
+   * Tvar hlídá ocistiPravidlo v lib/opakovani.ts, ne zod - je to jeden
+   * objekt s několika variantami a dvojí popis by se rozešel.
+   */
+  opakovaniPravidlo: z.record(z.unknown()).nullable().optional(),
   odkazVideo: z.string().trim().max(1000).nullable().optional(),
   poznamka: z.string().trim().max(2000).nullable().optional(),
 });
@@ -53,6 +62,7 @@ type Vstup = {
   ucastnici: string[];
   opakovani: (typeof OPAKOVANI)[number];
   opakovatDo?: string | null;
+  opakovaniPravidlo?: Record<string, unknown> | null;
   odkazVideo?: string | null;
   poznamka?: string | null;
 };
@@ -89,14 +99,30 @@ async function priprav(d: Vstup, ja: string) {
   const ucastnici = lide.map((l) => l.id);
   if (!ucastnici.includes(ja)) ucastnici.push(ja);
 
+  /**
+   * Rozšířené pravidlo má přednost (30. 11. 2026). Do `opakovani` se uloží
+   * nejbližší hodnota starého výčtu a do `opakovatDo` konec řady, když je
+   * zadaný datem - obojí jen proto, aby stará místa v portálu (popisky,
+   * podmínky „opakuje se?") fungovala i u takové porady.
+   */
+  const pravidlo = ocistiPravidlo(d.opakovaniPravidlo ?? null);
+  const konecDatem = pravidlo?.konec.typ === 'DATUM' ? pravidlo.konec.den : null;
+
   return {
     data: {
       druh: d.druh,
       nazev: d.nazev,
       start,
       end,
-      opakovani: d.opakovani,
-      opakovatDo: d.opakovani !== 'NE' && d.opakovatDo ? new Date(`${d.opakovatDo}T00:00:00.000Z`) : null,
+      opakovani: pravidlo ? naStaryVycet(pravidlo) : d.opakovani,
+      opakovaniPravidlo: pravidlo ?? undefined,
+      opakovatDo: pravidlo
+        ? konecDatem
+          ? new Date(`${konecDatem}T00:00:00.000Z`)
+          : null
+        : d.opakovani !== 'NE' && d.opakovatDo
+          ? new Date(`${d.opakovatDo}T00:00:00.000Z`)
+          : null,
       odkazVideo: odkaz,
       poznamka: d.poznamka?.trim() || null,
     },
@@ -108,7 +134,12 @@ function popisTerminu(d: Vstup) {
   const den = new Intl.DateTimeFormat('cs-CZ', { weekday: 'short', day: 'numeric', month: 'numeric' }).format(
     new Date(`${d.den}T12:00:00`),
   );
-  const opak = d.opakovani !== 'NE' ? ` · ${popisOpakovani(d.opakovani as Opakovani).toLowerCase()}` : '';
+  const pravidlo = ocistiPravidlo(d.opakovaniPravidlo ?? null);
+  const opak = pravidlo
+    ? ` · ${popisPravidla(pravidlo, d.den)}`
+    : d.opakovani !== 'NE'
+      ? ` · ${popisOpakovani(d.opakovani as Opakovani).toLowerCase()}`
+      : '';
   return `${den} ${d.casOd}–${d.casDo}${opak}`;
 }
 
