@@ -326,6 +326,9 @@ export function CalendarBrowser({
   puvodniSchuzky,
   vychoziUlozeno,
   vychoziKalendare,
+  vychoziPohled,
+  vychoziKlouzavy,
+  vychoziSolo,
   muzeSchuzky,
   puvodniStudioIds,
   puvodniNepritomnost,
@@ -392,6 +395,14 @@ export function CalendarBrowser({
   vychoziUlozeno: boolean;
   /** Co přesně má uložené - podle toho se pozná, jestli hvězdička sedí. */
   vychoziKalendare: string[];
+  /**
+   * A CELÝ POHLED K TOMU (zadání 30. 11. 2026: „ať tou hvězdičkou v kalendáři
+   * bere ohled na všechna nastavení i na filtry atd"). Pohled, klouzavý týden
+   * a filtr - datum se schválně neukládá, kalendář se otevírá na dnešku.
+   */
+  vychoziPohled: string | null;
+  vychoziKlouzavy: boolean;
+  vychoziSolo: string | null;
   muzeSchuzky: boolean;
   /**
    * SOLO REŽIM (zadání 20. 9. 2026: „ať to funguje jako prozatímní sólo
@@ -570,6 +581,15 @@ export function CalendarBrowser({
   const [vychoziHotovo, setVychoziHotovo] = useState<'ulozeno' | 'zruseno' | 'chyba' | null>(null);
   const [vychoziJe, setVychoziJe] = useState(vychoziUlozeno);
   const [vychoziSada, setVychoziSada] = useState<string[]>(vychoziKalendare);
+  /**
+   * A CELÝ POHLED K TOMU (30. 11. 2026). Hvězdička si pamatuje, v jakém
+   * pohledu a s jakým filtrem byl člověk, ne jen které kalendáře svítily.
+   */
+  const [vychoziStav, setVychoziStav] = useState({
+    pohled: vychoziPohled,
+    klouzavy: vychoziKlouzavy,
+    solo: vychoziSolo,
+  });
 
   /** Co by se uložilo: zaškrtnutí, ne sólo (to je ze své podstaty dočasné). */
   const vychoziTed = useMemo(
@@ -592,8 +612,13 @@ export function CalendarBrowser({
     if (!vychoziJe) return false;
     if (vychoziSada.length !== vychoziTed.length) return false;
     const ulozene = new Set(vychoziSada);
-    return vychoziTed.every((k) => ulozene.has(k));
-  }, [vychoziJe, vychoziSada, vychoziTed]);
+    if (!vychoziTed.every((k) => ulozene.has(k))) return false;
+    // Od 30. 11. 2026 musí sedět i pohled, klouzavý týden a filtr - jinak by
+    // plná hvězdička slibovala něco, co se po otevření kalendáře nestane.
+    if ((vychoziStav.pohled ?? '') !== view) return false;
+    if (Boolean(vychoziStav.klouzavy) !== klouzavy) return false;
+    return (vychoziStav.solo ?? '') === (solo ?? '');
+  }, [vychoziJe, vychoziSada, vychoziTed, vychoziStav, view, klouzavy, solo]);
 
   // Potvrzení samo zmizí, ať v řadě štítků nezůstane viset text.
   useEffect(() => {
@@ -604,17 +629,21 @@ export function CalendarBrowser({
 
   async function ulozVychozi() {
     const kalendare = vychoziTed;
+    // Datum se schválně neukládá - kalendář se otevírá na dnešku, ne na dni,
+    // kdy si to člověk uložil.
+    const stav = { pohled: view, klouzavy, solo: solo || null };
     setVychoziUklada(true);
     setVychoziHotovo(null);
     try {
       const res = await fetch('/api/kalendar/vychozi', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kalendare }),
+        body: JSON.stringify({ kalendare, ...stav }),
       });
       if (!res.ok) throw new Error(String(res.status));
       setVychoziJe(true);
       setVychoziSada(kalendare);
+      setVychoziStav(stav);
       setVychoziHotovo('ulozeno');
     } catch {
       setVychoziHotovo('chyba');
@@ -631,6 +660,7 @@ export function CalendarBrowser({
       if (!res.ok) throw new Error(String(res.status));
       setVychoziJe(false);
       setVychoziSada([]);
+      setVychoziStav({ pohled: null, klouzavy: false, solo: null });
       setVychoziHotovo('zruseno');
     } catch {
       setVychoziHotovo('chyba');
@@ -1680,8 +1710,13 @@ export function CalendarBrowser({
         )}
         {/* VÝCHOZÍ ZAPNUTÍ KALENDÁŘŮ (zadání Helči, 15. 10. 2026). Tlačítko
             je schválně až za štítky: čte se jako „a tohle si zapamatuj",
-            tedy po tom, co si člověk kalendáře naklikal. Ukládá zaškrtnutí,
-            ne sólo.
+            tedy po tom, co si člověk kalendáře naklikal.
+
+            OD 30. 11. 2026 SI PAMATUJE CELÝ POHLED (zadání: „ať tou
+            hvězdičkou v kalendáři bere ohled na všechna nastavení i na
+            filtry atd") - kalendáře, pohled den/týden/měsíc, klouzavý týden
+            i filtr (sólo studia, jen moje, jen natáčení, jen střihy).
+            Datum ne: kalendář se otevírá na dnešku.
 
             JEN HVĚZDIČKA, BEZ POPISKU (15. 10. 2026: „nech tam jen tu
             hvězdičku bez textu"). Prázdná = výchozí si člověk ještě

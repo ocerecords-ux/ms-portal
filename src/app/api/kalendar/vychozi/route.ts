@@ -21,6 +21,15 @@ import { ZNACKY_KALENDARU } from '@/lib/vychoziKalendare';
 const schema = z.object({
   /** Id studií a značky ostatních kalendářů - viz lib/vychoziKalendare.ts. */
   kalendare: z.array(z.string().trim().min(1)).max(50),
+  /**
+   * CELÝ POHLED, NE JEN KALENDÁŘE (zadání 30. 11. 2026: „ať tou hvězdičkou
+   * v kalendáři bere ohled na všechna nastavení i na filtry atd").
+   * Datum se schválně neukládá - kalendář se otevírá na dnešku.
+   */
+  pohled: z.enum(['den', 'tyden', 'mesic']).optional(),
+  klouzavy: z.boolean().optional(),
+  /** Filtr: sólo studia, „jen moje", „jen natáčení", „jen střihy"… */
+  solo: z.string().trim().max(40).nullable().optional(),
 });
 
 export async function PUT(req: NextRequest) {
@@ -42,7 +51,13 @@ export async function PUT(req: NextRequest) {
 
   await prisma.user.update({
     where: { id: session.user.id },
-    data: { vychoziKalendare: kalendare, vychoziKalendareNastaveno: true },
+    data: {
+      vychoziKalendare: kalendare,
+      vychoziKalendareNastaveno: true,
+      vychoziKalendarPohled: parsed.data.pohled ?? null,
+      vychoziKalendarKlouzavy: parsed.data.klouzavy ?? false,
+      vychoziKalendarSolo: parsed.data.solo?.trim() || null,
+    },
   });
 
   return NextResponse.json({ ok: true, kalendare });
@@ -57,7 +72,13 @@ export async function DELETE() {
 
   await prisma.user.update({
     where: { id: session.user.id },
-    data: { vychoziKalendare: [], vychoziKalendareNastaveno: false },
+    data: {
+      vychoziKalendare: [],
+      vychoziKalendareNastaveno: false,
+      vychoziKalendarPohled: null,
+      vychoziKalendarKlouzavy: false,
+      vychoziKalendarSolo: null,
+    },
   });
 
   return NextResponse.json({ ok: true });

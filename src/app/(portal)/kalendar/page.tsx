@@ -101,7 +101,14 @@ export default async function KalendarPage({
      */
     prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { vychoziKalendare: true, vychoziKalendareNastaveno: true },
+      select: {
+        vychoziKalendare: true,
+        vychoziKalendareNastaveno: true,
+        // Hvězdička si od 30. 11. 2026 pamatuje celý pohled, ne jen kalendáře.
+        vychoziKalendarPohled: true,
+        vychoziKalendarKlouzavy: true,
+        vychoziKalendarSolo: true,
+      },
     }),
   ]);
   if (studios.length === 0) {
@@ -147,8 +154,21 @@ export default async function KalendarPage({
 
   // SÓLO (20. 9. 2026) - dočasně svítí jen jeden kalendář, původní výběr
   // zůstává v adrese a vrátí se, jakmile sólo zmizí.
-  const klouzavy = searchParams?.klouzavy === '1';
-  const soloZAdresy = (searchParams?.solo ?? '').trim();
+  /**
+   * POHLED, KLOUZAVÝ TÝDEN A FILTR SI TAKY PAMATUJE HVĚZDIČKA (zadání
+   * 30. 11. 2026: „ať tou hvězdičkou v kalendáři bere ohled na všechna
+   * nastavení i na filtry atd"). Odkaz s parametrem má dál přednost -
+   * sdílený odkaz musí všem ukázat totéž.
+   */
+  const klouzavy =
+    searchParams?.klouzavy !== undefined
+      ? searchParams.klouzavy === '1'
+      : Boolean(ja?.vychoziKalendareNastaveno && ja.vychoziKalendarKlouzavy);
+  const soloZAdresy = (
+    searchParams?.solo !== undefined
+      ? searchParams.solo
+      : (ja?.vychoziKalendareNastaveno ? ja.vychoziKalendarSolo : null) ?? ''
+  ).trim();
   const soloStudio = studios.find((s) => s.id === soloZAdresy) ?? null;
   const soloMimo = soloZAdresy === SOLO_MIMO;
   const soloPorady = soloZAdresy === SOLO_PORADY;
@@ -203,7 +223,10 @@ export default async function KalendarPage({
   // Mřížka (pásmo a otevírací doba) se musí o něco opřít i bez studií.
   const mrizkaPodle = aktivni[0] ?? puvodni[0] ?? studios[0];
 
-  const view = parseView(searchParams?.pohled);
+  const view = parseView(
+    searchParams?.pohled ??
+      (ja?.vychoziKalendareNastaveno ? ja.vychoziKalendarPohled ?? undefined : undefined),
+  );
   const anchor = parseDate(searchParams?.datum);
   // Mřížka se kreslí v pásmu prvního vybraného studia; u víc studií naráz se
   // musí zvolit jedno, jinak by sloupce nesouhlasily.
@@ -725,6 +748,9 @@ export default async function KalendarPage({
       puvodniSchuzky={puvodniSchuzky}
       vychoziUlozeno={Boolean(ja?.vychoziKalendareNastaveno)}
       vychoziKalendare={ja?.vychoziKalendare ?? []}
+      vychoziPohled={ja?.vychoziKalendarPohled ?? null}
+      vychoziKlouzavy={Boolean(ja?.vychoziKalendarKlouzavy)}
+      vychoziSolo={ja?.vychoziKalendarSolo ?? null}
       muzeSchuzky={spravceKalendare}
       ja={{ id: session.user.id, label: session.user.name || session.user.email }}
       lidiTymu={lidiTymu.map((u) => ({ id: u.id, label: u.name || u.email }))}
