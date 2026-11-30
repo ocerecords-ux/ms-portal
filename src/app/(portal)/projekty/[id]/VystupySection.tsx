@@ -1,6 +1,7 @@
 'use client';
 
 import { BARVY_TEXTU, VELIKOSTI_TEXTU } from '@/lib/nataceniText';
+import { EditorSpotu, type RukojetEditoru } from './EditorSpotu';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { KresbaIkony, tridaBarvyIkony } from '@/lib/ikonyTypu';
@@ -500,8 +501,8 @@ function VystupRadek({
    * vedle nic nepřekrývá, takže je při psaní vidět, jak se list plní.
    */
   const [text, setText] = useState(vystup.text ?? '');
-  /** Pole se scénářem - tlačítka B/I/U obalují značkami jeho výběr. */
-  const poleTextu = useRef<HTMLTextAreaElement | null>(null);
+  /** Plocha se scénářem - tlačítka nad ní sahají na její výběr. */
+  const editorTextu = useRef<RukojetEditoru | null>(null);
   /**
    * NÁZEV VÝSTUPU JE VIDĚT CELÝ (zadání 20. 10. 2026: „tady musí být vidět
    * celý název. A měl by být zabalený s možností úpravy").
@@ -561,37 +562,6 @@ function VystupRadek({
     } finally {
       setNacitam(false);
     }
-  }
-
-  /**
-   * Obalí výběr značkami. `poRadcich` je pro velikost a barvu: list se
-   * skládá po řádcích, takže značka otevřená na jednom řádku a zavřená na
-   * jiném by se nevykreslila - u víceřádkového výběru se proto obalí každý
-   * řádek zvlášť. U tučného a kurzívy to netřeba, ty se píšou do slova.
-   */
-  function obalVyber(pred: string, za: string, poRadcich = false) {
-    const pole = poleTextu.current;
-    if (!pole) return;
-    const od = pole.selectionStart;
-    const do_ = pole.selectionEnd;
-    const vybrany = text.slice(od, do_);
-
-    const obaleny =
-      poRadcich && vybrany.includes('\n')
-        ? vybrany
-            .split('\n')
-            .map((radek) => (radek.trim() ? `${pred}${radek}${za}` : radek))
-            .join('\n')
-        : `${pred}${vybrany}${za}`;
-
-    setText(`${text.slice(0, od)}${obaleny}${text.slice(do_)}`);
-    // Kurzor zůstane uvnitř značek, ať se dá rovnou psát.
-    requestAnimationFrame(() => {
-      pole.focus();
-      const zacatek = od + pred.length;
-      const konec = zacatek + (poRadcich && vybrany.includes('\n') ? obaleny.length - pred.length - za.length : vybrany.length);
-      pole.setSelectionRange(vybrany ? konec : zacatek, konec);
-    });
   }
 
   const delkaSekund = textNaDelku(delka);
@@ -819,25 +789,27 @@ function VystupRadek({
           )}
 
           {/**
-            * ZÁKLADNÍ FORMÁTOVÁNÍ (19. 10. 2026). Tlačítka jen obalí výběr
-            * značkami - text zůstává prostý, takže se do něj dá pořád
-            * vložit cokoliv z Wordu nebo z mailu a nahrání ze souboru nic
+            * ZÁKLADNÍ FORMÁTOVÁNÍ (19. 10. 2026). Tlačítka sahají na výběr
+            * v ploše pod nimi a je na ní hned vidět, co udělala (30. 11.
+            * 2026: „nechci tam vidět žádné hvězdičky"). Uložený text přitom
+            * zůstává prostý se značkami, takže se do něj dá pořád vložit
+            * cokoliv z Wordu nebo z mailu a nahrání ze souboru nic
             * nerozbije. Jak značky vypadají v listu, řeší lib/nataceniText.
             */}
           {canEdit && (
             <div className="flex items-center gap-1 flex-wrap">
               {([
-                { znacka: '**', popis: t('vystupy.tucne'), styl: 'font-bold' },
-                { znacka: '*', popis: t('vystupy.kurziva'), styl: 'italic' },
-                { znacka: '_', popis: t('vystupy.podtrzeno'), styl: 'underline' },
+                { prikaz: 'bold', popis: t('vystupy.tucne'), styl: 'font-bold' },
+                { prikaz: 'italic', popis: t('vystupy.kurziva'), styl: 'italic' },
+                { prikaz: 'underline', popis: t('vystupy.podtrzeno'), styl: 'underline' },
               ] as const).map((v) => (
                 <button
-                  key={v.znacka}
+                  key={v.prikaz}
                   type="button"
                   title={v.popis}
                   aria-label={v.popis}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => obalVyber(v.znacka, v.znacka)}
+                  onClick={() => editorTextu.current?.prepni(v.prikaz)}
                   className={`rounded-pill border border-line bg-surface px-2.5 py-0.5 text-xs text-muted cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors ${v.styl}`}
                 >
                   {v.popis.charAt(0)}
@@ -859,7 +831,7 @@ function VystupRadek({
                     title={`${v.popis} (${v.klic} px)`}
                     aria-label={v.popis}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => obalVyber(`[v=${v.klic}]`, '[/v]', true)}
+                    onClick={() => editorTextu.current?.nastavVelikost(v.klic)}
                     className="rounded-pill border border-line bg-surface px-2 py-0.5 text-muted cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors leading-none"
                     style={{ fontSize: `${Math.round(v.klic * 0.6)}px` }}
                   >
@@ -877,26 +849,23 @@ function VystupRadek({
                     title={b.popis}
                     aria-label={b.popis}
                     onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => obalVyber(`[b=${b.klic}]`, '[/b]', true)}
+                    onClick={() => editorTextu.current?.nastavBarvu(b.hex)}
                     className="w-4 h-4 rounded-full border border-line cursor-pointer hover:scale-110 transition-transform"
                     style={{ backgroundColor: b.hex }}
                   />
                 ))}
               </span>
 
-              <span className="text-[11px] font-body text-muted">{t('vystupy.formatovaniNapoveda')}</span>
             </div>
           )}
 
-          <textarea
-            ref={poleTextu}
-            value={text}
-            disabled={!canEdit}
-            rows={10}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={t('vystupy.textPrazdne')}
-            aria-label={t('vystupy.textNadpis')}
-            className="w-full min-h-[140px] resize-y rounded-card border border-line bg-surface px-3 py-2 text-ink font-body text-sm leading-relaxed outline-none focus:border-brand-purple disabled:opacity-60"
+          <EditorSpotu
+            ref={editorTextu}
+            hodnota={text}
+            onZmena={setText}
+            zamceno={!canEdit}
+            napoveda={t('vystupy.textPrazdne')}
+            popisek={t('vystupy.textNadpis')}
           />
 
           <p className="text-[11px] font-body text-muted m-0">{t('vystupy.textFormat')}</p>

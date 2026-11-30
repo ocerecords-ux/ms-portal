@@ -417,12 +417,6 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
     naklady: [],
   };
   const nakladovePolozky = naklady.map((n) => ({ nazev: n.nazev, castka: n.castka }));
-  /**
-   * Jména herců k našeptávání u položkových nákladů (zadání 14. 9. 2026).
-   * Je to jen nápověda - do políčka jde napsat i někdo, kdo v portálu účet
-   * nemá, nebo úplně jiná položka. Viz NakladyProjektu.
-   */
-  const jmenaHercu = herci.map((h) => bezTitulu(h.name) || h.email).filter(Boolean);
 
   /**
    * PROGRES NATÁČENÍ (zadání 19. 9. 2026: „hlavně my v detailu projektu").
@@ -441,6 +435,19 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
   const jmenoHerce = new Map<string, string>(
     herciUctu.map((h) => [h.id, rozlis(h.id, bezTitulu(h.name) || h.email)] as [string, string]),
   );
+
+  /**
+   * Jména herců k našeptávání u položkových nákladů (zadání 14. 9. 2026).
+   * Je to jen nápověda - do políčka jde napsat i někdo, kdo v portálu účet
+   * nemá, nebo úplně jiná položka. Viz NakladyProjektu.
+   *
+   * ROVNOU S ROZLIŠENÍM SOUJMENOVCŮ (30. 11. 2026: „když dělám rozpočty, tak
+   * se mi neukazuje, kterého Ondru Nováka tam dávám. Jestli Praha nebo
+   * Brno"). Nápověda i bublina u položky tak ukazují totéž co bubliny
+   * u projektu - viz lib/rozliseniHercu.ts. Město se dopisuje jen ke jménům,
+   * která nosí víc lidí, takže u ostatních se nic nemění.
+   */
+  const jmenaHercu = herci.map((h) => rozlis(h.id, bezTitulu(h.name) || h.email)).filter(Boolean);
 
   const settings = budgetSettings ?? DEFAULT_BUDGET_SETTINGS;
   const showBudget =

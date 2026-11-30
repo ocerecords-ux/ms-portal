@@ -211,6 +211,9 @@ function znacky(escapovany: string): string {
         // Neznámá barva zůstane textem - lepší než tiše vyrobit prázdný styl.
         return barva ? `<span style="color:${barva}">${obsah}</span>` : cela;
       })
+      // Tucne i kurziva naraz - musi byt PRED samotnym tucnym: to by si
+      // z hvezdickove trojice ukouslo prostredek a zbytek nechalo v textu.
+      .replace(/\*\*\*([^*\n]+)\*\*\*/g, '<b><i>$1</i></b>')
       .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
       .replace(/(^|[^*\w])\*([^*\n]+)\*(?![*\w])/g, '$1<i>$2</i>')
       .replace(/(^|[^_\w])_([^_\n]+)_(?![_\w])/g, '$1<u>$2</u>')
