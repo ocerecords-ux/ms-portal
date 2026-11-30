@@ -1261,6 +1261,9 @@ function bunkaSloupce(
           datum={p.endDate}
           hotovo={p.finished}
           statusName={p.statusName}
+          // Konflikt s datem vydání křičí i tady (30. 11. 2026) - tohle je
+          // hlavní přehled, ve kterém si toho má člověk všimnout.
+          vydani={p.releaseDate}
           jazyk={jazyk}
           obsah={
             muzeMenit ? (
