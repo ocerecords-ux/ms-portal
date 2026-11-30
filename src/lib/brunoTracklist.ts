@@ -51,8 +51,11 @@ export type OdpovedBruna = {
 
 const MODEL = process.env.BRUNO_MODEL || 'claude-sonnet-4-5';
 const ADRESA = 'https://api.anthropic.com/v1/messages';
-/** Delší odpověď než tohle se do okna u tabulky stejně nevejde. */
-const DELKA_MAX = 2000;
+/**
+ * Delší odpověď než tohle se do okna u tabulky stejně nevejde. Zvětšeno
+ * 30. 11. 2026 spolu s délkou pokynu - u pěti set kapitol je co vysvětlovat.
+ */
+const DELKA_MAX = 4000;
 /** Stejný strop jako má ukládání tracklistu - viz api/projekty/[id]/tracklist. */
 const RADKU_MAX = 500;
 
@@ -165,7 +168,7 @@ export async function brunoUpravTracklist(z: ZadaniBruna): Promise<OdpovedBruna>
     headers: anthropicHlavicky(klic),
     body: JSON.stringify({
       model: MODEL,
-      max_tokens: 8000,
+      max_tokens: 16000,
       system: pokyn(z),
       messages: zpravy,
     }),

@@ -19,10 +19,19 @@ import { projektPodleTokenu } from '@/lib/vyzvaHudbaServer';
  * Bruno neukládá, jen vrací návrh - uložení je o patro výš (PUT tracklistu).
  */
 export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+// Delší pokyn znamená delší přemýšlení - u pěti set kapitol se model do
+// minuty nevejde (30. 11. 2026).
+export const maxDuration = 120;
 
 const schema = z.object({
-  zprava: z.string().trim().min(1).max(2000),
+  /**
+   * DELŠÍ POKYN (připomínka Heleny Rychlík 30. 11. 2026: „při tvorbě
+   * tracklistu Bruno zvládne pokyn o maximálně 2000 znacích. Když je dlouhá
+   * seznam pojmenovaných kapitol, tak to nestačí. Šlo by ten limit zvětšit?").
+   * Dvacet tisíc znaků je zhruba pět set pojmenovaných kapitol - tolik má
+   * i ta největší audiokniha, a model to v jednom zadání unese.
+   */
+  zprava: z.string().trim().min(1).max(20000),
   tracky: z
     .array(
       z.object({
