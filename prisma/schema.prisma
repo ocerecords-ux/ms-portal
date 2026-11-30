@@ -5204,23 +5204,21 @@ model Porada {
   opakovani   OpakovaniPorady @default(NE)
   /// Posledni den, kdy se jeste opakuje (vcetne). Prazdne = porad dal.
   opakovatDo  DateTime?
-  /**
-   * ROZŠÍŘENÉ OPAKOVÁNÍ (zadání 30. 11. 2026: „udělej v kalendáři rozšířené
-   * nastavení opakované události, jak to je např. v Apple kalendáři, ať jde
-   * nastavit cokoli").
-   *
-   * Pravidlo podle lib/opakovani.ts: frekvence, interval, dny v týdnu,
-   * měsíční režim (den v měsíci versus „druhé úterý") a konec (nikdy /
-   * k datu / po počtu výskytů).
-   *
-   * PROČ VEDLE STARÉHO `opakovani` A NE MÍSTO NĚJ: stovky porad v databázi
-   * mají jednoduché opakování a přepisovat je kvůli novému poli by znamenalo
-   * migraci dat kvůli něčemu, co se dá udělat bez ní. Když je pravidlo
-   * vyplněné, platí ono; když ne, platí dál ten jednoduchý výčet. Nové
-   * porady s rozšířeným nastavením si do `opakovani` zapíšou nejbližší
-   * odpovídající hodnotu, aby stará místa (popisky, podmínky „opakuje se?")
-   * fungovala beze změny.
-   */
+  /// ROZŠÍŘENÉ OPAKOVÁNÍ (zadání 30. 11. 2026: „udělej v kalendáři rozšířené
+  /// nastavení opakované události, jak to je např. v Apple kalendáři, ať jde
+  /// nastavit cokoli").
+  ///
+  /// Pravidlo podle lib/opakovani.ts: frekvence, interval, dny v týdnu,
+  /// měsíční režim (den v měsíci versus „druhé úterý") a konec (nikdy /
+  /// k datu / po počtu výskytů).
+  ///
+  /// PROČ VEDLE STARÉHO `opakovani` A NE MÍSTO NĚJ: stovky porad v databázi
+  /// mají jednoduché opakování a přepisovat je kvůli novému poli by znamenalo
+  /// migraci dat kvůli něčemu, co se dá udělat bez ní. Když je pravidlo
+  /// vyplněné, platí ono; když ne, platí dál ten jednoduchý výčet. Nové
+  /// porady s rozšířeným nastavením si do `opakovani` zapíšou nejbližší
+  /// odpovídající hodnotu, aby stará místa (popisky, podmínky „opakuje se?")
+  /// fungovala beze změny.
   opakovaniPravidlo Json?
   /// Vynechane vyskyty - dny YYYY-MM-DD (v Praze), smazane jednotlive.
   vynechano   String[]        @default([])
