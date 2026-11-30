@@ -2866,10 +2866,19 @@ export function Preposlech({
         </div>
 
         <div
-          className="flex flex-col gap-4 min-h-0"
-          /* Stejná výška jako sloupec s textem: buď změřená výška sekce, nebo
-             těch 72vh, na kterých stojí PDF, když se měření nepovede. */
-          style={siroko ? { height: vyskaSekce ?? '72vh' } : undefined}
+          /*
+           * PŘESNĚ TAK VYSOKÝ JAKO SLOUPEC S PDF (oprava 30. 11. 2026: „tady
+           * u nás interně v přeposlechu jsou pořád useknuté ty tracky. Mají
+           * mít velikost přesně toho PDF na výšku").
+           *
+           * Do teď si sloupec říkal o výšku sám - změřenou `vyskaSekce`, nebo
+           * 72vh. Jenže číslo se měří k hraně okna, kdežto sloupec s textem
+           * je o hlavičku a okraje vyšší, takže se spodek stop uřízl kus nad
+           * papírem. Teď se žádné číslo nepočítá: mřížka má `items-stretch`,
+           * takže `h-full` je VŽDYCKY tatáž výška jako sloupec vedle - ať už
+           * ji drží měření, nebo náhradních 72vh.
+           */
+          className={`flex flex-col gap-4 min-h-0 ${siroko ? 'h-full' : ''}`}
         >
           {/* V pravem sloupci zustava UZ JEN PREHRAVAC A STOPY (zadani
               12. 9. 2026: „vlevo bude pdf s textem a v te cele prave casti
