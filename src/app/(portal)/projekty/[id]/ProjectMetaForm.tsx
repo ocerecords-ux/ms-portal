@@ -943,16 +943,18 @@ export function ProjectMetaForm({
             <span aria-hidden />
           )}
 
-          {/* DOKONČENÍ PO VYDÁNÍ JE CHYBA (zadání 30. 11. 2026: „pojďme
-              zadefinovat pravidlo, že datum dokončení nemůže být dál, než
-              datum vydání"). Server takovou dvojici neuloží; tady se to řekne
-              rovnou u polí, ať se na to nepřijde až po odkliknutí. Starší
-              projekty, které tu dvojici mají z dřívějška, se tím označí
-              taky - a dokud se neopraví, nepůjdou uložit. */}
+          {/* DOKONČENÍ PO VYDÁNÍ JE KONFLIKT (zadání 30. 11. 2026: „ale
+              neměnit. Potřebuju spíš, ať tam zařve někde konflikt
+              v přehledu"). Uložit to jde - do dat se nesahá a nikdo se
+              nezasekne uprostřed práce. Jen to musí být vidět, tady i v
+              přehledu projektů. */}
           {terminyNesedi && (
             <p className="sm:col-span-2 text-sm font-body text-danger bg-dangerTint rounded-lg px-3 py-2 m-0">
-              Dokončení je po datu vydání. Odevzdat až po vydání nejde — posuň
-              vydání dál, nebo dokončení dřív.
+              <span aria-hidden className="mr-1">
+                ⚠
+              </span>
+              Dokončení je po datu vydání — náš termín nemůže být za termínem klienta.
+              Uložit to jde, ale v přehledu to bude svítit červeně.
             </p>
           )}
 

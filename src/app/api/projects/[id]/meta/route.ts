@@ -381,42 +381,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       },
     });
 
-    /**
-     * DOKONČENÍ NEMŮŽE BÝT PO VYDÁNÍ (zadání 30. 11. 2026: „pojďme
-     * zadefinovat pravidlo, že datum dokončení nemůže být dál, než datum
-     * vydání").
-     *
-     * Dokončení je NÁŠ termín, vydání je termín klienta - odevzdat až po
-     * vydání nedává smysl a v přehledu to vypadalo jako překlep, který nikdo
-     * nechytil (projekt Ve stínu jeřabiny: dokončení 17. 12., vydání 4. 12.).
-     *
-     * POROVNÁVÁ SE VÝSLEDNÝ STAV, ne jen to, co zrovna přišlo. Kdo posune
-     * vydání dopředu, musí se dozvědět totéž, co ten, kdo posune dokončení
-     * dozadu - jinak by se pravidlo dalo obejít z druhé strany.
-     *
-     * STEJNÝ DEN PROJDE. Odevzdat v den vydání je těsné, ale legitimní.
-     */
-    const koncovyTermin =
-      values.endDate !== undefined ? (values.endDate as Date | null) : (pred?.endDate ?? null);
-    const terminVydani =
-      values.releaseDate !== undefined
-        ? (values.releaseDate as Date | null)
-        : (pred?.releaseDate ?? null);
-    if (
-      koncovyTermin &&
-      terminVydani &&
-      koncovyTermin.getTime() > terminVydani.getTime() &&
-      (data.endDate !== undefined || data.releaseDate !== undefined)
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            'Datum dokončení nemůže být po datu vydání. Nejdřív posuň vydání, nebo dokončení dej dřív.',
-        },
-        { status: 400 },
-      );
-    }
-
     const meta = await prisma.projectMeta.upsert({
       where: { caflouProjectId: params.id },
       create: {

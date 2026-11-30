@@ -81,10 +81,17 @@ export function TerminDokonceni({
   statusName,
   /** Co se ukáže místo data - u upravitelné buňky je to celé tlačítko. */
   obsah,
+  /**
+   * Datum vydání - jen kvůli kontrole (zadání 30. 11. 2026: „potřebuju spíš,
+   * ať tam zařve někde konflikt v přehledu"). Nic se neblokuje a nikomu se
+   * nic nepřepisuje; v přehledu to jen musí být vidět.
+   */
+  vydani = null,
   jazyk = 'cs',
 }: {
   datum: Date | null;
   hotovo: boolean;
+  vydani?: Date | null;
   /** Stav projektu - od „Dokončeno - ke schválení" se termín přestane hlídat. */
   statusName?: string | null;
   obsah?: React.ReactNode;
@@ -92,6 +99,31 @@ export function TerminDokonceni({
   jazyk?: Jazyk;
 }) {
   const telo = obsah ?? formatDate(datum, jazyk);
+
+  /**
+   * DOKONČENÍ PO VYDÁNÍ JE KONFLIKT (zadání 30. 11. 2026: „ale neměnit.
+   * Potřebuju spíš, ať tam zařve někde konflikt v přehledu").
+   *
+   * Náš termín po termínu klienta je nesmysl - odevzdat až po vydání nejde.
+   * Portál do dat nesahá a uložit to nechá; jen to v přehledu křičí, ať se
+   * na to přijde dřív než klient. Platí i u odevzdaných projektů: je to
+   * chyba v datech, ne termín, který se blíží.
+   *
+   * Stejný den projde - odevzdat v den vydání je těsné, ale legitimní.
+   */
+  if (datum && vydani && datum.getTime() > vydani.getTime()) {
+    return (
+      <span
+        title="Dokončení je po datu vydání — náš termín nemůže být za termínem klienta."
+        className="whitespace-nowrap text-[14px] font-semibold text-danger bg-dangerTint rounded px-1.5 py-0.5"
+      >
+        <span aria-hidden className="mr-1">
+          ⚠
+        </span>
+        {telo}
+      </span>
+    );
+  }
 
   /**
    * ODEVZDÁNO = KLID (upřesnění 18. 9. 2026: „když bude stav na Dokončeno -
@@ -525,6 +557,7 @@ export function ProjectsTable({
                     datum={p.endDate}
                     hotovo={p.finished}
                     statusName={p.statusName}
+                    vydani={p.releaseDate}
                     jazyk={jazyk}
                   />
                 </td>
@@ -759,7 +792,7 @@ export function AdminProjectsTable({
                   {p.pageCount ?? '—'}
                 </td>
                 <td className="px-4 py-0 text-sm font-heading text-muted tabular-nums whitespace-nowrap">
-                  <TerminDokonceni datum={p.endDate} hotovo={p.finished} statusName={p.statusName} jazyk={jazyk} />
+                  <TerminDokonceni datum={p.endDate} hotovo={p.finished} statusName={p.statusName} vydani={p.releaseDate} jazyk={jazyk} />
                 </td>
                 <td className="px-4 py-0 text-sm font-heading text-muted tabular-nums whitespace-nowrap">
                   {formatDate(p.releaseDate, jazyk)}
