@@ -88,6 +88,34 @@ export function naRadky(radky: RadekPdf[]): RadekTextu[] {
   return hotove;
 }
 
+/** Kolik znaků má normostrana - podle ní se u textu z portálu počítají strany. */
+export const ZNAKU_NA_NORMOSTRANU = 1800;
+
+/**
+ * Text z portálu (od výstupů) na řádky. U reklam žádné PDF není, text se píše
+ * rovnou v portálu - tohle je pro ně ta samá vstupní branka, jakou je u knih
+ * textová vrstva PDF.
+ *
+ * `odPolozky`/`doPolozky` zůstávají nulové: nemají na co ukazovat, protože
+ * tady žádná textová vrstva není a vodítko si svítí na vlastní uzly.
+ * Stránkuje se po normostranách, aby odpočet „za kolik stran" dával smysl
+ * i tam, kde stránky nejsou.
+ */
+export function zTextuProjektu(text: string): RadekPdf[] {
+  const radky: RadekPdf[] = [];
+  let znaku = 0;
+  for (const radek of text.replace(/\r/g, '').split('\n')) {
+    radky.push({
+      strana: Math.floor(znaku / ZNAKU_NA_NORMOSTRANU) + 1,
+      text: radek,
+      odPolozky: 0,
+      doPolozky: 0,
+    });
+    znaku += radek.trim().length + 1;
+  }
+  return radky;
+}
+
 export function celkemZnaku(radky: RadekTextu[]): number {
   const posledni = radky[radky.length - 1];
   return posledni ? posledni.odZnaku + posledni.znaku : 0;

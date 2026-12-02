@@ -5,6 +5,7 @@ import { useJazyk, usePreklad } from '../../components/JazykProvider';
 import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
+import { TextZPortalu } from './TextZPortalu';
 import { PanelCteni } from './CteciRezim';
 import {
   mistoZeZnaku,
@@ -12,6 +13,7 @@ import {
   tempoZKotev,
   ukotviStopu,
   znakVCase,
+  zTextuProjektu,
   type Kotva,
   type RadekPdf,
 } from '@/lib/sledovaniTextu';
@@ -244,6 +246,12 @@ export function Preposlech({
   const [sledovat, setSledovat] = useState(false);
   const [cteciRezim, setCteciRezim] = useState(false);
   const [textRadky, setTextRadky] = useState<RadekPdf[] | null>(null);
+  /**
+   * TEXT Z PORTÁLU (2. 12. 2026). U reklam a spotů žádné PDF od korektora
+   * není - text se píše rovnou u výstupů. Má přednost: když ho projekt má, je
+   * to ten pravý text a na Disk se kvůli němu nechodí.
+   */
+  const [textPortalu, setTextPortalu] = useState<string | null>(null);
   const [textStav, setTextStav] = useState<'ceka' | 'nacitam' | 'hotovo' | 'nejde'>('ceka');
   /**
    * Kotvy („v téhle vteřině se četl tenhle znak"). Nahrávka je jedna stopa
@@ -2103,6 +2111,35 @@ export function Preposlech({
 
   /* ---------------------------------------------- sledování textu */
 
+  // Text od výstupů. Načítá se rovnou, ne až na tlačítko - podle něj se
+  // rozhoduje, co vůbec ve sloupci ukázat.
+  useEffect(() => {
+    if (!sledovaniPovoleno) return;
+    let platne = true;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/projects/${encodeURIComponent(caflouProjectId)}/nataceni-text/text`,
+        );
+        if (!res.ok) return;
+        const data = (await res.json()) as { vystupy?: { nazev: string; text: string }[] };
+        if (!platne) return;
+        const kusy = (data.vystupy ?? []).filter((v) => v.text.trim());
+        // Víc výstupů za sebou, každý se svým nadpisem - stejně jako v listu.
+        setTextPortalu(
+          kusy.length === 0
+            ? null
+            : kusy.map((v) => `${v.nazev}\n\n${v.text.trim()}`).join('\n\n'),
+        );
+      } catch {
+        // Bez textu z portálu se jede dál po Disku - hlásit to nemá komu.
+      }
+    })();
+    return () => {
+      platne = false;
+    };
+  }, [caflouProjectId, sledovaniPovoleno]);
+
   /**
    * Po přepnutí do čtecího režimu (a zpátky) se PDF překreslí. Plátna mají
    * pevnou velikost v pixelech podle šířky, na které vznikla - bez tohohle
@@ -2176,7 +2213,18 @@ export function Preposlech({
     }
   }
 
-  const radkyTextu = useMemo(() => (textRadky ? naRadky(textRadky) : []), [textRadky]);
+  /** Má projekt text v portálu? Pak se z Disku text nebere vůbec. */
+  const zPortalu = Boolean(textPortalu && textPortalu.trim());
+
+  const radkyTextu = useMemo(
+    () =>
+      zPortalu && textPortalu
+        ? naRadky(zTextuProjektu(textPortalu))
+        : textRadky
+          ? naRadky(textRadky)
+          : [],
+    [zPortalu, textPortalu, textRadky],
+  );
 
   /**
    * KDE V KNIZE JE TAHLE STOPA. Čas v přehrávači je místní (od začátku
@@ -2978,7 +3026,7 @@ export function Preposlech({
         >
           <div className="flex items-center gap-3 flex-wrap px-4 py-2.5 border-b border-line">
             <span className="text-sm font-heading text-ink truncate">
-              {pdfNazev || t('preposlech.textNahravky')}
+              {zPortalu ? 'Text z portálu (Výstupy)' : pdfNazev || t('preposlech.textNahravky')}
             </span>
             {/* SLEDOVÁNÍ TEXTU (2. 12. 2026) - zatím jen pro nás, viz
                 `sledovaniPovoleno`. Text se vytěží z PDF, které je stejně
@@ -2988,10 +3036,10 @@ export function Preposlech({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!sledovat && !textRadky) void nactiTextZPdf();
+                    if (!sledovat && !zPortalu && !textRadky) void nactiTextZPdf();
                     setSledovat((x) => !x);
                   }}
-                  disabled={textStav === 'nacitam' || !pdfDoc}
+                  disabled={textStav === 'nacitam' || (!zPortalu && !pdfDoc)}
                   className={`rounded-pill border px-3 py-1 text-xs font-heading transition-colors disabled:opacity-50 ${
                     sledovat
                       ? 'border-brand-green bg-brand-green text-onAccent font-semibold'
@@ -3009,7 +3057,7 @@ export function Preposlech({
                     Čtecí režim
                   </button>
                 )}
-                {sledovat && textStav === 'hotovo' && (
+                {sledovat && (zPortalu || textStav === 'hotovo') && (
                   <span className="text-[11px] font-body text-muted">
                     {kotvyStopy.length > 0
                       ? `ukotveno ručně · ${tempo.toFixed(0)} zn./s`
@@ -3082,10 +3130,24 @@ export function Preposlech({
             className={`bg-field overflow-y-auto p-4 flex flex-col items-center gap-4 ${vyskaSekce ? 'flex-1 min-h-0' : ''}`}
             style={vyskaSekce ? undefined : { height: '72vh' }}
           >
-            {pdfStran === 0 && (
+            {pdfStran === 0 && !zPortalu && (
               <p className="text-sm font-body text-muted m-auto text-center max-w-[300px]">
                 {zDisku === 'nacitam' ? t('preposlech.nacitamText') : t('preposlech.bezTextu')}
               </p>
+            )}
+            {/* TEXT Z PORTÁLU (2. 12. 2026: „musí to brát text z portálu").
+                U reklam na Disku žádné PDF není a přeposlech tu do teď hlásil
+                prázdno, přestože text byl v portálu hned vedle. */}
+            {zPortalu && (
+              <div className="w-full flex-1 min-h-0 -m-4 rounded-card overflow-hidden">
+                <TextZPortalu
+                  radky={radkyTextu}
+                  misto={mistoTed}
+                  aktivni={sledovat}
+                  onKlik={sledovat ? zakotvi : undefined}
+                  popisek={t('preposlech.textNahravky')}
+                />
+              </div>
             )}
             {/* Stranky PDF kresli pdf.js primo do DOM, ne React. Musi proto mit
                 vlastni div, do ktereho React nikdy zadne dite nevlozi - viz
@@ -3098,9 +3160,9 @@ export function Preposlech({
               onMouseUp={vyberSkoncil}
               onTouchStart={vyberZacal}
               onTouchEnd={vyberSkoncil}
-              className="w-full flex flex-col items-center gap-4"
+              className={`w-full flex flex-col items-center gap-4 ${zPortalu ? 'hidden' : ''}`}
             />
-            {sledovat && textStav === 'nejde' && (
+            {sledovat && !zPortalu && textStav === 'nejde' && (
               <p className="text-sm font-body text-danger m-auto text-center max-w-[320px]">
                 Řádky se z tohohle PDF vytěžit nedají — je to nejspíš sken, ne text.
               </p>
@@ -3710,7 +3772,7 @@ export function Preposlech({
           rolovaniRef={pdfRolovaniRef}
           radky={radkyTextu}
           misto={mistoTed}
-          aktivni={sledovat && textStav === 'hotovo'}
+          aktivni={sledovat && !zPortalu && textStav === 'hotovo'}
         />
       )}
 
