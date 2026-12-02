@@ -69,21 +69,37 @@ self.onmessage = async (e) => {
   const z = e.data;
   try {
     await priprav();
+    /*
+     * ČASY ÚSEKŮ, NE JEDNOTLIVÝCH SLOV (oprava 2. 12. 2026). Původní
+     * 'word' spadlo na "Model outputs must contain cross attentions to
+     * extract timestamps": časy slov se počítají z vnitřních vah modelu
+     * a ty hotový ONNX model nevydává. Úseky (věty) umí každý model a nám
+     * to stačí - osa stejně bere jeden bod na několik vteřin.
+     */
     const vysledek = await prepis(z.zvuk, {
       language: 'cs',
       task: 'transcribe',
-      return_timestamps: 'word',
+      return_timestamps: true,
       // Bez tohohle si model u ticha vymýšlí celé věty ("Titulky vytvořil…").
       condition_on_previous_text: false,
     });
     const kusy = (vysledek && vysledek.chunks) || [];
-    self.postMessage({
-      druh: 'kus',
-      poradi: z.poradi,
-      slova: kusy
-        .filter((k) => k && k.text && k.timestamp && typeof k.timestamp[0] === 'number')
-        .map((k) => ({ slovo: String(k.text).trim(), cas: z.odKdy + k.timestamp[0] })),
-    });
+    const slova = [];
+    for (const k of kusy) {
+      if (!k || !k.text || !k.timestamp) continue;
+      const od = typeof k.timestamp[0] === 'number' ? k.timestamp[0] : null;
+      if (od === null) continue;
+      const doKdy = typeof k.timestamp[1] === 'number' ? k.timestamp[1] : od + 2;
+      const kousky = String(k.text).trim().split(/\s+/).filter(Boolean);
+      // Čas se v rámci úseku rozpočítá na slova rovnoměrně. Přesné to není,
+      // ale osa se staví z oken po osmi slovech, takže jí to nevadí - a bod
+      // osy se stejně opírá o první slovo okna.
+      kousky.forEach((slovo, i) => {
+        const podil = kousky.length > 1 ? i / kousky.length : 0;
+        slova.push({ slovo, cas: z.odKdy + od + (doKdy - od) * podil });
+      });
+    }
+    self.postMessage({ druh: 'kus', poradi: z.poradi, slova });
   } catch (err) {
     self.postMessage({ druh: 'nejde', duvod: String((err && err.message) || err) });
   }
