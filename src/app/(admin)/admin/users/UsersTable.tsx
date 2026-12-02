@@ -19,7 +19,17 @@ import { kodJazyka, type Jazyk } from '@/lib/jazyk';
  * to okamžité a nestojí to další načtení stránky.
  */
 
-export type UsersColumn = 'jmeno' | 'kod' | 'email' | 'telefon' | 'role' | 'narozeni' | 'lokace' | 'firma' | 'aktivni';
+export type UsersColumn =
+  | 'jmeno'
+  | 'kod'
+  | 'email'
+  | 'telefon'
+  | 'role'
+  | 'narozeni'
+  | 'lokace'
+  | 'firma'
+  | 'aktivni'
+  | 'chybi';
 
 export type UserRow = {
   id: string;
@@ -41,6 +51,11 @@ export type UserRow = {
   lokace: string[];
   companyName: string | null;
   companyId: string | null;
+  /**
+   * Co hercovi chybí k vyplacení (2. 12. 2026) - už popsané, ať se pravidlo
+   * nepočítá podruhé v prohlížeči. Viz lib/chybejiciUdaje.ts.
+   */
+  chybi?: string[];
 };
 
 /** Klic nadpisu sloupce ve slovniku - vlastni text uz dosadi t(). */
@@ -54,6 +69,9 @@ const NADPISY: Record<UsersColumn, string> = {
   lokace: 'uzivatel.sl.lokace',
   firma: 'uzivatel.sl.firma',
   aktivni: 'uzivatel.sl.aktivni',
+  // Vlastní text, ne klíč: slovník drží překladová dávka a nové klíče by
+  // se jí pletly pod ruku. Sloupec je zatím jen v české administraci.
+  chybi: '',
 };
 
 /** Hodnota, podle které se sloupec řadí. null = prázdno, patří vždy dozadu. */
@@ -67,6 +85,9 @@ function hodnota(row: UserRow, sloupec: UsersColumn): string | number | null {
       return row.email;
     case 'telefon':
       return row.phone;
+    case 'chybi':
+      // Záporně, ať jsou při prvním kliknutí nahoře ti, komu chybí nejvíc.
+      return row.chybi && row.chybi.length > 0 ? -row.chybi.length : null;
     case 'role':
       return row.roleLabel;
     case 'narozeni':
@@ -159,7 +180,7 @@ export function UsersTable({
                         aktivni ? 'text-brand-purpleLight' : 'text-white'
                       }`}
                     >
-                      {t(NADPISY[sloupec])}
+                      {sloupec === 'chybi' ? 'Chybí' : t(NADPISY[sloupec])}
                       <Sipka dir={aktivni ? sort.dir : null} />
                     </button>
                   </th>
@@ -269,6 +290,25 @@ export function UsersTable({
                             </Link>
                           ) : (
                             '—'
+                          )}
+                        </td>
+                      );
+                    case 'chybi':
+                      return (
+                        <td key={sloupec} className="px-4 py-3.5">
+                          {u.chybi && u.chybi.length > 0 ? (
+                            <span className="inline-flex flex-wrap items-center gap-1">
+                              {u.chybi.map((co) => (
+                                <span
+                                  key={co}
+                                  className="rounded-pill border border-danger/50 bg-dangerTint px-2 py-0.5 text-[11px] font-heading text-danger whitespace-nowrap"
+                                >
+                                  {co}
+                                </span>
+                              ))}
+                            </span>
+                          ) : (
+                            <span className="text-sm font-heading text-status-done">✓</span>
                           )}
                         </td>
                       );

@@ -10,6 +10,7 @@ import { NovaPozvankaHerce } from '@/components/NovaPozvankaHerce';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { odkazNaFotku } from '@/lib/fotky';
 import { formatDatum, prelozit, prelozitKolem } from '@/lib/jazyk';
+import { chybejiciUdaje, POPIS_UDAJE } from '@/lib/chybejiciUdaje';
 
 // Nazev zalozky se bere podle KODU zalozky, ne podle ceskeho popisku z
 // lib/roles.ts - ten zustava cesky pro zbytek aplikace.
@@ -112,14 +113,28 @@ export default async function UsersAdminPage({
     })(),
     companyName: u.company?.name ?? null,
     companyId: u.company?.id ?? null,
+    /**
+     * CO HERCI CHYBÍ (2. 12. 2026). Počítá se na serveru, ne v prohlížeči:
+     * pravidlo („RČ nebo IČ stačí jedno") má být na jednom místě, viz
+     * lib/chybejiciUdaje.ts. U jiných rolí se sloupec stejně neukazuje.
+     */
+    chybi:
+      u.role === 'HEREC'
+        ? chybejiciUdaje(u as { bankAccount?: string | null; phone?: string | null; birthNumber?: string | null; ic?: string | null }).map(
+            (co) => POPIS_UDAJE[co],
+          )
+        : undefined,
   }));
+
+  /** Kolik herců má něco nevyplněného - do věty nad tabulkou. */
+  const hercuSChybou = rows.filter((r) => (r.chybi?.length ?? 0) > 0).length;
 
   const sloupce: UsersColumn[] = filteredCompany
     ? ['jmeno', 'kod', 'email', 'telefon', 'role', 'aktivni']
     : activeTab.key === 'mediaspace'
       ? ['jmeno', 'kod', 'email', 'telefon', 'role', 'lokace', 'narozeni', 'aktivni']
       : activeTab.key === 'herci'
-        ? ['jmeno', 'kod', 'email', 'telefon', 'lokace', 'aktivni']
+        ? ['jmeno', 'kod', 'email', 'telefon', 'lokace', 'chybi', 'aktivni']
         : ['jmeno', 'kod', 'email', 'telefon', 'firma', 'aktivni'];
 
   const zalozitUzivatele = (
@@ -196,6 +211,19 @@ export default async function UsersAdminPage({
             <AdminSearch placeholder={prelozit(jazyk, 'uzivatel.hledatPlaceholder')} />
           </div>
         </div>
+      )}
+
+      {/* Kolik je práce - ať je to vidět bez počítání řádků (2. 12. 2026).
+          Doplňuje se to po dávkách, takže součet je tu užitečnější než
+          samotné odznaky v řádcích. */}
+      {activeTab.key === 'herci' && !filteredCompany && rows.length > 0 && (
+        <p
+          className={`text-sm font-body mb-2 ${hercuSChybou > 0 ? 'text-danger' : 'text-status-done'}`}
+        >
+          {hercuSChybou === 0
+            ? 'Všichni herci mají vyplněné číslo účtu, telefon i RČ nebo IČ.'
+            : `Nevyplněné údaje má ${hercuSChybou} z ${rows.length} herců. Klepnutím na „Chybí“ se seřadí odshora.`}
+        </p>
       )}
 
       <UsersTable
