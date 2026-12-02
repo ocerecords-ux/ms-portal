@@ -10,6 +10,7 @@ import {
   mistoZeZnaku,
   naRadky,
   tempoZKotev,
+  ukotviStopu,
   znakVCase,
   type Kotva,
   type RadekPdf,
@@ -2177,9 +2178,36 @@ export function Preposlech({
 
   const radkyTextu = useMemo(() => (textRadky ? naRadky(textRadky) : []), [textRadky]);
 
-  const tempo = useMemo(() => tempoZKotev(kotvy), [kotvy]);
-  /** Znak, který se právě čte - plynule, z času přehrávače. */
-  const znakTed = useMemo(() => znakVCase(kotvy, tempo, pozice), [kotvy, tempo, pozice]);
+  /**
+   * KDE V KNIZE JE TAHLE STOPA. Čas v přehrávači je místní (od začátku
+   * souboru), kdežto místo v textu se měří od začátku knihy - spojku mezi tím
+   * dělá ukotvení podle názvu stopy, viz lib/sledovaniTextu.
+   */
+  const ukotveni = useMemo(
+    () => (aktivni === null ? null : ukotviStopu(radkyTextu, stopy.map((s) => s.name), delkyStop, aktivni)),
+    [radkyTextu, stopy, delkyStop, aktivni],
+  );
+
+  /** Ruční kotvy JEN TÉHLE STOPY - čas v cizí stopě znamená něco jiného. */
+  const kotvyStopy = useMemo(
+    () => (aktivni === null ? [] : kotvy.filter((k) => k.stopa === aktivni)),
+    [kotvy, aktivni],
+  );
+
+  const tempo = useMemo(
+    () => tempoZKotev(kotvyStopy, ukotveni?.tempo ?? undefined),
+    [kotvyStopy, ukotveni],
+  );
+
+  /**
+   * Znak, který se právě čte - plynule, z času přehrávače. Ručně klepnutá
+   * kotva má přednost před názvem souboru: člověk ví líp, kde zrovna je.
+   */
+  const znakTed = useMemo(() => {
+    if (kotvyStopy.length > 0) return znakVCase(kotvyStopy, tempo, pozice);
+    if (ukotveni) return ukotveni.znak + pozice * tempo;
+    return znakVCase([], tempo, pozice);
+  }, [kotvyStopy, ukotveni, tempo, pozice]);
   const mistoTed = useMemo(() => mistoZeZnaku(radkyTextu, znakTed), [radkyTextu, znakTed]);
 
   /**
@@ -2194,7 +2222,10 @@ export function Preposlech({
       const ulozene = window.localStorage.getItem(klicPameti);
       if (!ulozene) return;
       const data = JSON.parse(ulozene) as { kotvy?: Kotva[]; jingly?: number[]; vyslovnosti?: string };
-      if (Array.isArray(data.kotvy)) setKotvy(data.kotvy);
+      // Kotvy z dřívějška neznají stopu a platily by na cizí časy - pryč.
+      if (Array.isArray(data.kotvy)) {
+        setKotvy(data.kotvy.filter((k) => typeof k?.stopa === 'number'));
+      }
       if (Array.isArray(data.jingly)) setJingly(data.jingly);
       if (typeof data.vyslovnosti === 'string') setVyslovnosti(data.vyslovnosti);
     } catch {
@@ -2215,12 +2246,12 @@ export function Preposlech({
   function zakotvi(index: number) {
     const radek = radkyTextu[index];
     const cas = audioRef.current?.currentTime ?? pozice;
-    if (!radek || !Number.isFinite(cas)) return;
+    if (!radek || aktivni === null || !Number.isFinite(cas)) return;
     setKotvy((s) => {
       // Kotva na skoro stejném čase se nepřidává, přepíše se - jinak by
       // dvojklik vyrobil dvě kotvy pár desetin od sebe a tempo by ulítlo.
-      const bez = s.filter((k) => Math.abs(k.cas - cas) > 2);
-      return [...bez, { cas, znak: radek.odZnaku }].sort((a, b) => a.cas - b.cas);
+      const bez = s.filter((k) => k.stopa !== aktivni || Math.abs(k.cas - cas) > 2);
+      return [...bez, { stopa: aktivni, cas, znak: radek.odZnaku }].sort((a, b) => a.cas - b.cas);
     });
   }
 
@@ -2980,11 +3011,11 @@ export function Preposlech({
                 )}
                 {sledovat && textStav === 'hotovo' && (
                   <span className="text-[11px] font-body text-muted">
-                    {kotvy.length === 0
-                      ? 'Klepněte do řádku, který zrovna zní'
-                      : `${radkyTextu.length} řádků · ${
-                          kotvy.length === 1 ? '1 kotva' : `${kotvy.length} kotvy`
-                        } · ${tempo.toFixed(0)} zn./s`}
+                    {kotvyStopy.length > 0
+                      ? `ukotveno ručně · ${tempo.toFixed(0)} zn./s`
+                      : ukotveni
+                        ? `kapitola ${ukotveni.kapitola} podle názvu · ${tempo.toFixed(0)} zn./s`
+                        : 'Z názvu stopy kapitolu nepoznám — klepněte do řádku, který zrovna zní'}
                   </span>
                 )}
               </span>

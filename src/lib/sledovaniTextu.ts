@@ -103,6 +103,94 @@ export function znakuNaStranu(radky: RadekTextu[]): number {
   return stran > 0 ? celkemZnaku(radky) / stran : 1800;
 }
 
+/* ------------------------------------------------------- kapitoly a stopy */
+
+/**
+ * Číslo kapitoly z nadpisu nebo z názvu stopy.
+ *
+ * V názvech souborů stojí dvě čísla („26. KAPITOLA 18., Cast 1.mp3") a plete
+ * se to: 26 je pořadí stopy, 18 je kapitola. Proto se nejdřív hledá číslo
+ * ZA slovem kapitola a teprve když tam žádné není, bere se to před ním
+ * („18. kapitola").
+ */
+export function cisloKapitoly(text: string): number | null {
+  const za = /kapitola\s*(?:č\.|c\.)?\s*(\d{1,3})/i.exec(text);
+  if (za) return Number(za[1]);
+  const pred = /(\d{1,3})\.\s*kapitola/i.exec(text);
+  return pred ? Number(pred[1]) : null;
+}
+
+/** Která část stopy to je („Cast 2" → 2). Bez označení je to první. */
+export function cisloCasti(nazev: string): number {
+  const nalez = /(?:[cč]ást|cast|part)\s*(\d{1,2})/i.exec(nazev);
+  return nalez ? Number(nalez[1]) : 1;
+}
+
+/** Začátky kapitol v knize - číslo kapitoly a znak, na kterém začíná. */
+export function zacatkyKapitol(radky: RadekTextu[]): { cislo: number | null; znak: number }[] {
+  return radky
+    .filter((r) => r.kapitola)
+    .map((r) => ({ cislo: cisloKapitoly(r.kapitola ?? ''), znak: r.odZnaku }));
+}
+
+export type UkotveniStopy = { znak: number; tempo: number; kapitola: number | null };
+
+/**
+ * KDE V KNIZE ZAČÍNÁ TAHLE STOPA (oprava 2. 12. 2026: „a vyhledáváš v celé
+ * knize nebo jen na dané stránce? Pořád to nefunguje").
+ *
+ * Tohle byla ta chybějící část. Vodítko hledalo v celé knize a začínalo vždy
+ * od prvního znaku - jenže stopa je jedna kapitola, takže u šestadvacáté
+ * ukazovalo o dvě stě stran vedle a vypadalo to, že se nic neděje.
+ *
+ * Teď se stopa naváže podle svého názvu: z „26. KAPITOLA 18., Cast 1.mp3"
+ * vyjde kapitola 18, k ní se v knize najde nadpis a od něj se počítá. Tempo
+ * se bere z délky té kapitoly a délky nahrávek, co ji pokrývají - kratší
+ * kapitola přečtená za stejný čas se posouvá pomaleji.
+ *
+ * Kapitolu rozdělenou na víc souborů to zvládne taky: druhá část začíná tam,
+ * kam dočetla první (podle její délky), ne znovu od nadpisu.
+ */
+export function ukotviStopu(
+  radky: RadekTextu[],
+  nazvy: string[],
+  delky: Record<number, number>,
+  index: number,
+): UkotveniStopy | null {
+  const nazev = nazvy[index];
+  if (!nazev || radky.length === 0) return null;
+
+  const kapitola = cisloKapitoly(nazev);
+  if (kapitola === null) return null;
+
+  const zacatky = zacatkyKapitol(radky);
+  const kde = zacatky.findIndex((z) => z.cislo === kapitola);
+  if (kde === -1) return null;
+
+  const zacatek = zacatky[kde].znak;
+  const konec = zacatky[kde + 1]?.znak ?? celkemZnaku(radky);
+  const znakuKapitoly = Math.max(1, konec - zacatek);
+
+  // Stopy téže kapitoly, seřazené podle čísla části.
+  const casti = nazvy
+    .map((n, i) => ({ i, kapitola: cisloKapitoly(n), cast: cisloCasti(n) }))
+    .filter((x) => x.kapitola === kapitola)
+    .sort((a, b) => a.cast - b.cast);
+
+  const delkaCasti = (i: number) => delky[i + 1] ?? 0;
+  const celkovaDoba = casti.reduce((soucet, x) => soucet + delkaCasti(x.i), 0);
+  const pred = casti
+    .slice(0, Math.max(0, casti.findIndex((x) => x.i === index)))
+    .reduce((soucet, x) => soucet + delkaCasti(x.i), 0);
+
+  const tempo =
+    celkovaDoba > 30 && znakuKapitoly / celkovaDoba >= 4 && znakuKapitoly / celkovaDoba <= 40
+      ? znakuKapitoly / celkovaDoba
+      : TEMPO_VYCHOZI;
+
+  return { znak: zacatek + pred * tempo, tempo, kapitola };
+}
+
 /* ---------------------------------------------------------------- kotvy */
 
 /**
@@ -113,7 +201,13 @@ export function znakuNaStranu(radky: RadekTextu[]): number {
  * nespároval. Hádat to z názvů souborů by vedlo k tichému posunu o kapitolu.
  * Takhle zvukař jednou klepne do textu („tady jsem") a dál to jede samo.
  */
-export type Kotva = { cas: number; znak: number };
+export type Kotva = {
+  /** Pořadí stopy, ke které kotva patří. Čas je v ní místní, ne v knize -
+      bez tohohle by se kotva ze stopy 1 použila na čas stopy 5. */
+  stopa: number;
+  cas: number;
+  znak: number;
+};
 
 export const TEMPO_VYCHOZI = 14;
 
