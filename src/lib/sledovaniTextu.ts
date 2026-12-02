@@ -15,18 +15,26 @@
  * text klouzat místo skákat po řádcích.
  */
 
-export type StranaTextu = { strana: number; odstavce: string[] };
-
-export type RadekTextu = {
-  text: string;
-  /** Stránka PDF, ze které řádek pochází - kvůli „za kolik stran". */
+/**
+ * Řádek tak, jak stojí v PDF - i s tím, které kousky textové vrstvy ho
+ * skládají. Bez téhle vazby by se vodítko nemělo čeho chytit a muselo by se
+ * text přepsat nanovo (a to právě nechceme, viz hlavička souboru).
+ */
+export type RadekPdf = {
   strana: number;
+  text: string;
+  /** Pořadí prvního a za-posledního kousku textové vrstvy na té stránce. */
+  odPolozky: number;
+  doPolozky: number;
+};
+
+export type RadekTextu = RadekPdf & {
   /** Pořadí prvního znaku řádku v celé knize. */
   odZnaku: number;
   znaku: number;
   /** Nadpis kapitoly, když řádek kapitolu otevírá. */
   kapitola: string | null;
-  /** Prázdný řádek mezi odstavci - vykresluje se jako mezera. */
+  /** Prázdný řádek - v PDF mezera mezi odstavci. */
   mezera: boolean;
 };
 
@@ -52,68 +60,32 @@ export function nadpisKapitoly(text: string): string | null {
 }
 
 /**
- * Odstavec na kousky, které se vejdou na řádek. Láme se PŘEDNOSTNĚ NA KONCI
- * VĚTY a teprve pak v mezeře - zvýrazněný kus pak dává smysl i sám o sobě.
+ * Řádky z PDF doplní o pořadí znaků a o nadpisy kapitol. SKLÁDÁNÍ ŘÁDKŮ SE
+ * NEMĚNÍ: jsou přesně takové, jak stojí v dokumentu, protože vodítko svítí
+ * nad vykresleným PDF a muselo by jinak zvýrazňovat něco jiného, než co
+ * člověk vidí.
  */
-export function rozdelOdstavec(text: string, maxZnaku = 90): string[] {
-  const ocisteny = text.replace(/\s+/g, ' ').trim();
-  if (!ocisteny) return [];
-  if (ocisteny.length <= maxZnaku) return [ocisteny];
-
-  const kusy: string[] = [];
-  let zbytek = ocisteny;
-
-  while (zbytek.length > maxZnaku) {
-    const okno = zbytek.slice(0, maxZnaku + 1);
-    // Konec věty co nejdál, ale ne hned na začátku - jinak by vznikaly drobky.
-    const veta = Math.max(
-      okno.lastIndexOf('. '),
-      okno.lastIndexOf('! '),
-      okno.lastIndexOf('? '),
-      okno.lastIndexOf('… '),
-    );
-    const mezera = okno.lastIndexOf(' ');
-    const rez = veta > maxZnaku * 0.45 ? veta + 1 : mezera > 0 ? mezera : maxZnaku;
-    kusy.push(zbytek.slice(0, rez).trim());
-    zbytek = zbytek.slice(rez).trim();
-  }
-  if (zbytek) kusy.push(zbytek);
-  return kusy;
-}
-
-/** Stránky z PDF na řádky, se kterými pracuje zbytek souboru. */
-export function naRadky(strany: StranaTextu[], maxZnaku = 90): RadekTextu[] {
-  const radky: RadekTextu[] = [];
+export function naRadky(radky: RadekPdf[]): RadekTextu[] {
+  const hotove: RadekTextu[] = [];
   let znaku = 0;
 
-  for (const strana of strany) {
-    for (const odstavec of strana.odstavce) {
-      for (const kus of rozdelOdstavec(odstavec, maxZnaku)) {
-        radky.push({
-          text: kus,
-          strana: strana.strana,
-          odZnaku: znaku,
-          znaku: kus.length,
-          kapitola: nadpisKapitoly(kus),
-          mezera: false,
-        });
-        znaku += kus.length + 1;
-      }
-      // Mezera mezi odstavci. Znaky nepřidává - v nahrávce je to pauza,
-      // ne čtený text, a tempo by se o ni rozházelo.
-      radky.push({
-        text: '',
-        strana: strana.strana,
-        odZnaku: znaku,
-        znaku: 0,
-        kapitola: null,
-        mezera: true,
-      });
-    }
+  for (const radek of radky) {
+    const text = radek.text.trim();
+    const mezera = text.length === 0;
+    hotove.push({
+      ...radek,
+      text,
+      odZnaku: znaku,
+      // Prázdný řádek je v nahrávce pauza, ne čtený text - tempo by se
+      // o něj rozházelo, takže znaky nepřidává.
+      znaku: text.length,
+      kapitola: mezera ? null : nadpisKapitoly(text),
+      mezera,
+    });
+    if (!mezera) znaku += text.length + 1;
   }
 
-  while (radky.length && radky[radky.length - 1].mezera) radky.pop();
-  return radky;
+  return hotove;
 }
 
 export function celkemZnaku(radky: RadekTextu[]): number {

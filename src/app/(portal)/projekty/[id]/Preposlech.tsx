@@ -4,15 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useJazyk, usePreklad } from '../../components/JazykProvider';
 import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
-import { KlouzaciText } from './KlouzaciText';
-import { CteciRezim } from './CteciRezim';
+import { VoditkoVPdf } from './VoditkoVPdf';
+import { PanelCteni } from './CteciRezim';
 import {
   mistoZeZnaku,
   naRadky,
   tempoZKotev,
   znakVCase,
   type Kotva,
-  type StranaTextu,
+  type RadekPdf,
 } from '@/lib/sledovaniTextu';
 import { souborMarkeru } from '@/lib/cubaseMarkery';
 // Krivka se od 18. 9. 2026 pocita sdilenou funkci - kresli ji i tagger
@@ -242,7 +242,7 @@ export function Preposlech({
   const sledovaniPovoleno = !jenPoslech && !token;
   const [sledovat, setSledovat] = useState(false);
   const [cteciRezim, setCteciRezim] = useState(false);
-  const [textStrany, setTextStrany] = useState<StranaTextu[] | null>(null);
+  const [textRadky, setTextRadky] = useState<RadekPdf[] | null>(null);
   const [textStav, setTextStav] = useState<'ceka' | 'nacitam' | 'hotovo' | 'nejde'>('ceka');
   /**
    * Kotvy („v téhle vteřině se četl tenhle znak"). Nahrávka je jedna stopa
@@ -2103,70 +2103,72 @@ export function Preposlech({
   /* ---------------------------------------------- sledování textu */
 
   /**
-   * Text z PDF. Bere se z dokumentu, který je stejně už načtený kvůli
-   * obrázku - druhé stažení by jen zdrželo. Stejná cesta jako v režimu pro
-   * nevidomé (app/preposlech/[token]/RezimNevidomi.tsx).
+   * Po přepnutí do čtecího režimu (a zpátky) se PDF překreslí. Plátna mají
+   * pevnou velikost v pixelech podle šířky, na které vznikla - bez tohohle
+   * by na celé obrazovce zůstala malá uprostřed.
+   */
+  useEffect(() => {
+    if (!sledovaniPovoleno || !pdfDocRef.current) return;
+    const id = requestAnimationFrame(() => {
+      void vykresliPdf(pdfDocRef.current);
+    });
+    return () => cancelAnimationFrame(id);
+    // vykresliPdf se nemění, ale do závislostí nepatří - překresluje se
+    // schválně jen při přepnutí režimu.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cteciRezim, sledovaniPovoleno]);
+
+  /**
+   * ŘÁDKY Z PDF, i s vazbou na textovou vrstvu. Bere se z dokumentu, který je
+   * stejně už načtený kvůli obrázku - druhé stažení by jen zdrželo.
+   *
+   * Řádky se NEPŘESKLÁDÁVAJÍ. Vodítko svítí nad vykresleným PDF, takže musí
+   * jít o tytéž řádky, jaké tam stojí (oprava 2. 12. 2026: „a hlavně to není
+   * to originální pdf"). U každého si proto pamatujeme, které kousky textové
+   * vrstvy ho skládají - podle nich se pruh postaví přesně na něj.
+   *
+   * PRÁZDNÉ KOUSKY SE PŘESKAKUJÍ STEJNĚ jako při kreslení textové vrstvy
+   * (`if (!polozka.str) continue`), jinak by pořadí nesedělo a pruh by svítil
+   * o kus vedle.
    */
   async function nactiTextZPdf() {
     const doc = pdfDocRef.current;
     if (!doc || textStav === 'nacitam') return;
     setTextStav('nacitam');
     try {
-      const strany: StranaTextu[] = [];
+      const vsechny: RadekPdf[] = [];
       for (let i = 1; i <= doc.numPages; i += 1) {
         const strana = await doc.getPage(i);
         const obsah = await strana.getTextContent();
-        const radky: string[] = [];
-        let radek = '';
+        let text = '';
+        let od = 0;
+        let poradi = 0;
         for (const polozka of obsah.items as { str: string; hasEOL?: boolean }[]) {
-          radek += polozka.str;
+          if (!polozka.str) continue;
+          text += polozka.str;
+          poradi += 1;
           if (polozka.hasEOL) {
-            radky.push(radek.trim());
-            radek = '';
+            vsechny.push({ strana: i, text, odPolozky: od, doPolozky: poradi });
+            text = '';
+            od = poradi;
           }
         }
-        if (radek.trim()) radky.push(radek.trim());
-        const odstavce: string[] = [];
-        let kus = '';
-        for (const r of radky) {
-          if (!r) {
-            if (kus.trim()) odstavce.push(kus.trim());
-            kus = '';
-          } else {
-            kus += `${kus ? ' ' : ''}${r}`;
-          }
-        }
-        if (kus.trim()) odstavce.push(kus.trim());
-        strany.push({ strana: i, odstavce });
+        if (text) vsechny.push({ strana: i, text, odPolozky: od, doPolozky: poradi });
       }
-      setTextStrany(strany);
+      setTextRadky(vsechny);
       setTextStav('hotovo');
     } catch (err) {
-      console.error('Text pro sledování se nepodařilo vytěžit:', err);
+      console.error('Řádky pro sledování se nepodařilo z PDF vytěžit:', err);
       setTextStav('nejde');
     }
   }
 
-  // Řádky zvlášť pro oba režimy: ve čtecím je písmo dvakrát větší, takže se
-  // do řádku vejde míň znaků. Kdyby se kousky sdílely, text by se ve čtecím
-  // režimu zalamoval - a pevná výška řádku, na které stojí klouzání, by
-  // přestala platit.
-  const radkyPreposlech = useMemo(
-    () => (textStrany ? naRadky(textStrany, 90) : []),
-    [textStrany],
-  );
-  const radkyCteci = useMemo(
-    () => (textStrany ? naRadky(textStrany, 56) : []),
-    [textStrany],
-  );
+  const radkyTextu = useMemo(() => (textRadky ? naRadky(textRadky) : []), [textRadky]);
 
   const tempo = useMemo(() => tempoZKotev(kotvy), [kotvy]);
   /** Znak, který se právě čte - plynule, z času přehrávače. */
   const znakTed = useMemo(() => znakVCase(kotvy, tempo, pozice), [kotvy, tempo, pozice]);
-  const mistoTed = useMemo(
-    () => mistoZeZnaku(radkyPreposlech, znakTed),
-    [radkyPreposlech, znakTed],
-  );
+  const mistoTed = useMemo(() => mistoZeZnaku(radkyTextu, znakTed), [radkyTextu, znakTed]);
 
   /**
    * Kotvy, jingly a výslovnosti přežijí zavření stránky. Je to zkušební
@@ -2199,7 +2201,7 @@ export function Preposlech({
 
   /** Klepnutí do textu = „tady zrovna jsme". Z druhé kotvy vyjde i tempo. */
   function zakotvi(index: number) {
-    const radek = radkyPreposlech[index];
+    const radek = radkyTextu[index];
     const cas = audioRef.current?.currentTime ?? pozice;
     if (!radek || !Number.isFinite(cas)) return;
     setKotvy((s) => {
@@ -2920,7 +2922,17 @@ export function Preposlech({
         className="relative grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)] gap-4 items-stretch"
         style={vyskaSekce ? { height: vyskaSekce } : undefined}
       >
-        <div className="bg-surface rounded-card border border-line shadow-sm overflow-hidden flex flex-col">
+        {/* ČTECÍ REŽIM JE TAHLE KARTA PŘES CELOU OBRAZOVKU (2. 12. 2026).
+            Schválně se nikam nekopíruje a nic se nevykresluje podruhé: je to
+            pořád to samé PDF, které pdf.js nakreslil, jen posunuté dopředu
+            a bez přehrávače vedle. */}
+        <div
+          className={
+            cteciRezim
+              ? 'fixed inset-0 z-[90] pl-[310px] bg-[#0C0A16] flex flex-col'
+              : 'bg-surface rounded-card border border-line shadow-sm overflow-hidden flex flex-col'
+          }
+        >
           <div className="flex items-center gap-3 flex-wrap px-4 py-2.5 border-b border-line">
             <span className="text-sm font-heading text-ink truncate">
               {pdfNazev || t('preposlech.textNahravky')}
@@ -2933,7 +2945,7 @@ export function Preposlech({
                 <button
                   type="button"
                   onClick={() => {
-                    if (!sledovat && !textStrany) void nactiTextZPdf();
+                    if (!sledovat && !textRadky) void nactiTextZPdf();
                     setSledovat((x) => !x);
                   }}
                   disabled={textStav === 'nacitam' || !pdfDoc}
@@ -2943,7 +2955,7 @@ export function Preposlech({
                       : 'border-line text-muted hover:border-brand-purple hover:text-brand-purple'
                   }`}
                 >
-                  {textStav === 'nacitam' ? 'Vytěžuji text…' : 'Sledovat text'}
+                  {textStav === 'nacitam' ? 'Čtu řádky…' : 'Sledovat text'}
                 </button>
                 {sledovat && textStav === 'hotovo' && (
                   <button
@@ -3030,34 +3042,20 @@ export function Preposlech({
             )}
             {/* Stranky PDF kresli pdf.js primo do DOM, ne React. Musi proto mit
                 vlastni div, do ktereho React nikdy zadne dite nevlozi - viz
-                komentar u vykresliPdf(). Pri sledovani textu se obal jen
-                SCHOVA, nerusi se: pdf.js do nej porad kresli a po vypnuti
-                sledovani je stranka hned tam, kde byla. */}
+                komentar u vykresliPdf(). Sledovani textu do nej nesaha -
+                jen nad nej polozi pruh pres aktualni radek, viz
+                VoditkoVPdf.tsx. */}
             <div
               ref={pdfObalRef}
               onMouseDown={vyberZacal}
               onMouseUp={vyberSkoncil}
               onTouchStart={vyberZacal}
               onTouchEnd={vyberSkoncil}
-              className={`w-full flex flex-col items-center gap-4 ${
-                sledovat && textStav === 'hotovo' ? 'hidden' : ''
-              }`}
+              className="w-full flex flex-col items-center gap-4"
             />
-            {sledovat && textStav === 'hotovo' && (
-              <div className="w-full flex-1 min-h-0 -m-4 rounded-card overflow-hidden">
-                <KlouzaciText
-                  radky={radkyPreposlech}
-                  misto={mistoTed}
-                  vyskaRadku={34}
-                  velikostPx={16}
-                  onKlik={zakotvi}
-                  popisek={t('preposlech.textNahravky')}
-                />
-              </div>
-            )}
             {sledovat && textStav === 'nejde' && (
               <p className="text-sm font-body text-danger m-auto text-center max-w-[320px]">
-                Text se z tohohle PDF vytěžit nedá — je to nejspíš sken, ne text.
+                Řádky se z tohohle PDF vytěžit nedají — je to nejspíš sken, ne text.
               </p>
             )}
           </div>
@@ -3657,13 +3655,25 @@ export function Preposlech({
       </div>
       </PlochaProPretazeni>
 
-      {/* ČTECÍ REŽIM NA CELOU OBRAZOVKU (2. 12. 2026). Vykresluje se až tady,
-          mimo mřížku - kreslí se přes celé okno a uvnitř sloupce by ho
-          ořízlo `overflow-hidden` karty. */}
-      {cteciRezim && sledovaniPovoleno && radkyCteci.length > 0 && (
-        <CteciRezim
-          radky={radkyCteci}
-          pocatecniZnak={znakTed}
+      {/* Pruh přes aktuální řádek a plynulé rolování - obojí přímo nad tím
+          PDF, které je na stránce. Nic nevykresluje, viz VoditkoVPdf.tsx. */}
+      {sledovaniPovoleno && (
+        <VoditkoVPdf
+          obalRef={pdfObalRef}
+          rolovaniRef={pdfRolovaniRef}
+          radky={radkyTextu}
+          misto={mistoTed}
+          aktivni={sledovat && textStav === 'hotovo'}
+        />
+      )}
+
+      {/* Panel čtecího režimu. Karta s PDF se roztáhla přes obrazovku výš,
+          tohle je ten pruh vlevo, co na ní zbyl. */}
+      {cteciRezim && sledovaniPovoleno && (
+        <PanelCteni
+          radky={radkyTextu}
+          znak={znakTed}
+          misto={mistoTed}
           jingly={jingly}
           onJingly={setJingly}
           vyslovnostiText={vyslovnosti}
