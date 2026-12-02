@@ -285,12 +285,16 @@ export function CteciRezim({
 
       {/* ------------------------------------------------ text vpravo */}
       <div className="flex-1 min-w-0 relative">
+        {/* ČERNÝ TEXT NA BÍLÉM, JAKO TEN PAPÍR (oprava 2. 12. 2026: „to PDF
+            musí být v čtecím režimu tak, jak je. Tzn. náhled černý text na
+            bílém pozadí"). Čtecí režim je náhled dokumentu, ne druhá kůže
+            portálu - kdo čte osm hodin, čte z papíru, ne z inverze. Tmavý
+            zůstává jen panel vlevo, aby od textu odstoupil. */}
         <KlouzaciText
           radky={radky}
           misto={misto}
           vyskaRadku={54}
           velikostPx={27}
-          tmave
           jingly={jingly}
           onKlik={(i) => setZnak(radky[i]?.odZnaku ?? znak)}
           popisek="Text k natáčení"
@@ -298,7 +302,7 @@ export function CteciRezim({
 
         {/* Blok na značce. Přes text schválně - má zastavit, ne doplnit. */}
         {blokuje && (
-          <div className="absolute inset-0 z-20 flex items-center justify-center bg-[#0C0A16]/80">
+          <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/85">
             <div
               className="rounded-card px-10 py-8 text-center animate-pulse"
               style={{ background: blokuje.druh === 'JINGL' ? '#E08A00' : '#1FDF67', color: '#201A33' }}
@@ -315,7 +319,7 @@ export function CteciRezim({
         )}
 
         {!bezi && !blokuje && (
-          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 rounded-pill bg-white/10 px-4 py-1.5 text-xs font-body text-white/80">
+          <div className="absolute bottom-5 left-1/2 -translate-x-1/2 z-20 rounded-pill bg-[#201A33]/85 px-4 py-1.5 text-xs font-body text-white">
             stojí — mezerníkem rozjet
           </div>
         )}
