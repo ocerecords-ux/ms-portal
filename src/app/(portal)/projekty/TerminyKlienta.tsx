@@ -150,7 +150,13 @@ export function SeznamTerminu({ terminy: vychozi }: { terminy: TerminKlienta[] }
               {kdy(x.start, x.end, jazyk)}
             </span>
             {x.herec && <span className="text-xs font-body">{x.herec}</span>}
-            <span className="text-[11px] font-body text-muted">{x.studio}</span>
+            {/* STUDIO ČITELNĚ (oprava 2. 12. 2026: „herci a klienti nevidí, ve
+                kterém studiu. V Brně natáčejí?"). Bylo to tu jedenáctibodovým
+                šedým písmem vedle času, takže to klient přehlédl - a přitom
+                je to první věc, na kterou se ptá, když má na natáčení dorazit. */}
+            <span className="rounded-pill border border-line px-2 py-0.5 text-xs font-heading text-ink whitespace-nowrap">
+              {x.studio}
+            </span>
             {/* „Přijdu režírovat" (12. 10. 2026). Kdo na to nemá právo, vidí
                 jen značku u termínů, na které režie klienta přijde. */}
             {x.rezieKlientaJmeno &&

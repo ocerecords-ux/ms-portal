@@ -123,12 +123,18 @@ export function ActorPicker({
   }
 
   /**
-   * Herci se studio NEUKAZUJE (zadání 19. 9. 2026: „nabízel bych jednoduše
-   * jen termíny za Brno"). Místo se mu přidělí samo, přednostně Brno I.
-   * Jen když nabídka zasahuje do víc měst, napíše se u času město.
+   * STUDIO JE VIDĚT VŽDYCKY (oprava 2. 12. 2026: „herci a klienti nevidí, ve
+   * kterém studiu. V Brně natáčejí?").
+   *
+   * Od 19. 9. 2026 se schovávalo („nabízel bych jednoduše jen termíny za
+   * Brno") a psalo se jen tehdy, když nabídka zasahovala do víc měst. Jenže
+   * herec, který dostane nabídku celou z Brna, se pak nikde nedozví, že je to
+   * Brno - a ptá se. Výběr tím jednodušší nebyl, jen tišší.
+   *
+   * Píše se MĚSTO, ne číslo sálu: do kterého sálu herec půjde, se do
+   * potvrzení stejně může ještě změnit, a na cestu potřebuje město.
    */
   const mestoZ = (nazev: string) => (nazev.split(' - ').pop() ?? nazev).replace(/\s+[IVX]+$/, '').trim();
-  const viceStudii = new Set(offered.map((s) => mestoZ(s.studio))).size > 1;
 
   /** Překrývá se místo s už vybraným? Herec nemůže být ve dvou studiích naráz. */
   function koliduje(slot: Slot): boolean {
@@ -218,9 +224,7 @@ export function ActorPicker({
             <li key={s.id} className="text-sm font-heading text-ink">
               <span className="capitalize">{popisDne(s.start)}</span>
               <span className="text-muted font-body tabular-nums"> · {popisCasu(s)}</span>
-              {viceStudii || new Set(chosen.map((c) => mestoZ(c.studio))).size > 1 ? (
-                <span className="text-muted font-body"> · {mestoZ(s.studio)}</span>
-              ) : null}
+              <span className="text-muted font-body"> · {mestoZ(s.studio)}</span>
             </li>
           ))}
         </ul>
@@ -239,9 +243,7 @@ export function ActorPicker({
             <li key={s.id} className="text-sm font-heading text-ink">
               <span className="capitalize">{popisDne(s.start)}</span>
               <span className="text-muted font-body tabular-nums"> · {popisCasu(s)}</span>
-              {viceStudii || new Set(chosen.map((c) => mestoZ(c.studio))).size > 1 ? (
-                <span className="text-muted font-body"> · {mestoZ(s.studio)}</span>
-              ) : null}
+              <span className="text-muted font-body"> · {mestoZ(s.studio)}</span>
             </li>
           ))}
         </ul>
@@ -378,7 +380,7 @@ export function ActorPicker({
                           ✓
                         </span>
                         <span className="font-heading font-semibold text-ink tabular-nums">{popisCasu(slot)}</span>
-                        {viceStudii && <span className="text-sm font-body text-muted">{mestoZ(slot.studio)}</span>}
+                        <span className="text-sm font-body text-muted">{mestoZ(slot.studio)}</span>
                         {jeNavrh && (
                           <span className="text-xs font-heading font-semibold rounded-pill px-2 py-0.5 bg-tint text-brand-purple">
                             {t('terminyVyber.vasCas')}
