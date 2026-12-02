@@ -7190,6 +7190,22 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Zatím tu není žádný výstup — přidejte ho tlačítkem +.',
     en: 'There is no deliverable here yet — add one with the + button.',
   },
+  /* Lista formatovani v editoru textu spotu (26. 9. 2026). Popisky si do
+     2. 12. 2026 drzel `VystupySection` a `lib/nataceniText.ts` u sebe
+     s poznamkou, ze na slovnik dojde az volna prekladova davka - dosla
+     (davka 7ak). Texty jsou slovo za slovem tyz. */
+  'vystupy.velikostPisma': { cs: 'Velikost', en: 'Size' },
+  'vystupy.barvaPisma': { cs: 'Barva', en: 'Colour' },
+  'velikostTextu.12': { cs: 'Malé', en: 'Small' },
+  'velikostTextu.16': { cs: 'Větší', en: 'Larger' },
+  'velikostTextu.20': { cs: 'Velké', en: 'Large' },
+  'velikostTextu.26': { cs: 'Hodně velké', en: 'Very large' },
+  'barvaTextu.cervena': { cs: 'Červená', en: 'Red' },
+  'barvaTextu.oranzova': { cs: 'Oranžová', en: 'Orange' },
+  'barvaTextu.zelena': { cs: 'Zelená', en: 'Green' },
+  'barvaTextu.modra': { cs: 'Modrá', en: 'Blue' },
+  'barvaTextu.fialova': { cs: 'Fialová', en: 'Purple' },
+  'barvaTextu.seda': { cs: 'Šedá', en: 'Grey' },
   'vystupy.nahledNadpis': { cs: 'Náhled natáčecího textu', en: 'Recording script preview' },
   'vystupy.zvetsitNahled': { cs: 'Zvětšit náhled', en: 'Enlarge the preview' },
   'vystupy.zvetsitNahledPopis': {
@@ -13452,6 +13468,35 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'chybaApi.ikonuNezname': {
     cs: 'Tuhle ikonu neznáme.',
     en: 'We do not know this icon.',
+  },
+
+  /* Natacci texty - routy `api/admin/vzory-nataceni`, `api/projects/[id]/
+     nataceni-text` a jeji nahled (davka 7ak, 2. 12. 2026). Terminy podle
+     obrazovky: natacci text = recording script (tak to ma `vystupy.nataceciText`
+     od davky 7b), vzor = template, vystup = deliverable. Vety „Vzor se
+     nepodarilo ulozit/vyradit" uz ve slovniku byly jako `vzoryNat.neulozeno`
+     a `vzoryNat.nevyrazeno` - routa posila rovnou je, aby tytez dve vety
+     nestaly ve slovniku dvakrat. Technicky duvod od Google Disku jde ven bez
+     klice (vzor davky 7s) - neni to veta portalu. */
+  'chybaApi.chybiVzorNataceni': {
+    cs: 'Chybí vzor.',
+    en: 'The template is missing.',
+  },
+  'chybaApi.projektNejdeNacist': {
+    cs: 'Projekt se nepodařilo načíst.',
+    en: 'The project could not be loaded.',
+  },
+  'chybaApi.projektBezVystupu': {
+    cs: 'Projekt nemá žádné výstupy — natáčecí text by byl prázdný.',
+    en: 'The project has no deliverables — the recording script would be empty.',
+  },
+  'chybaApi.nataceniBezSlozky': {
+    cs: 'Projekt ani firma nemají složku na Disku, kam dokument uložit.',
+    en: 'Neither the project nor the company has a folder on Drive to save the document to.',
+  },
+  'chybaApi.nataceciTextNevyroben': {
+    cs: 'Natáčecí text se nepodařilo vyrobit.',
+    en: 'The recording script could not be created.',
   },
 };
 

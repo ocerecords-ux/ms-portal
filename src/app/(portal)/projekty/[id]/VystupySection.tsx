@@ -17,6 +17,7 @@ import {
   type VystupData,
 } from '@/lib/vystupy';
 import { PlochaProPretazeni } from '@/components/PlochaProPretazeni';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * ZÁLOŽKA „VÝSTUPY" (zadání 26. 9. 2026: „u jednoho projektu máme více
@@ -138,7 +139,7 @@ export function VystupySection({
       const res = await fetch(url, { headers: { 'Content-Type': 'application/json' }, ...init });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba((data as { error?: string })?.error || t('vystupy.chybaUlozeni'));
+        setChyba(hlaskaChyby(data, t, t('vystupy.chybaUlozeni')));
         return null;
       }
       return data as Record<string, unknown>;
@@ -819,17 +820,18 @@ function VystupRadek({
               {/* VELIKOST A BARVA (zadání 30. 11. 2026: „potřeboval bych
                   u výstupu nastavovat i velikost písma a barvu písma").
                   Nabídka je krátká schválně - scénář není plakát; kdo chce
-                  jiný odstín, napíše do značky hex. Popisky jsou tady
-                  v komponentě, ne ve slovníku: slovník drží překladová
-                  dávka a nové klíče by se jí pletly pod ruku. */}
+                  jiný odstín, napíše do značky hex. Popisky jsou od dávky
+                  7ak ve slovníku (`velikostTextu.*`, `barvaTextu.*`);
+                  do té doby si je komponenta s `lib/nataceniText.ts`
+                  držela u sebe česky. */}
               <span className="inline-flex items-center gap-1 pl-1 ml-1 border-l border-line">
-                <span className="text-[11px] font-body text-muted">Velikost</span>
+                <span className="text-[11px] font-body text-muted">{t('vystupy.velikostPisma')}</span>
                 {VELIKOSTI_TEXTU.map((v) => (
                   <button
                     key={v.klic}
                     type="button"
-                    title={`${v.popis} (${v.klic} px)`}
-                    aria-label={v.popis}
+                    title={`${t(`velikostTextu.${v.klic}`)} (${v.klic} px)`}
+                    aria-label={t(`velikostTextu.${v.klic}`)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editorTextu.current?.nastavVelikost(v.klic)}
                     className="rounded-pill border border-line bg-surface px-2 py-0.5 text-muted cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors leading-none"
@@ -841,13 +843,13 @@ function VystupRadek({
               </span>
 
               <span className="inline-flex items-center gap-1 pl-1 ml-1 border-l border-line">
-                <span className="text-[11px] font-body text-muted">Barva</span>
+                <span className="text-[11px] font-body text-muted">{t('vystupy.barvaPisma')}</span>
                 {BARVY_TEXTU.map((b) => (
                   <button
                     key={b.klic}
                     type="button"
-                    title={b.popis}
-                    aria-label={b.popis}
+                    title={t(`barvaTextu.${b.klic}`)}
+                    aria-label={t(`barvaTextu.${b.klic}`)}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => editorTextu.current?.nastavBarvu(b.hex)}
                     className="w-4 h-4 rounded-full border border-line cursor-pointer hover:scale-110 transition-transform"

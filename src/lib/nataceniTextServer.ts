@@ -34,9 +34,17 @@ export async function nactiVzoryNataceni() {
   }
 }
 
+/**
+ * DUVOD NESE I KLIC DO SLOVNIKU (davka 7ak, 2. 12. 2026).
+ *
+ * Veta vznika tady, ne v route - stejne jako u banky v davce 7w, pokladny
+ * v 7ad a upominek v 7ah. Cestina zustava zdrojem pravdy (pravidlo 1): veta
+ * jde ven jako dosud a klic vedle ni, aby si ji obrazovka prelozila. Co klic
+ * nema (technicky duvod od Google Disku), projde cesky jako dosud.
+ */
 export type VysledekTextu =
   | { ok: true; url: string; nazev: string }
-  | { ok: false; duvod: string };
+  | { ok: false; duvod: string; klic?: string };
 
 /** Adresa portálu pro absolutní odkazy (logo v dokumentu). */
 function zakladPortalu(): string {
@@ -60,7 +68,7 @@ export type PodkladyListu = {
 export async function podkladyNataceciTextu(
   caflouProjectId: string,
   vzorId?: string | null,
-): Promise<PodkladyListu | { ok: false; duvod: string }> {
+): Promise<PodkladyListu | { ok: false; duvod: string; klic?: string }> {
   const meta = await prisma.projectMeta.findUnique({
     where: { caflouProjectId },
     select: {
@@ -69,11 +77,17 @@ export async function podkladyNataceciTextu(
       company: { select: { name: true } },
     },
   });
-  if (!meta) return { ok: false, duvod: 'Projekt se nepodařilo načíst.' };
+  if (!meta) {
+    return { ok: false, duvod: 'Projekt se nepodařilo načíst.', klic: 'chybaApi.projektNejdeNacist' };
+  }
 
   const vsechny = await nactiVystupy(caflouProjectId);
   if (vsechny.length === 0) {
-    return { ok: false, duvod: 'Projekt nemá žádné výstupy — natáčecí text by byl prázdný.' };
+    return {
+      ok: false,
+      duvod: 'Projekt nemá žádné výstupy — natáčecí text by byl prázdný.',
+      klic: 'chybaApi.projektBezVystupu',
+    };
   }
 
   const vzory = await nactiVzoryNataceni();
@@ -143,7 +157,9 @@ export async function htmlNataceciTextu(
   caflouProjectId: string,
   vzorId?: string | null,
   ramecekA4 = false,
-): Promise<{ ok: true; html: string; nazevProjektu: string } | { ok: false; duvod: string }> {
+): Promise<
+  { ok: true; html: string; nazevProjektu: string } | { ok: false; duvod: string; klic?: string }
+> {
   const podklad = await podkladyNataceciTextu(caflouProjectId, vzorId);
   if (!podklad.ok) return podklad;
   return {
@@ -185,17 +201,23 @@ export async function vyrobNataceciText(
         company: { select: { driveFolderUrl: true } },
       },
     });
-    if (!meta) return { ok: false, duvod: 'Projekt se nepodařilo načíst.' };
+    if (!meta) {
+      return { ok: false, duvod: 'Projekt se nepodařilo načíst.', klic: 'chybaApi.projektNejdeNacist' };
+    }
 
     // Složka projektu, jinak složka firmy - dokument má být u zakázky, ale
     // lepší ve složce firmy než nikde.
     const slozka = meta.driveUrl || meta.company?.driveFolderUrl || null;
     if (!slozka) {
-      return { ok: false, duvod: 'Projekt ani firma nemají složku na Disku, kam dokument uložit.' };
+      return {
+        ok: false,
+        duvod: 'Projekt ani firma nemají složku na Disku, kam dokument uložit.',
+        klic: 'chybaApi.nataceniBezSlozky',
+      };
     }
 
     const podklad = await podkladyNataceciTextu(caflouProjectId, vzorId);
-    if (!podklad.ok) return { ok: false, duvod: podklad.duvod };
+    if (!podklad.ok) return { ok: false, duvod: podklad.duvod, klic: podklad.klic };
 
     // Další dokument u téhož projektu dostane do názvu datum a čas, ať se
     // rozepsaný text v tom prvním nikdy nepřepíše - portál do hotového
@@ -214,6 +236,8 @@ export async function vyrobNataceciText(
 
     const docx = docxNataceciTextu(podklad.vzor, podklad.podklady, podklad.vystupy, await nactiLogo());
     const vysledek = await vytvorDokumentZDocx(slozka, nazev, docx);
+    // Duvod od Google Disku jde ven BEZ KLICE schvalne - neni to veta
+    // portalu, ale hlaseni ciziho sluzby (vzor davky 7s).
     if (!vysledek.ok) return { ok: false, duvod: vysledek.duvod };
 
     const url = vysledek.webViewLink || `https://docs.google.com/document/d/${vysledek.id}/edit`;
@@ -225,6 +249,6 @@ export async function vyrobNataceciText(
     return { ok: true, url, nazev };
   } catch (err) {
     console.error(`Natáčecí text k projektu ${caflouProjectId} se nepodařilo vyrobit:`, err);
-    return { ok: false, duvod: 'Natáčecí text se nepodařilo vyrobit.' };
+    return { ok: false, duvod: 'Natáčecí text se nepodařilo vyrobit.', klic: 'chybaApi.nataceciTextNevyroben' };
   }
 }

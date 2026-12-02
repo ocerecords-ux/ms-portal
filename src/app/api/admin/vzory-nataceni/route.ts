@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { z } from 'zod';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * VZORY NATÁČECÍCH TEXTŮ (zadání 26. 9. 2026) - zakládání a úpravy.
@@ -24,12 +25,12 @@ const schema = z.object({
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (session?.user?.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    return odpovedChyby('chybaApi.bezOpravneni', 403);
   }
 
   const telo = await req.json().catch(() => null);
   const data = schema.safeParse(telo);
-  if (!data.success) return NextResponse.json({ error: 'Neplatná data.' }, { status: 400 });
+  if (!data.success) return odpovedChyby('chybaApi.neplatnaData', 400);
 
   const { id, nazev, uvod, blok, vychozi, active } = data.data;
 
@@ -54,18 +55,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ id: ulozeny.id });
   } catch (err) {
     console.error('Uložení vzoru natáčecího textu selhalo:', err);
-    return NextResponse.json({ error: 'Vzor se nepodařilo uložit.' }, { status: 500 });
+    // Veta uz ve slovniku je u obrazovky (`vzoryNat.neulozeno`) - routa
+    // posila rovnou jeji klic, at tataz veta nestoji ve slovniku dvakrat.
+    return odpovedChyby('vzoryNat.neulozeno', 500);
   }
 }
 
 export async function DELETE(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (session?.user?.role !== 'ADMIN') {
-    return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    return odpovedChyby('chybaApi.bezOpravneni', 403);
   }
 
   const id = req.nextUrl.searchParams.get('id');
-  if (!id) return NextResponse.json({ error: 'Chybí vzor.' }, { status: 400 });
+  if (!id) return odpovedChyby('chybaApi.chybiVzorNataceni', 400);
 
   try {
     // Vyřazení, ne smazání: dokumenty vyrobené z toho vzoru zůstávají a je
@@ -74,6 +77,6 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Vyřazení vzoru natáčecího textu selhalo:', err);
-    return NextResponse.json({ error: 'Vzor se nepodařilo vyřadit.' }, { status: 500 });
+    return odpovedChyby('vzoryNat.nevyrazeno', 500);
   }
 }

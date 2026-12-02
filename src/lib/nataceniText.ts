@@ -37,6 +37,11 @@ const LINKA = '#E3E0EC';
  * Nabídka je schválně krátká - scénář není plakát. Kdo potřebuje jiný
  * odstín, napíše do značky rovnou hex („[b=#C81E1E]").
  */
+/**
+ * POPISKY JSOU TU JEN JAKO CESKY ZDROJ PRAVDY (davka 7ak, 2. 12. 2026).
+ * Lista formatovani v zalozce Vystupy si je bere ze slovniku pres klice
+ * `velikostTextu.*` a `barvaTextu.*` - texty jsou slovo za slovem tyz.
+ */
 export const VELIKOSTI_TEXTU = [
   { klic: 12, popis: 'Malé' },
   { klic: 16, popis: 'Větší' },

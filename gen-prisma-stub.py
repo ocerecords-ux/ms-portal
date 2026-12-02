@@ -115,6 +115,10 @@ declare module 'react' {
   }
   export function createContext<T>(vychozi: T): Context<T>;
   export function useContext<T>(kontext: Context<T>): T;
+  /* Editor textu spotu (49c0abfa) saha na ref zvenci - bez nich hlasi
+     kontrola TS2614 (dopsano v davce 7ak, 2. 12. 2026). */
+  export function forwardRef<T, P>(render: (props: P, ref: any) => any): any;
+  export function useImperativeHandle<T>(ref: any, create: () => T, deps?: any[]): void;
   /** Meri rozmery pred vykreslenim - Zpetna vazba a kalendar (22. 9. 2026). */
   export function useLayoutEffect(effect: () => void | (() => void), deps?: any[]): void;
   export const Children: any;

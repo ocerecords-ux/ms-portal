@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { PROMENNE_NATACENI, VYCHOZI_VZOR_NATACENI } from '@/lib/nataceniText';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * VZORY NATÁČECÍCH TEXTŮ (zadání 26. 9. 2026: „měli bychom nějaké vzory pro
@@ -56,7 +57,7 @@ export function VzoryNataceniEditor({ pocatecni }: { pocatecni: VzorNataceniRade
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba((data as { error?: string })?.error || t('vzoryNat.neulozeno'));
+        setChyba(hlaskaChyby(data, t, t('vzoryNat.neulozeno')));
         return;
       }
       setUlozeno(vzor.id);
@@ -80,7 +81,10 @@ export function VzoryNataceniEditor({ pocatecni }: { pocatecni: VzorNataceniRade
         method: 'DELETE',
       });
       if (!res.ok) {
-        setChyba(t('vzoryNat.nevyrazeno'));
+        // Odpoved se tady do davky 7ak vubec necetla, takze by se klic
+        // z routy zahodil (stejna oprava jako u navodu v 7af).
+        const data = await res.json().catch(() => ({}));
+        setChyba(hlaskaChyby(data, t, t('vzoryNat.nevyrazeno')));
         return;
       }
       setVzory((s) => s.filter((v) => v.id !== id));

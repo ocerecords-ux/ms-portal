@@ -111,6 +111,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ah | 28. 11. | Hlášky rout upomínek klíčem — `api/admin/upominky/**` (3 routy, 1 obrazovka) a k tomu důvod z `lib/upominkyServer.ts`, který chodil na obrazovku hotový česky; čtrnáctá agenda z `api/admin/**` | [x] |
 | 7ai | 29. 11. | Hlášky rout projektů klíčem — `api/admin/projekty/**` (2 routy, 2 obrazovky) a k tomu varování o složce na Disku, které chodilo na obrazovku hotové česky; patnáctá agenda z `api/admin/**` | [x] |
 | 7aj | 30. 11. | Hlášky rout ceníku klíčem — `api/admin/pricelist/**` (2 routy, 1 obrazovka) a k tomu popisky sloupce „Bez hudby", které byly napsané rovnou v komponentě v obou jazycích; šestnáctá agenda z `api/admin/**` | [x] |
+| 7ak | 2. 12. | Natáčecí texty — hlášky rout `api/admin/vzory-nataceni` a `api/projects/[id]/nataceni-text` (+ náhled) klíčem, důvody z `lib/nataceniTextServer.ts`, které chodily na obrazovku hotové česky, a popisky velikosti a barvy písma v editoru textu spotu | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2791,6 +2792,98 @@ v `error: '…'` — největší kusy jsou vzory natáčení (6), hlavičky slou
 vzory zpráv (4+2), licence (4+3), vzor prezentace (3), technické parametry
 (3+2), přehled zvukařů (3), oznámení (3) a Instagram (3+2). Dál po agendách,
 jedna za večer.
+
+### Dávka 7ak je HOTOVÁ (2. 12. 2026)
+
+**Natáčecí texty — vzory v administraci i vyrábění u projektu.** Vzor pořád
+z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **3 routy, 2 obrazovky, 2 knihovny,
+26 přepsaných míst a slovník +17 klíčů**. `chybaApi.bezOpravneni` (4×),
+`chybaApi.neplatnaData` a `chybaApi.neprihlaseno` (2×) už ve slovníku byly
+z dávek 7o–7aj.
+
+**Routy:** `admin/vzory-nataceni` (POST — zakládání a úpravy vzoru; DELETE —
+vyřazení, ne smazání, aby dokumenty vyrobené z toho vzoru zůstaly),
+`projects/[id]/nataceni-text` (POST — vyrobit dokument na Disk)
+a `projects/[id]/nataceni-text/nahled` (GET — náhled v záložce Výstupy).
+Obrazovky jsou `(admin)/admin/vzory-nataceni/VzoryNataceniEditor.tsx`
+a `(portal)/projekty/[id]/VystupySection.tsx`.
+
+**Nové klíče chyb:** `chybaApi.chybiVzorNataceni`,
+`chybaApi.projektNejdeNacist`, `chybaApi.projektBezVystupu`,
+`chybaApi.nataceniBezSlozky` a `chybaApi.nataceciTextNevyroben`.
+
+**Dvě věty se ve slovníku NEZDVOJILY.** „Vzor se nepodařilo uložit."
+a „Vzor se nepodařilo vyřadit." tam už byly jako `vzoryNat.neulozeno`
+a `vzoryNat.nevyrazeno` — obrazovka je má od dávky 7c jako svou záložní
+hlášku. Routa proto posílá rovnou TY klíče, ne nové `chybaApi.*`: jsou to
+tytéž dvě věty a `odpovedChyby` si poradí s jakýmkoli klíčem (nechodí jen
+`chybaApi.*`, viz `preposlechApi.*` a `nahled.*` z dávek 7p a 7q).
+
+**Knihovna, protože hláška vzniká tam, ne v routě** (stejné jako banka
+v dávce 7w, pokladna v 7ad a upomínky v 7ah): `lib/nataceniTextServer.ts` —
+`podkladyNataceciTextu()` i `vyrobNataceciText()` vracely
+`{ ok: false, duvod }` a routa to posílala ven, jak to přišlo. Teď má varianta
+nepovinný `klic` vedle věty; čeština zůstává zdrojem pravdy (pravidlo 1).
+
+**Náhled bere jazyk z cookie (vzor dávky 7p).** `nataceni-text/nahled` vrací
+HTML, ne JSON — záložka Výstupy ho ukazuje v rámečku `iframe`, takže chybu už
+si nemá kdo přeložit. Routa si proto vezme `nactiJazyk()` a věta odejde
+hotová; `Nepřihlášeno.` a `Nemáte oprávnění.` odcházejí přes
+`odpovedChybyVJazyce`. Chodí sem výhradně klik z prohlížeče, nikdy cron.
+
+**Vyřazení vzoru odpověď vůbec nečetlo.** `vyrad()` v `VzoryNataceniEditor`
+ukazoval při chybě rovnou svou záložní větu, takže by se klíč z routy zahodil
+(stejná oprava jako u smazání návodu v 7af, zrušení žádosti v 7ag a náhledu
+upomínky v 7ah). Teď se při `!res.ok` přečte `res.json()`.
+
+**Popisky velikosti a barvy písma se přestěhovaly do slovníku.** Lišta
+formátování v editoru textu spotu (zadání 30. 11. 2026) si od začátku držela
+popisky u sebe — „Velikost", „Barva" rovnou v `VystupySection` a
+`Malé / Větší / Velké / Hodně velké` a šest barev v `lib/nataceniText.ts`
+s poznámkou „slovník drží překladová dávka a nové klíče by se jí pletly pod
+ruku". Dávka je volná, tak se přesunuly: `vystupy.velikostPisma`,
+`vystupy.barvaPisma`, `velikostTextu.{12,16,20,26}` a `barvaTextu.*` (vzor
+`promennaNat.*` z dávky 7c). Texty jsou slovo za slovem tytéž, `popis`
+v knihovně zůstává jako český zdroj pravdy. Britsky: barva = **colour**.
+
+**Termíny podle slovníčku a podle obrazovky:** natáčecí text = recording
+script (tak to má `vystupy.nataceciText` ve slovníku), vzor = template,
+výstup = deliverable (tak to má `vzoryNat.blokHint`) — do slovníčku se nic
+nepřidávalo.
+
+**Co se NEDĚLALO (schválně):**
+
+1. **Technický důvod od Google Disku** (`vysledek.duvod`
+   z `vytvorDokumentZDocx`) — není to věta portálu, ale hlášení cizí služby.
+   Jde na obrazovku bez klíče, stejně jako `{zprava}` od dávky 7s.
+2. **Obsah samotného natáčecího listu** — „Poslední úprava:" v hlavičce
+   dokumentu, názvy vzorů a text spotů. Dokument čte herec ve studiu a píše
+   si ho Mediaspace; vzory jsou v databázi, tedy DATA (pravidlo 4). Kdyby ho
+   někdy měl dostat anglicky mluvící herec, je to vlastní zadání jako
+   zapojení pošty v dávce 6, ne vedlejší efekt překladu.
+3. **Datum `upraveno` natvrdo `cs-CZ`** v `podkladyNataceciTextu` — totéž
+   místo: datum jde do dokumentu, ne na obrazovku portálu.
+
+**Opraveno mimo překlad: dvě hlášky typové kontroly, co přibyly s editorem
+textu spotu.** `EditorSpotu.tsx` (commit 49c0abfa) sahá na ref zvenčí a stub
+Reactu `forwardRef` ani `useImperativeHandle` neznal, takže kontrola hlásila
+dvě nové TS2614 ještě před touhle dávkou. Dopsané jsou v `ENV_D_TS`
+v `gen-prisma-stub.py` i ve `stubs/env.d.ts`, jak to popisuje „Kontrola na
+konci každé dávky" níž. Seznam známých hlášek se proto nemění (22 řádků).
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+
+**Dávka 7aj se commitovala až dnes.** Práce z 30. 11. byla hotová a ověřená,
+ale zůstala v pracovní kopii necommitnutá — push ani nasazení tedy neproběhly.
+Commit `86179d70` to dohnal dnes před touhle dávkou. **Poučení:** zápis
+„dávka je HOTOVÁ" v tomhle dokumentu neznamená, že je nasazená; příští večer
+se vyplatí začít `git status`.
+
+**Co zbývá v `api/admin/**`:** po natáčecích textech zůstává **72 českých
+hlášek** v `error: '…'` — největší kusy jsou licence (7), vzory zpráv (6),
+Instagram (6), hlavičky sloupců (6), technické parametry (5), doklady (5),
+složky na Disku (4) a vzory smluv (4). Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 
