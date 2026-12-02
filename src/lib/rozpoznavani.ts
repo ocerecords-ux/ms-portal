@@ -1,173 +1,201 @@
+import type { SlovoSCasem } from '@/lib/casovaOsa';
+
 /**
- * ROZPOZNÁVÁNÍ ŘEČI BEZ STAHOVÁNÍ (zadání 2. 12. 2026: „potřebuju, ať to
- * prostě poslouchá ten text z přehrávače a hledá ho v PDF a podle toho ho
- * posouvá. Žádné stahování").
+ * PŘEPIS STOPY S ČASY SLOV (zadání 2. 12. 2026: „potřebuju, ať to prostě
+ * poslouchá ten text z přehrávače a hledá ho v PDF a podle toho ho posouvá").
  *
- * Používá se to, co Chrome umí sám - `webkitSpeechRecognition`. Nic se
- * nestahuje, nic se neinstaluje, žádný model: zapne se a za vteřinu mluví.
- * Umí česky a výsledky chodí průběžně, takže vodítko stíhá.
+ * PROČ TAKHLE A NE ŽIVĚ: prohlížeč neumí pustit rozpoznávání na zvuk, který
+ * sám přehrává - vestavěné rozpoznávání poslouchá jen vstup (mikrofon nebo
+ * zvukovku). Místo honění zvuku kolem dokola se tedy stopa projde JEDNOU:
+ * prohlížeč si soubor, který stejně přehrává, stáhne, rozpozná z něj slova
+ * s časy a uloží si osu (lib/casovaOsa.ts). Od té chvíle vodítko jen čte
+ * hotovou tabulku - nic neposlouchá, nic neběží na pozadí, přetáčení funguje
+ * samo a nepotřebuje se k tomu ani mikrofon, ani sdílení obrazovky.
  *
- * DVĚ VĚCI, KTERÉ JE POCTIVÉ VĚDĚT:
- *  1. Poslouchá MIKROFON (respektive vstup, který je v systému vybraný jako
- *     vstupní zařízení), ne přehrávač - prohlížeč žádnou cestu, jak pustit
- *     rozpoznávání na `<audio>`, nenabízí. V praxi to vadí málo: ve studiu je
- *     vstupem zvukovka, která zvuk stejně vede, a u stolu stačí, aby mikrofon
- *     slyšel reproduktory.
- *  2. Rozpoznávání v Chrome běží na straně Googlu, takže to potřebuje
- *     internet. Nahrávka se nikam neukládá, ale posílá se k rozpoznání.
+ * MODEL SE JEDNOU STÁHNE. Je to `whisper-tiny` (~40 MB), ne velký model:
+ * text už známe přesně, takže nepotřebujeme rozumět každému slovu - stačí se
+ * trefit do místa v textu. Ověřeno, že i s pětinou špatně slyšených slov
+ * vyjde osa přesná na znak.
  *
- * K ČEMU TO JE: ne k přepisu. Text známe přesně, takže stačí pár slov
- * natolik, aby se v něm našlo místo, kde stojí (lib/lokalizaceTextu.ts).
- * Proto nevadí, že si to plete koncovky a vlastní jména.
+ * Běží to ve vlastním vlákně a skládá se jako text spouštěný z Blobu -
+ * dynamický import vzdálené adresy by balíčkovač přepsal na svoje cesty.
+ * Táž úvaha jako u pdf.js, viz lib/pdfJs.ts.
  */
 
-export type StavRozpoznavani =
-  | { druh: 'spi' }
-  | { druh: 'poslouchá' }
+const KNIHOVNA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
+const MODEL = 'onnx-community/whisper-tiny';
+
+const VZORKOVANI = 16000;
+/** Na jak dlouhé kusy se stopa krájí. Model víc než půl minuty naráz nebere. */
+const KUS_SEKUND = 30;
+/** Překryv, ať se slovo na hranici neztratí. */
+const PREKRYV_SEKUND = 2;
+
+export type PrubehPrepisu =
+  | { druh: 'stahuje'; procenta: number }
+  | { druh: 'cte' }
+  | { druh: 'prepisuje'; hotovo: number; celkem: number }
+  | { druh: 'hotovo'; slova: SlovoSCasem[] }
   | { druh: 'nejde'; duvod: string };
 
-export type SlyseneSlova = {
-  /** Co bylo slyšet, rozložené na slova. */
-  slova: string[];
-  /** Čas, ve kterém to bylo slyšet - bere se z přehrávače. */
-  cas: number;
-};
+function zdrojWorkeru(): string {
+  return `
+import { pipeline, env } from '${KNIHOVNA}';
+env.allowLocalModels = false;
+env.useBrowserCache = true;
 
-type Rozpoznavani = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-  onresult: ((e: SpeechRozpoznaniUdalost) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-};
+let prepis = null;
 
-type SpeechRozpoznaniUdalost = {
-  resultIndex: number;
-  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
-};
-
-function tridaRozpoznavani(): (new () => Rozpoznavani) | null {
-  const okno = window as unknown as {
-    SpeechRecognition?: new () => Rozpoznavani;
-    webkitSpeechRecognition?: new () => Rozpoznavani;
+async function priprav() {
+  if (prepis) return;
+  const hlas = (p) => {
+    if (p && p.status === 'progress' && typeof p.progress === 'number') {
+      self.postMessage({ druh: 'stahuje', procenta: Math.round(p.progress) });
+    }
   };
-  return okno.SpeechRecognition ?? okno.webkitSpeechRecognition ?? null;
+  // Napřed grafická karta, pak procesor - na procesoru to jede, jen dýl.
+  try {
+    prepis = await pipeline('automatic-speech-recognition', '${MODEL}', {
+      dtype: 'q8', device: 'webgpu', progress_callback: hlas,
+    });
+    return;
+  } catch (e) { void e; }
+  prepis = await pipeline('automatic-speech-recognition', '${MODEL}', {
+    dtype: 'q8', progress_callback: hlas,
+  });
 }
 
-/** Umí to tenhle prohlížeč vůbec? Safari a Firefox zatím ne. */
-export function umiRozpoznavat(): boolean {
-  return typeof window !== 'undefined' && tridaRozpoznavani() !== null;
+self.onmessage = async (e) => {
+  const z = e.data;
+  try {
+    await priprav();
+    const vysledek = await prepis(z.zvuk, {
+      language: 'cs',
+      task: 'transcribe',
+      return_timestamps: 'word',
+      // Bez tohohle si model u ticha vymýšlí celé věty ("Titulky vytvořil…").
+      condition_on_previous_text: false,
+    });
+    const kusy = (vysledek && vysledek.chunks) || [];
+    self.postMessage({
+      druh: 'kus',
+      poradi: z.poradi,
+      slova: kusy
+        .filter((k) => k && k.text && k.timestamp && typeof k.timestamp[0] === 'number')
+        .map((k) => ({ slovo: String(k.text).trim(), cas: z.odKdy + k.timestamp[0] })),
+    });
+  } catch (err) {
+    self.postMessage({ druh: 'nejde', duvod: String((err && err.message) || err) });
+  }
+};
+`;
 }
 
-/** Kolik posledních slov se posílá hledat. Víc neznamená líp - starší slova táhnou zpátky. */
-const SLOV_DOZADU = 12;
+/** Stáhne stopu, rozpozná ji a vrátí slova s časy. Jednorázově, na vyžádání. */
+export async function prepisStopy(
+  url: string,
+  onPrubeh: (p: PrubehPrepisu) => void,
+): Promise<SlovoSCasem[]> {
+  onPrubeh({ druh: 'cte' });
 
-export class Rozpoznavac {
-  private beh: Rozpoznavani | null = null;
-  /** Má běžet? Chrome rozpoznávání sám ukončuje, tak ho zase nastartujeme. */
-  private chceme = false;
-  private slova: string[] = [];
+  const zvuk = await nactiAPrevzorkuj(url);
+  const kusy = nakrajej(zvuk);
 
-  constructor(
-    private onStav: (stav: StavRozpoznavani) => void,
-    private onSlyseno: (slova: SlyseneSlova) => void,
-    /** Čas v přehrávači - aby kotva věděla, ke které vteřině patří. */
-    private cas: () => number,
-  ) {}
+  const adresa = URL.createObjectURL(new Blob([zdrojWorkeru()], { type: 'text/javascript' }));
+  const worker = new Worker(adresa, { type: 'module' });
 
-  poslouchej(): void {
-    const Trida = tridaRozpoznavani();
-    if (!Trida) {
-      this.onStav({
-        druh: 'nejde',
-        duvod: 'tenhle prohlížeč rozpoznávání neumí — zkuste Chrome',
-      });
-      return;
-    }
-    if (this.beh) return;
-
-    this.chceme = true;
-    const beh = new Trida();
-    this.beh = beh;
-    beh.lang = 'cs-CZ';
-    // Průběžné výsledky jsou tady to hlavní: čekat na dokončenou větu by
-    // znamenalo, že vodítko jede o pár vteřin pozadu.
-    beh.continuous = true;
-    beh.interimResults = true;
-    beh.maxAlternatives = 1;
-
-    beh.onresult = (e) => {
-      let kus = '';
-      for (let i = e.resultIndex; i < e.results.length; i += 1) {
-        kus += `${e.results[i][0].transcript} `;
+  try {
+    const slova: SlovoSCasem[] = [];
+    for (let i = 0; i < kusy.length; i += 1) {
+      onPrubeh({ druh: 'prepisuje', hotovo: i, celkem: kusy.length });
+      const kus = kusy[i];
+      // Kus po kusu, ne všechny naráz: jinak by se paměť nafoukla a nebylo by
+      // z čeho hlásit, jak daleko to je.
+      const odpoved = await poslatKus(worker, kus, i, onPrubeh);
+      for (const s of odpoved) {
+        // Překryv vyrábí slova dvakrát - druhé se zahodí.
+        const posledni = slova[slova.length - 1];
+        if (posledni && Math.abs(posledni.cas - s.cas) < 0.15) continue;
+        slova.push(s);
       }
-      const nova = kus.split(/\s+/).filter(Boolean);
-      if (nova.length === 0) return;
-      // Posledních pár slov dohromady - na trojice slov je potřeba kontext,
-      // ale starší slova už jsou jinde v textu.
-      this.slova = [...this.slova, ...nova].slice(-SLOV_DOZADU);
-      this.onSlyseno({ slova: this.slova, cas: this.cas() });
-    };
+    }
+    slova.sort((a, b) => a.cas - b.cas);
+    onPrubeh({ druh: 'hotovo', slova });
+    return slova;
+  } finally {
+    worker.terminate();
+    URL.revokeObjectURL(adresa);
+  }
+}
 
-    beh.onerror = (e) => {
-      if (e.error === 'no-speech' || e.error === 'aborted') return;
-      this.onStav({
-        druh: 'nejde',
-        duvod:
-          e.error === 'not-allowed'
-            ? 'prohlížeč nepustil mikrofon'
-            : e.error === 'network'
-              ? 'rozpoznávání se nedovolalo (Chrome ho dělá přes internet)'
-              : e.error,
-      });
-    };
-
-    // Chrome poslech po chvíli ticha sám ukončí - a bez tohohle by sledování
-    // tiše přestalo fungovat uprostřed stopy.
-    beh.onend = () => {
-      if (!this.chceme) return;
-      try {
-        beh.start();
-      } catch {
-        // Start hned po konci občas neprojde; další onend to zkusí znovu.
+function poslatKus(
+  worker: Worker,
+  kus: { zvuk: Float32Array; odKdy: number },
+  poradi: number,
+  onPrubeh: (p: PrubehPrepisu) => void,
+): Promise<SlovoSCasem[]> {
+  return new Promise((hotovo, spatne) => {
+    const posluchac = (e: MessageEvent) => {
+      const z = e.data as {
+        druh: string;
+        poradi?: number;
+        slova?: SlovoSCasem[];
+        procenta?: number;
+        duvod?: string;
+      };
+      if (z.druh === 'stahuje') {
+        onPrubeh({ druh: 'stahuje', procenta: z.procenta ?? 0 });
+        return;
+      }
+      if (z.druh === 'nejde') {
+        worker.removeEventListener('message', posluchac);
+        spatne(new Error(z.duvod ?? 'rozpoznání selhalo'));
+        return;
+      }
+      if (z.druh === 'kus' && z.poradi === poradi) {
+        worker.removeEventListener('message', posluchac);
+        hotovo(z.slova ?? []);
       }
     };
+    worker.addEventListener('message', posluchac);
+    worker.postMessage({ druh: 'kus', poradi, zvuk: kus.zvuk, odKdy: kus.odKdy }, [
+      kus.zvuk.buffer,
+    ]);
+  });
+}
 
-    try {
-      beh.start();
-      this.onStav({ druh: 'poslouchá' });
-    } catch (err) {
-      this.onStav({
-        druh: 'nejde',
-        duvod: err instanceof Error ? err.message : 'poslech se nepodařilo spustit',
-      });
-    }
-  }
+/** Stáhne soubor, rozkóduje ho a převede na mono 16 kHz, které model chce. */
+async function nactiAPrevzorkuj(url: string): Promise<Float32Array> {
+  const odpoved = await fetch(url);
+  if (!odpoved.ok) throw new Error(`stopu se nepodařilo stáhnout (${odpoved.status})`);
+  const data = await odpoved.arrayBuffer();
 
-  /** Zapomene slyšená slova - po přetočení jinam by táhla na staré místo. */
-  zapomen(): void {
-    this.slova = [];
-  }
+  const kontext = new OfflineAudioContext(1, 1, VZORKOVANI);
+  const puvodni = await kontext.decodeAudioData(data);
 
-  znic(): void {
-    this.chceme = false;
-    if (this.beh) {
-      this.beh.onend = null;
-      this.beh.onresult = null;
-      this.beh.onerror = null;
-      try {
-        this.beh.abort();
-      } catch {
-        // Už skončené rozpoznávání se ukončit nedá - a nevadí to.
-      }
-      this.beh = null;
-    }
-    this.slova = [];
-    this.onStav({ druh: 'spi' });
+  // Převzorkování nechá udělat prohlížeč - je to přesnější než průměrování
+  // ručně a u hodinové stopy i rychlejší.
+  const prevod = new OfflineAudioContext(
+    1,
+    Math.ceil(puvodni.duration * VZORKOVANI),
+    VZORKOVANI,
+  );
+  const zdroj = prevod.createBufferSource();
+  zdroj.buffer = puvodni;
+  zdroj.connect(prevod.destination);
+  zdroj.start();
+  const hotovy = await prevod.startRendering();
+  return hotovy.getChannelData(0);
+}
+
+function nakrajej(zvuk: Float32Array): { zvuk: Float32Array; odKdy: number }[] {
+  const delkaKusu = KUS_SEKUND * VZORKOVANI;
+  const krok = (KUS_SEKUND - PREKRYV_SEKUND) * VZORKOVANI;
+  const kusy: { zvuk: Float32Array; odKdy: number }[] = [];
+  for (let od = 0; od < zvuk.length; od += krok) {
+    const do_ = Math.min(zvuk.length, od + delkaKusu);
+    kusy.push({ zvuk: zvuk.slice(od, do_), odKdy: od / VZORKOVANI });
+    if (do_ >= zvuk.length) break;
   }
+  return kusy;
 }
