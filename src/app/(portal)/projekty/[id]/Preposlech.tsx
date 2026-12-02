@@ -8,7 +8,7 @@ import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
 import { prepisStopy, type PrubehPrepisu } from '@/lib/rozpoznavani';
 import { pokrytiOsy, sestavOsu, znakVCaseOsy, type BodOsy } from '@/lib/casovaOsa';
-import { najdiVKnize, naSlova, postavIndex, SHODA_STACI } from '@/lib/lokalizaceTextu';
+import { postavIndex } from '@/lib/lokalizaceTextu';
 import { PanelCteni } from './CteciRezim';
 import {
   mistoZeZnaku,
@@ -21,6 +21,7 @@ import {
   zTextuProjektu,
   type Kotva,
   type RadekPdf,
+  type RadekTextu,
 } from '@/lib/sledovaniTextu';
 import { souborMarkeru } from '@/lib/cubaseMarkery';
 // Krivka se od 18. 9. 2026 pocita sdilenou funkci - kresli ji i tagger
@@ -268,9 +269,9 @@ export function Preposlech({
   const [jingly, setJingly] = useState<number[]>([]);
   const [vyslovnosti, setVyslovnosti] = useState('');
   /**
-   * ČASOVÉ OSY STOP (2. 12. 2026). U stopy se jednou spustí „Načíst časy":
-   * prohlížeč ji projde, rozpozná slova s časy a uloží si, kdy který znak
-   * textu zazní. Vodítko pak jen čte hotovou tabulku - nic neposlouchá,
+   * ČASOVÉ OSY STOP (2. 12. 2026). Po zapnutí sledování prohlížeč stopu
+   * jednou projde, rozpozná slova s časy a uloží si, kdy který znak textu
+   * zazní. Vodítko pak jen čte hotovou tabulku - nic neposlouchá,
    * nic neběží na pozadí a přetáčení funguje samo.
    *
    * Klíč je adresa stopy, ne pořadí: po přeskládání složky by jinak osa
@@ -2229,6 +2230,13 @@ export function Preposlech({
 
   /** Má projekt text v portálu? Pak se z Disku text nebere vůbec. */
   const zPortalu = Boolean(textPortalu && textPortalu.length > 0);
+  /**
+   * U REKLAM SE TEXT NESLEDUJE (zadání 2. 12. 2026: „u reklam to vůbec není
+   * třeba, tam to nedělejme"). Spot je třicet vteřin a je na něj vidět celý
+   * naráz - vodítko by tam jen překáželo. Text z portálu se dál ukazuje, jen
+   * po něm nic nejezdí.
+   */
+  const lzeSledovat = sledovaniPovoleno && !zPortalu;
 
   const zPortaluRozebrany = useMemo(
     () => (textPortalu ? zTextuProjektu(textPortalu) : null),
@@ -2267,7 +2275,13 @@ export function Preposlech({
   }, [zPortaluRozebrany, radkyTextu, stopy, delkyStop, delka, aktivni]);
 
   /** Rejstřík k hledání úryvku. Staví se jednou na text, ne na každé slovo. */
-  const indexKnihy = useMemo(() => postavIndex(radkyTextu), [radkyTextu]);
+  /**
+   * Řádky i mimo render: `nactiCasy` běží přes několik `await`, takže by si
+   * jinak sáhla na seznam, který byl na začátku - a ten je prázdný, dokud se
+   * text z PDF nevytěží.
+   */
+  const radkyTextuRef = useRef<RadekTextu[]>([]);
+  radkyTextuRef.current = radkyTextu;
 
   /** Osa aktivní stopy - hotová tabulka „ve vteřině X se čte znak Y". */
   const osaStopy = useMemo(
@@ -2363,17 +2377,33 @@ export function Preposlech({
   }
 
   /**
-   * NAČTE ČASY STOPY. Projde nahrávku, spáruje slyšená slova s textem a uloží
-   * osu. Trvá to - u reklamy vteřiny, u kapitoly knihy minuty - takže je po
-   * celou dobu vidět, jak daleko to je.
+   * JEDNO TLAČÍTKO UDĚLÁ VŠECHNO (zadání 2. 12. 2026: „musí tam být jedno
+   * tlačítko jen a to Sledovat text. Musí to být jednoduché").
+   *
+   * Do teď to byla tři tlačítka za sebou - vytěžit text, načíst časy,
+   * poslouchat - a kdo nestiskl všechna ve správném pořadí, viděl vodítko
+   * stát a nevěděl proč. Teď se po jednom klepnutí udělá celá řada a v tom
+   * jednom tlačítku je vidět, kde zrovna je.
    */
+  async function zapniSledovani() {
+    if (sledovat) {
+      setSledovat(false);
+      return;
+    }
+    setSledovat(true);
+    setPrubehPrepisu(null);
+    if (!textRadky) await nactiTextZPdf();
+    await nactiCasy();
+  }
+
+  /** Projde nahrávku a uloží osu. Volá se z tlačítka výš, ne samostatně. */
   async function nactiCasy() {
     const stopa = aktivni === null ? null : stopy[aktivni];
-    if (!stopa || radkyTextu.length === 0) return;
+    if (!stopa || radkyTextuRef.current.length === 0) return;
     setPrubehPrepisu({ druh: 'cte' });
     try {
       const slova = await prepisStopy(stopa.url, setPrubehPrepisu);
-      const osa = sestavOsu(slova, indexKnihy);
+      const osa = sestavOsu(slova, postavIndex(radkyTextuRef.current));
       if (osa.length < 2) {
         setPrubehPrepisu({
           druh: 'nejde',
@@ -3117,27 +3147,39 @@ export function Preposlech({
             <span className="text-sm font-heading text-ink truncate">
               {zPortalu ? 'Text z portálu (Výstupy)' : pdfNazev || t('preposlech.textNahravky')}
             </span>
-            {/* SLEDOVÁNÍ TEXTU (2. 12. 2026) - zatím jen pro nás, viz
-                `sledovaniPovoleno`. Text se vytěží z PDF, které je stejně
-                načtené; přepínač jen mění, co je ve sloupci vidět. */}
-            {sledovaniPovoleno && (
+            {/* SLEDOVÁNÍ TEXTU (2. 12. 2026) - JEDNO TLAČÍTKO. Vytěží text,
+                projde nahrávku a začne vodit; co zrovna dělá, je vidět na něm.
+                U reklam se nenabízí vůbec, viz `lzeSledovat`. Zatím jen pro
+                nás: klient ani přeposlouchávač z odkazu ho nevidí. */}
+            {lzeSledovat && (
               <span className="inline-flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    if (!sledovat && !zPortalu && !textRadky) void nactiTextZPdf();
-                    setSledovat((x) => !x);
-                  }}
-                  disabled={textStav === 'nacitam' || (!zPortalu && !pdfDoc)}
+                  onClick={() => void zapniSledovani()}
+                  disabled={!pdfDoc}
+                  title="Projde nahrávku a pak vede po textu podle toho, co v ní zazní. Napoprvé se jednou stáhne rozpoznávání."
                   className={`rounded-pill border px-3 py-1 text-xs font-heading transition-colors disabled:opacity-50 ${
-                    sledovat
+                    sledovat && maOsu
                       ? 'border-brand-green bg-brand-green text-onAccent font-semibold'
                       : 'border-line text-muted hover:border-brand-purple hover:text-brand-purple'
                   }`}
                 >
-                  {textStav === 'nacitam' ? 'Čtu řádky…' : 'Sledovat text'}
+                  {!sledovat
+                    ? 'Sledovat text'
+                    : textStav === 'nacitam'
+                      ? 'Čtu text…'
+                      : prubehPrepisu?.druh === 'stahuje'
+                        ? `Stahuji rozpoznávání… ${prubehPrepisu.procenta} %`
+                        : prubehPrepisu?.druh === 'cte'
+                          ? 'Čtu nahrávku…'
+                          : prubehPrepisu?.druh === 'prepisuje'
+                            ? `Poslouchám… ${prubehPrepisu.hotovo + 1}/${prubehPrepisu.celkem}`
+                            : maOsu
+                              ? 'Sleduju text'
+                              : 'Sledovat text'}
                 </button>
-                {sledovat && textStav === 'hotovo' && (
+
+                {sledovat && maOsu && (
                   <button
                     type="button"
                     onClick={() => setCteciRezim(true)}
@@ -3146,50 +3188,15 @@ export function Preposlech({
                     Čtecí režim
                   </button>
                 )}
-                {/* ČASY STOPY (2. 12. 2026). Spustí se ručně - stáhne to model
-                    a chvíli to počítá, takže se to nemá dít samo od sebe.
-                    Stav je vidět celý včetně chyby: dřív se stávalo, že
-                    vodítko jen stálo a nedalo se poznat proč. */}
-                {sledovat && aktivni !== null && !maOsu && (
-                  <button
-                    type="button"
-                    onClick={() => void nactiCasy()}
-                    disabled={prubehPrepisu !== null && prubehPrepisu.druh !== 'nejde'}
-                    title="Projde nahrávku a uloží si, kdy které slovo zazní. Napoprvé se jednou stáhne rozpoznávání (~40 MB), pak už nikdy."
-                    className="rounded-pill border border-line px-3 py-1 text-xs font-heading text-muted hover:border-brand-purple hover:text-brand-purple transition-colors disabled:opacity-50"
-                  >
-                    {prubehPrepisu === null || prubehPrepisu.druh === 'nejde'
-                      ? 'Načíst časy'
-                      : prubehPrepisu.druh === 'stahuje'
-                        ? `Stahuji rozpoznávání… ${prubehPrepisu.procenta} %`
-                        : prubehPrepisu.druh === 'cte'
-                          ? 'Čtu nahrávku…'
-                          : prubehPrepisu.druh === 'prepisuje'
-                            ? `Poslouchám… ${prubehPrepisu.hotovo + 1}/${prubehPrepisu.celkem}`
-                            : 'Hotovo'}
-                  </button>
-                )}
-                {sledovat && maOsu && (
-                  <span className="rounded-pill border border-brand-green bg-brand-green/10 px-3 py-1 text-xs font-heading text-brand-green">
-                    Časy načtené ({Math.round(pokrytiOsy(osaStopy, delka) * 100)} %)
-                  </span>
-                )}
-                {prubehPrepisu?.druh === 'nejde' && (
+
+                {sledovat && prubehPrepisu?.druh === 'nejde' && (
                   <span className="text-[11px] font-body text-danger" role="alert">
                     {prubehPrepisu.duvod}
                   </span>
                 )}
-                {sledovat && (zPortalu || textStav === 'hotovo') && (
-                  <span className="text-[11px] font-body text-muted">
-                    {kotvyStopy.length > 0
-                      ? `ukotveno ručně · ${tempo.toFixed(0)} zn./s`
-                      : ukotveni
-                        ? `${
-                            ukotveni.kapitola === null
-                              ? 'podle délky stopy'
-                              : `kapitola ${ukotveni.kapitola} podle názvu`
-                          } · ${tempo.toFixed(0)} zn./s`
-                        : 'Z názvu stopy kapitolu nepoznám — klepněte do řádku, který zrovna zní'}
+                {sledovat && textStav === 'nejde' && (
+                  <span className="text-[11px] font-body text-danger" role="alert">
+                    Řádky se z tohohle PDF vytěžit nedají — je to nejspíš sken.
                   </span>
                 )}
               </span>
@@ -3269,8 +3276,7 @@ export function Preposlech({
                 <TextZPortalu
                   radky={radkyTextu}
                   misto={mistoTed}
-                  aktivni={sledovat}
-                  onKlik={sledovat ? zakotvi : undefined}
+                  aktivni={false}
                   popisek={t('preposlech.textNahravky')}
                 />
               </div>
@@ -3288,11 +3294,7 @@ export function Preposlech({
               onTouchEnd={vyberSkoncil}
               className={`w-full flex flex-col items-center gap-4 ${zPortalu ? 'hidden' : ''}`}
             />
-            {sledovat && !zPortalu && textStav === 'nejde' && (
-              <p className="text-sm font-body text-danger m-auto text-center max-w-[320px]">
-                Řádky se z tohohle PDF vytěžit nedají — je to nejspíš sken, ne text.
-              </p>
-            )}
+
           </div>
         </div>
 
@@ -3892,19 +3894,19 @@ export function Preposlech({
 
       {/* Pruh přes aktuální řádek a plynulé rolování - obojí přímo nad tím
           PDF, které je na stránce. Nic nevykresluje, viz VoditkoVPdf.tsx. */}
-      {sledovaniPovoleno && (
+      {lzeSledovat && (
         <VoditkoVPdf
           obalRef={pdfObalRef}
           rolovaniRef={pdfRolovaniRef}
           radky={radkyTextu}
           misto={mistoTed}
-          aktivni={sledovat && !zPortalu && textStav === 'hotovo'}
+          aktivni={sledovat && textStav === 'hotovo'}
         />
       )}
 
       {/* Panel čtecího režimu. Karta s PDF se roztáhla přes obrazovku výš,
           tohle je ten pruh vlevo, co na ní zbyl. */}
-      {cteciRezim && sledovaniPovoleno && (
+      {cteciRezim && lzeSledovat && (
         <PanelCteni
           radky={radkyTextu}
           znak={znakTed}
