@@ -110,6 +110,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ag | 27. 11. | Hlášky rout žádostí o údaje klíčem — `api/admin/pozvanky-udaju/**` (2 routy, 2 obrazovky); třináctá agenda z `api/admin/**` | [x] |
 | 7ah | 28. 11. | Hlášky rout upomínek klíčem — `api/admin/upominky/**` (3 routy, 1 obrazovka) a k tomu důvod z `lib/upominkyServer.ts`, který chodil na obrazovku hotový česky; čtrnáctá agenda z `api/admin/**` | [x] |
 | 7ai | 29. 11. | Hlášky rout projektů klíčem — `api/admin/projekty/**` (2 routy, 2 obrazovky) a k tomu varování o složce na Disku, které chodilo na obrazovku hotové česky; patnáctá agenda z `api/admin/**` | [x] |
+| 7aj | 30. 11. | Hlášky rout ceníku klíčem — `api/admin/pricelist/**` (2 routy, 1 obrazovka) a k tomu popisky sloupce „Bez hudby", které byly napsané rovnou v komponentě v obou jazycích; šestnáctá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2730,6 +2731,65 @@ routu sáhne jinak.
 **Co zbývá v `api/admin/**`:** po projektech zůstává **86 českých hlášek**
 v `error: '…'` — největší kusy jsou ceník (8), licence (7), vzory zpráv (6),
 vzory natáčení (6), Instagram (6) a hlavičky sloupců (6). Dál po agendách,
+jedna za večer.
+
+### Dávka 7aj je HOTOVÁ (30. 11. 2026)
+
+**Šestnáctá agenda z `api/admin/**`: ceník.** Vzor pořád z dávky 7o
+(`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **2 routy, 1 obrazovka, 14 přepsaných
+míst a slovník +8 klíčů**. `chybaApi.bezOpravneni` (3×),
+`chybaApi.neplatnaData` (2×), `chybaApi.ulozeniNezdarilo(S)`
+a `chybaApi.smazaniNezdarilo(S)` už ve slovníku byly z dávek 7o–7ai.
+
+**Routy:** `pricelist` (POST — nová položka ceníku) a `pricelist/[id]`
+(PATCH — přejmenování, ceny, zaškrtávátka a ikona; DELETE — smazání, nebo
+jen vyřazení, když položku drží nějaký projekt). Obrazovka je
+`(admin)/admin/ceniky/PriceListEditor.tsx`.
+
+**Nové klíče chyb:** `chybaApi.polozkaCenikuJeTam`,
+`chybaApi.polozkaCenikuNenalezena` a `chybaApi.ikonuNezname`.
+
+**Termíny podle slovníčku a podle obrazovky:** ceník = price list, položka =
+item (tak to má `cenik.sl.polozka` od dávky 5).
+
+**Dvě větve u neplatných dat se ROZEŠLY, schválně.** U POST má `zod` schéma
+vlastní českou větu („Název položky je povinný.") a ta jde ven bez klíče jako
+dosud — routa se proto dělí na dvě větve stejně jako v dávce 7ai. U PATCH ale
+schéma žádnou vlastní větu nemá, jen `min`/`max`, takže `issues[0].message` by
+byla **výchozí anglická hláška ze `zod`** („String must contain at least 1
+character(s)") — a tu portál na obrazovku posílat nemá ani v angličtině. Tam
+proto odchází `chybaApi.neplatnaData` rovnou klíčem.
+
+**Jméno projektu, který položku drží, zůstalo DATY (pravidlo 4).** DELETE
+vrací u vyřazené položky `projekty: [{ id, name }]` a obrazovka z toho skládá
+větu („Mají ji projekty X, Y") přes `cenik.drziJi*` z dávky 5. Routa si do
+chybějícího jména dosazovala `projekt bez názvu` — česky, tedy i v anglické
+liště. Teď posílá prázdný řetězec a obrazovka si dosadí
+`cenik.projektBezNazvu` ve svém jazyce.
+
+**Popisky sloupce „Bez hudby" se přestěhovaly do slovníku.** `PriceListEditor`
+si od 2. 11. 2026 držel vlastní dvojjazyčný `BEZ_HUDBY_POPISKY` s poznámkou
+„až bude překladová dávka volná, klíče se přesunou" — tak se přesunuly:
+`cenik.sl.bezHudby`, `cenik.sl.bezHudbyTitle`, `cenik.bezHudbyPrepinacTitle`
+a `cenik.bezHudbyNovaPolozka`. Texty jsou slovo za slovem tytéž, jen už je
+nemá komponenta u sebe.
+
+**Co se NEDĚLALO (schválně, stejně jako v 7s–7ai):**
+
+1. **Věta u povinného názvu položky ze `zod` schématu** — jde ven bez klíče,
+   viz výš.
+2. **Technický důvod z `err.message`** u `500` — není to věta portálu, jde do
+   značky `{zprava}` v `chybaApi.ulozeniNezdariloS` / `smazaniNezdariloS` bez
+   klíče (vzor dávky 7s).
+3. **Názvy položek ceníku a jména projektů** — to jsou DATA (pravidlo 4).
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+
+**Co zbývá v `api/admin/**`:** po ceníku zůstává **78 českých hlášek**
+v `error: '…'` — největší kusy jsou vzory natáčení (6), hlavičky sloupců (6),
+vzory zpráv (4+2), licence (4+3), vzor prezentace (3), technické parametry
+(3+2), přehled zvukařů (3), oznámení (3) a Instagram (3+2). Dál po agendách,
 jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně

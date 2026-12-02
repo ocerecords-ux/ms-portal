@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { withVat } from '@/lib/priceList';
 import { jeKlicIkony } from '@/lib/ikonyTypu';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 const schema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
@@ -27,26 +28,28 @@ function toIntOrNull(v?: string): number | null {
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      // Na rozdil od POST tu schema zadnou vlastni vetu nema (jen min/max),
+      // takze neni co poslat bez klice - odchazi obecna hlaska.
+      return odpovedChyby('chybaApi.neplatnaData', 400);
     }
     const data = parsed.data;
 
     const item = await prisma.priceListItem.findUnique({ where: { id: params.id } });
-    if (!item) return NextResponse.json({ error: 'Položka nenalezena.' }, { status: 404 });
+    if (!item) return odpovedChyby('chybaApi.polozkaCenikuNenalezena', 404);
 
     // Ulozit jde jen ikona z nasi nabidky - jinak by v databazi zustal klic,
     // ke kteremu uz zadna kresba neni, a v prehledu by bylo prazdne misto.
     if (data.ikona && !jeKlicIkony(data.ikona)) {
-      return NextResponse.json({ error: 'Tuhle ikonu neznáme.' }, { status: 400 });
+      return odpovedChyby('chybaApi.ikonuNezname', 400);
     }
 
     if (data.name && data.name !== item.name) {
       const taken = await prisma.priceListItem.findUnique({ where: { name: data.name } });
-      if (taken) return NextResponse.json({ error: 'Položka s tímto názvem už v ceníku je.' }, { status: 409 });
+      if (taken) return odpovedChyby('chybaApi.polozkaCenikuJeTam', 409);
     }
 
     const priceExVat = data.priceExVat !== undefined ? toIntOrNull(data.priceExVat) : undefined;
@@ -90,18 +93,21 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json(updated);
   } catch (err) {
     console.error('PATCH /api/admin/pricelist/[id] selhalo:', err);
-    const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    // Technicky duvod jde do znacky bez klice (vzor davky 7s).
+    const message = err instanceof Error ? err.message : '';
+    return message
+      ? odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500)
+      : odpovedChyby('chybaApi.ulozeniNezdarilo', 500);
   }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const item = await prisma.priceListItem.findUnique({ where: { id: params.id } });
-    if (!item) return NextResponse.json({ error: 'Položka nenalezena.' }, { status: 404 });
+    if (!item) return odpovedChyby('chybaApi.polozkaCenikuNenalezena', 404);
 
 
     /**
@@ -127,7 +133,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
         ...updated,
         deactivatedInsteadOfDeleted: true,
         usedByProjects: pouzivaji.length,
-        projekty: pouzivaji.map((p) => ({ id: p.caflouProjectId, name: p.name ?? 'projekt bez názvu' })),
+        // Nazev je DATA (pravidlo 4). Kdyz projekt zadny nema, dosadi si
+        // obrazovka `cenik.projektBezNazvu` ve svem jazyce (davka 7aj).
+        projekty: pouzivaji.map((p) => ({ id: p.caflouProjectId, name: p.name ?? '' })),
       });
     }
 
@@ -135,7 +143,9 @@ export async function DELETE(_req: NextRequest, { params }: { params: { id: stri
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('DELETE /api/admin/pricelist/[id] selhalo:', err);
-    const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Smazání se nezdařilo (${message}).` }, { status: 500 });
+    const message = err instanceof Error ? err.message : '';
+    return message
+      ? odpovedChybyS('chybaApi.smazaniNezdariloS', { zprava: message }, 500)
+      : odpovedChyby('chybaApi.smazaniNezdarilo', 500);
   }
 }

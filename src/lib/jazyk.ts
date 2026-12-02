@@ -5237,6 +5237,28 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'cenik.ulozitParametry': { cs: 'Uložit parametry', en: 'Save the parameters' },
   'cenik.ulozeno': { cs: 'Uloženo.', en: 'Saved.' },
 
+  /* Nazev projektu, ktery drzi polozku ceniku, chodi z routy jako DATA
+     (pravidlo 4); kdyz projekt zadny nazev nema, dosadi obrazovka tohle
+     (davka 7aj). */
+  'cenik.projektBezNazvu': { cs: 'projekt bez názvu', en: 'untitled project' },
+
+  /* Sloupec „Bez hudby" (zadani 2. 11. 2026). Popisky byly napsane rovnou
+     v `PriceListEditor.tsx` v obou jazycich, protoze slovnik mela rozdelany
+     prekladova davka - od davky 7aj jsou tady jako vsechno ostatni. */
+  'cenik.sl.bezHudby': { cs: 'Bez hudby', en: 'No music' },
+  'cenik.sl.bezHudbyTitle': {
+    cs: 'U projektů tohohle typu se hudba neřeší - nehlídá se, že chybí, a klientovi nechodí výzva, aby ji dodal.',
+    en: 'Projects of this type do not deal with music - nobody is warned that it is missing and the client gets no request to supply it.',
+  },
+  'cenik.bezHudbyPrepinacTitle': {
+    cs: 'Přepnout, jestli se u tohohle typu řeší hudba',
+    en: 'Switch whether music is dealt with for this type',
+  },
+  'cenik.bezHudbyNovaPolozka': {
+    cs: 'Hudbu u tohohle typu neřešíme (náběr)',
+    en: 'No music for this type (plain recording)',
+  },
+
   // --- ceníky: výběr ikony ---
   'cenik.ikonaJmeno': { cs: 'Ikona: {nazev}', en: 'Icon: {nazev}' },
   'cenik.vybratIkonu': { cs: 'Vybrat ikonu', en: 'Choose an icon' },
@@ -13411,6 +13433,25 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'chybaApi.bezFirmyNejdeSlozka': {
     cs: 'Bez vybrané firmy nejde složku projektu založit.',
     en: 'Without a selected company the project folder cannot be created.',
+  },
+
+  /* Cenik - routy `api/admin/pricelist/**` (davka 7aj, 30. 11. 2026). Sestnacta
+     agenda z `api/admin/**`. Terminy podle obrazovky ceniku: cenik = price list
+     (slovnicek), polozka = item (tak to ma `cenik.sl.polozka` od davky 5).
+     Veta u povinneho nazvu polozky si pise `zod` schema a jde ven bez klice
+     jako dosud (vzor davky 7ah a 7ai). Technicky duvod z `err.message` jde do
+     znacky `{zprava}` bez klice (vzor davky 7s) - neni to veta portalu. */
+  'chybaApi.polozkaCenikuJeTam': {
+    cs: 'Položka s tímto názvem už v ceníku je.',
+    en: 'An item with this name is already in the price list.',
+  },
+  'chybaApi.polozkaCenikuNenalezena': {
+    cs: 'Položka nenalezena.',
+    en: 'The item was not found.',
+  },
+  'chybaApi.ikonuNezname': {
+    cs: 'Tuhle ikonu neznáme.',
+    en: 'We do not know this icon.',
   },
 };
 

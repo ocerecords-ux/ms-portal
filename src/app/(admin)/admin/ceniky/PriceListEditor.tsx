@@ -8,6 +8,7 @@ import { AddButton } from '@/components/AddButton';
 import { VyberIkony } from './VyberIkony';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { kodJazyka, type Jazyk } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 type Item = {
   id: string;
@@ -30,24 +31,10 @@ type Item = {
  * audioknihy jako u Umeni vydavat penize, tak hudbu neresime, ani ji nedodava
  * klient").
  *
- * Popisky jsou psane rovnou tady, ne pres `lib/jazyk.ts`: ten ma rozdelanou
- * praci prekladova davka. Az bude volny, klice se presunou.
+ * Popisky byly do davky 7aj (30. 11. 2026) psane rovnou tady v obou jazycich,
+ * protoze slovnik mela rozdelany prekladova davka. Uz jsou v `lib/jazyk.ts`
+ * jako `cenik.sl.bezHudby*` a `cenik.bezHudby*`.
  */
-const BEZ_HUDBY_POPISKY = {
-  cs: {
-    sloupec: 'Bez hudby',
-    title: 'U projektů tohohle typu se hudba neřeší - nehlídá se, že chybí, a klientovi nechodí výzva, aby ji dodal.',
-    prepinac: 'Přepnout, jestli se u tohohle typu řeší hudba',
-    novaPolozka: 'Hudbu u tohohle typu neřešíme (náběr)',
-  },
-  en: {
-    sloupec: 'No music',
-    title: 'Projects of this type do not deal with music - nobody is warned that it is missing and the client gets no request to supply it.',
-    prepinac: 'Switch whether music is dealt with for this type',
-    novaPolozka: 'No music for this type (plain recording)',
-  },
-};
-
 // Cisla se formatuji podle jazyka listy (1 234 vs. 1,234), mena zustava Kc -
 // cenik je vedeny v korunach.
 function formatPrice(jazyk: Jazyk, value: number | null): string {
@@ -72,8 +59,6 @@ export function PriceListEditor({ items }: { items: Item[] }) {
    * takže tu nemůžou vzniknout dva rovnocenné typy.
    */
   const proAudioknihy = items.find((i) => i.proObjednavkyAudioknih)?.id ?? '';
-
-  const popiskyBezHudby = BEZ_HUDBY_POPISKY[jazyk === 'en' ? 'en' : 'cs'];
 
   // Razeni kliknutim na nazev sloupce (zadani 9. 9. 2026). Vychozi je podle
   // nazvu - cenik se cte jako seznam, ne jako poradi.
@@ -100,7 +85,7 @@ export function PriceListEditor({ items }: { items: Item[] }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || t('cenik.ulozeniSelhalo'));
+        setError(hlaskaChyby(data, t, t('cenik.ulozeniSelhalo')));
         return null;
       }
       router.refresh();
@@ -143,7 +128,10 @@ export function PriceListEditor({ items }: { items: Item[] }) {
        * všechny projekty a hádat, který to je.
        */
       const projekty: { id: string; name: string }[] = result.projekty ?? [];
-      const jmena = projekty.slice(0, 3).map((p) => p.name).join(', ');
+      const jmena = projekty
+        .slice(0, 3)
+        .map((p) => p.name || t('cenik.projektBezNazvu'))
+        .join(', ');
       const kdo =
         projekty.length === 0
           ? t('cenik.drziJiPocet', { pocet: result.usedByProjects })
@@ -216,11 +204,11 @@ export function PriceListEditor({ items }: { items: Item[] }) {
                   jazyk={jazyk}
                 />
                 <ThRadit
-                  label={popiskyBezHudby.sloupec}
+                  label={t('cenik.sl.bezHudby')}
                   sloupec="bezHudby"
                   razeni={razeni}
                   prepni={prepni}
-                  title={popiskyBezHudby.title}
+                  title={t('cenik.sl.bezHudbyTitle')}
                   jazyk={jazyk}
                 />
                 <th></th>
@@ -349,7 +337,7 @@ export function PriceListEditor({ items }: { items: Item[] }) {
                         type="button"
                         onClick={() => send(`/api/admin/pricelist/${item.id}`, 'PATCH', { bezHudby: !item.bezHudby })}
                         disabled={busy}
-                        title={popiskyBezHudby.prepinac}
+                        title={t('cenik.bezHudbyPrepinacTitle')}
                         className={item.bezHudby ? 'text-brand-greenDeep' : 'text-muted'}
                       >
                         {t(item.bezHudby ? 'obecne.ano' : 'obecne.ne')}
@@ -431,7 +419,7 @@ export function PriceListEditor({ items }: { items: Item[] }) {
             checked={newItem.bezHudby}
             onChange={(e) => setNewItem({ ...newItem, bezHudby: e.target.checked })}
           />
-          {popiskyBezHudby.novaPolozka}
+          {t('cenik.bezHudbyNovaPolozka')}
         </label>
         <div>
           <AddButton type="submit" disabled={busy}>

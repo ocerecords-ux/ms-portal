@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { withVat } from '@/lib/priceList';
 import { jeKlicIkony } from '@/lib/ikonyTypu';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 // Zalozeni polozky ceniku (zadani 5. 9. 2026).
 const schema = z.object({
@@ -27,17 +28,21 @@ function toIntOrNull(v?: string): number | null {
 export async function POST(req: NextRequest) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      // Vetu u povinneho nazvu si pise schema vys a jde ven bez klice jako
+      // dosud (vzor davky 7ai); bez ni odejde obecna hlaska klicem.
+      const zod = parsed.error.issues[0]?.message;
+      if (zod) return NextResponse.json({ error: zod }, { status: 400 });
+      return odpovedChyby('chybaApi.neplatnaData', 400);
     }
 
     const name = parsed.data.name;
     const exists = await prisma.priceListItem.findUnique({ where: { name } });
     if (exists) {
-      return NextResponse.json({ error: 'Položka s tímto názvem už v ceníku je.' }, { status: 409 });
+      return odpovedChyby('chybaApi.polozkaCenikuJeTam', 409);
     }
 
     const priceExVat = toIntOrNull(parsed.data.priceExVat);
@@ -60,7 +65,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(item, { status: 201 });
   } catch (err) {
     console.error('POST /api/admin/pricelist selhalo:', err);
-    const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    // Technicky duvod jde do znacky bez klice (vzor davky 7s); kdyz zadny
+    // neni, odejde veta portalu sama.
+    const message = err instanceof Error ? err.message : '';
+    return message
+      ? odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500)
+      : odpovedChyby('chybaApi.ulozeniNezdarilo', 500);
   }
 }
