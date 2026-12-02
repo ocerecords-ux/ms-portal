@@ -1,5 +1,7 @@
 import { prisma } from '@/lib/db';
 import { brunoNapisSoukrome } from '@/lib/brunoOznameni';
+import { druhDatumu, rozhodneDatum } from '@/lib/datumProjektu';
+import { nazevTypuAudioknihy } from '@/lib/priceList';
 
 /**
  * BRUNO HLÍDÁ (zadání 29. 11. 2026: „potřebovali bychom z Bruna udělat
@@ -53,18 +55,54 @@ function datum(d: Date): string {
 
 async function terminyProjektu(ted: Date): Promise<Nalez[]> {
   const hranice = new Date(ted.getTime() + DNI_PRED_TERMINEM * DEN);
-  const projekty = (await prisma.projectMeta.findMany({
-    where: { finished: false, releaseDate: { not: null, lte: hranice } },
-    select: { caflouProjectId: true, name: true, releaseDate: true },
-    take: 50,
-  })) as { caflouProjectId: string; name: string | null; releaseDate: Date | null }[];
+  /**
+   * HLÍDÁ SE TO DATUM, KTERÉ U TYPU PLATÍ (oprava 2. 12. 2026). Do teď se
+   * koukalo jen na `releaseDate`, takže reklamy - které žádné vydání nemají -
+   * neuhlídal Bruno vůbec. Teď u audioknihy vydání, u ostatních dokončení;
+   * jedno pravidlo pro celý portál leží v lib/datumProjektu.ts.
+   */
+  const [typAudioknihy, projekty] = await Promise.all([
+    nazevTypuAudioknihy(),
+    prisma.projectMeta.findMany({
+      where: {
+        finished: false,
+        OR: [{ releaseDate: { not: null, lte: hranice } }, { endDate: { not: null, lte: hranice } }],
+      },
+      select: {
+        caflouProjectId: true,
+        name: true,
+        projectType: true,
+        releaseDate: true,
+        endDate: true,
+      },
+      take: 50,
+    }) as Promise<
+      {
+        caflouProjectId: string;
+        name: string | null;
+        projectType: string | null;
+        releaseDate: Date | null;
+        endDate: Date | null;
+      }[]
+    >,
+  ]);
 
   return projekty
-    .filter((p) => p.releaseDate)
-    .map((p) => {
-      const kolik = dnu(ted, p.releaseDate as Date);
+    .map((p) => ({ p, datum: rozhodneDatum(p, typAudioknihy) }))
+    .filter((x) => x.datum !== null && x.datum.getTime() <= hranice.getTime())
+    .map(({ p, datum: termin }) => {
+      const kolik = dnu(ted, termin as Date);
+      const vydava = druhDatumu(p.projectType, typAudioknihy) === 'vydani';
       const kdy =
-        kolik < 0 ? `termín byl ${datum(p.releaseDate as Date)}` : kolik === 0 ? 'vychází dnes' : `vychází za ${kolik} ${kolik === 1 ? 'den' : 'dny'} (${datum(p.releaseDate as Date)})`;
+        kolik < 0
+          ? `termín byl ${datum(termin as Date)}`
+          : kolik === 0
+            ? vydava
+              ? 'vychází dnes'
+              : 'má být hotový dnes'
+            : `${vydava ? 'vychází' : 'má být hotový'} za ${kolik} ${
+                kolik === 1 ? 'den' : 'dny'
+              } (${datum(termin as Date)})`;
       return {
         klic: `termin:${p.caflouProjectId}`,
         druh: 'Termín',
@@ -127,25 +165,30 @@ async function faktury(ted: Date): Promise<Nalez[]> {
  * ------------------------------------------------------------------ */
 
 async function diry(): Promise<Nalez[]> {
-  const projekty = (await prisma.projectMeta.findMany({
-    where: { finished: false },
-    select: {
-      caflouProjectId: true,
-      name: true,
-      managerUserId: true,
-      releaseDate: true,
-      endDate: true,
-      herci: { select: { id: true } },
-    },
-    take: 150,
-  })) as {
+  const [typAudioknihy, projekty] = (await Promise.all([
+    nazevTypuAudioknihy(),
+    prisma.projectMeta.findMany({
+      where: { finished: false },
+      select: {
+        caflouProjectId: true,
+        name: true,
+        managerUserId: true,
+        projectType: true,
+        releaseDate: true,
+        endDate: true,
+        herci: { select: { id: true } },
+      },
+      take: 150,
+    }),
+  ])) as [string | null, {
     caflouProjectId: string;
     name: string | null;
     managerUserId: string | null;
+    projectType: string | null;
     releaseDate: Date | null;
     endDate: Date | null;
     herci: { id: string }[];
-  }[];
+  }[]];
 
   const nalezy: Nalez[] = [];
   for (const p of projekty) {
@@ -167,7 +210,16 @@ async function diry(): Promise<Nalez[]> {
     const chybi: string[] = [];
     if (!p.managerUserId) chybi.push('manažer');
     if (p.herci.length === 0) chybi.push('herec');
-    if (!p.releaseDate) chybi.push('datum vydání');
+    /**
+     * CHCE SE TO DATUM, KTERÉ U TYPU PLATÍ (oprava 2. 12. 2026: „a Bruno tím
+     * pádem nemůže řvát, že nemáme datum vydání"). U reklamy žádné vydání
+     * není, takže Bruno hlídá dokončení; u audioknihy naopak.
+     */
+    if (druhDatumu(p.projectType, typAudioknihy) === 'vydani') {
+      if (!p.releaseDate) chybi.push('datum vydání');
+    } else if (!p.endDate) {
+      chybi.push('datum dokončení');
+    }
     if (chybi.length === 0) continue;
     nalezy.push({
       // Klíč nese i to, co chybí - když se doplní manažer a zůstane herec,

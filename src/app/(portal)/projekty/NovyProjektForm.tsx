@@ -8,6 +8,7 @@ import { VyberPriority } from '@/components/IkonaPriority';
 import { STAVY_PROJEKTU, nazevStavu, popisStavu } from '@/lib/stavyProjektu';
 import { KOTVA_NOVE, useOtevriZeZkratky } from '@/lib/zkratky';
 import { type Herec } from './VyberHerce';
+import { druhDatumu } from '@/lib/datumProjektu';
 import { VyberHercu } from './VyberHercu';
 import { VyberPole } from '@/components/VyberPole';
 import { DatumPole } from '@/components/DatumPole';
@@ -29,7 +30,6 @@ export function NovyProjektForm({
   manazeri,
   herci,
   typyProjektu,
-  typyReklam = [],
   typAudioknihy,
 }: {
   firmy: { id: string; label: string; maSlozku: boolean }[];
@@ -43,12 +43,6 @@ export function NovyProjektForm({
   /** Ucty hercu - herec je konkretni osoba, ne text (zadani 10. 9. 2026). */
   herci: Herec[];
   typyProjektu: string[];
-  /**
-   * Názvy typů projektu, které znamenají REKLAMU (položky ceníku
-   * zaškrtnuté jako „Rodný list"). U nich se datum ptá na náš termín
-   * dokončení, ne na termín klienta - viz dál u pole s datem.
-   */
-  typyReklam?: string[];
   /**
    * Název typu projektu, který znamená audioknihu (položka ceníku zaškrtnutá
    * jako „pro objednávky audioknih"). Jen u něj má smysl počet normostran -
@@ -79,6 +73,11 @@ export function NovyProjektForm({
      * JEDNO POLE, DVĚ KOLONKY (zadání 8. 10. 2026: „u reklam to není datum
      * vydání, ale datum dokončení!").
      *
+     * OD 2. 12. 2026 SE PTÁ OPAČNĚ: dokončení je výchozí a vydání se objeví
+     * jen u audioknihy. Dřív se vydání ukázalo u všeho, co nemělo v ceníku
+     * zaškrtnutý „Rodný list" - a u reklamy, kde to někdo zaškrtnout
+     * zapomněl, tedy datum spadlo do kolonky, kterou už nikdo neuvidí.
+     *
      * Projekt má dvě data: `endDate` je NÁŠ termín dokončení a `releaseDate`
      * termín, kdy to vydá klient. U reklamy druhé není - na kartě projektu
      * se ani nenabízí. Zakládací formulář ho přitom psával do `releaseDate`
@@ -93,8 +92,12 @@ export function NovyProjektForm({
   const [chyba, setChyba] = useState<string | null>(null);
   const [varovani, setVarovani] = useState<string | null>(null);
 
-  /** Je vybraný typ reklama? Podle toho se ptáme na jiné datum. */
-  const jeReklama = Boolean(form.projectType) && typyReklam.includes(form.projectType);
+  /**
+   * Které datum se u tohohle typu vyplňuje - viz lib/datumProjektu.ts.
+   * „Vydání" jen u audioknih; u reklam a všeho ostatního se ptáme na
+   * dokončení (oprava 2. 12. 2026).
+   */
+  const datumJeVydani = druhDatumu(form.projectType, typAudioknihy) === 'vydani';
 
   function set<K extends keyof typeof form>(klic: K, hodnota: (typeof form)[K]) {
     setForm((f) => ({ ...f, [klic]: hodnota }));
@@ -160,8 +163,8 @@ export function NovyProjektForm({
       const telo: Record<string, unknown> = { ...form };
       delete telo.datum;
       // U reklamy je to náš termín dokončení, jinak termín klienta.
-      if (jeReklama) telo.endDate = form.datum;
-      else telo.releaseDate = form.datum;
+      if (datumJeVydani) telo.releaseDate = form.datum;
+      else telo.endDate = form.datum;
 
       const res = await fetch('/api/admin/projekty', {
         method: 'POST',
@@ -324,7 +327,7 @@ export function NovyProjektForm({
 
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-body text-ink">
-            {t(jeReklama ? 'novyProjekt.datumDokonceni' : 'novyProjekt.datumVydani')}
+            {t(datumJeVydani ? 'novyProjekt.datumVydani' : 'novyProjekt.datumDokonceni')}
           </span>
           <DatumPole
             value={form.datum}
@@ -332,7 +335,7 @@ export function NovyProjektForm({
             className={tridaPole}
           />
           <span className="text-xs font-body text-muted">
-            {t(jeReklama ? 'novyProjekt.datumDokonceniNapoveda' : 'novyProjekt.datumVydaniNapoveda')}
+            {t(datumJeVydani ? 'novyProjekt.datumVydaniNapoveda' : 'novyProjekt.datumDokonceniNapoveda')}
           </span>
         </label>
 

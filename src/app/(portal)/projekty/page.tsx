@@ -979,7 +979,6 @@ async function InternalProjektySection({
               manazeri={manazeriProFormular}
               herci={herciProFormular.map((h) => ({ id: h.id, label: rozlis(h.id, bezTitulu(h.name) || h.email) }))}
               typyProjektu={typyProjektu}
-              typyReklam={typyReklamy}
               typAudioknihy={typAudioknihy}
             />
           ) : null
