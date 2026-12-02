@@ -53,8 +53,15 @@ export function VoditkoVPdf({
       return;
     }
 
-    const radek = radky[misto.index];
-    if (!radek || radek.mezera) return;
+    /*
+     * Na prázdném řádku se vodítko neschovává, ale popojede na nejbližší
+     * další s textem. Mezer je v sazbě spousta a pruh, který mezi odstavci
+     * mizí, vypadá jako že to přestalo fungovat.
+     */
+    let i = Math.min(radky.length - 1, Math.max(0, misto.index));
+    while (i < radky.length && radky[i].mezera) i += 1;
+    const radek = radky[i];
+    if (!radek) return;
 
     const ramecek = obal.querySelector<HTMLElement>(`[data-strana="${radek.strana}"]`);
     if (!ramecek) return;

@@ -2144,9 +2144,21 @@ export function Preposlech({
         let od = 0;
         let poradi = 0;
         for (const polozka of obsah.items as { str: string; hasEOL?: boolean }[]) {
-          if (!polozka.str) continue;
-          text += polozka.str;
-          poradi += 1;
+          /*
+           * KONEC ŘÁDKU CHODÍ I V PRÁZDNÉ POLOŽCE. pdf.js mezi řádky posílá
+           * `{ str: '', hasEOL: true }` - kdo prázdné položky přeskočí dřív,
+           * než se na `hasEOL` podívá, přijde o všechna zalomení a z celé
+           * stránky mu vyjde jeden řádek (chyba 2. 12. 2026: „nefunguje to!").
+           * Proto se nejdřív započítá text a teprve pak se láme.
+           *
+           * `poradi` roste jen u neprázdných, protože textová vrstva zakládá
+           * span taky jen u nich (viz vykresliPdf) - jinak by pruh svítil
+           * o kus vedle.
+           */
+          if (polozka.str) {
+            text += polozka.str;
+            poradi += 1;
+          }
           if (polozka.hasEOL) {
             vsechny.push({ strana: i, text, odPolozky: od, doPolozky: poradi });
             text = '';
@@ -2966,9 +2978,13 @@ export function Preposlech({
                     Čtecí režim
                   </button>
                 )}
-                {sledovat && kotvy.length > 0 && (
+                {sledovat && textStav === 'hotovo' && (
                   <span className="text-[11px] font-body text-muted">
-                    {kotvy.length === 1 ? '1 kotva' : `${kotvy.length} kotvy`} · {tempo.toFixed(0)} zn./s
+                    {kotvy.length === 0
+                      ? 'Klepněte do řádku, který zrovna zní'
+                      : `${radkyTextu.length} řádků · ${
+                          kotvy.length === 1 ? '1 kotva' : `${kotvy.length} kotvy`
+                        } · ${tempo.toFixed(0)} zn./s`}
                   </span>
                 )}
               </span>
