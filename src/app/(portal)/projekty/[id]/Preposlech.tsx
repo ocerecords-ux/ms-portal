@@ -6,7 +6,7 @@ import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
-import { Rozpoznavac, type StavRozpoznavani } from '@/lib/rozpoznavani';
+import { Rozpoznavac, umiRozpoznavat, type StavRozpoznavani } from '@/lib/rozpoznavani';
 import { najdiVKnize, naSlova, postavIndex, SHODA_STACI } from '@/lib/lokalizaceTextu';
 import { PanelCteni } from './CteciRezim';
 import {
@@ -267,10 +267,11 @@ export function Preposlech({
   const [jingly, setJingly] = useState<number[]>([]);
   const [vyslovnosti, setVyslovnosti] = useState('');
   /**
-   * SLUCH (2. 12. 2026). Model běží v prohlížeči a jeho jediný úkol je říct,
-   * KDE V TEXTU jsme - ne přepsat, co slyší. Z rozpoznaných slov se v celé
-   * knize najde místo a položí se na něj kotva; mezi kotvami už vodítko plyne
-   * samo (lib/rozpoznavani.ts + lib/lokalizaceTextu.ts).
+   * SLUCH (2. 12. 2026). Rozpoznávání, které má Chrome vestavěné - nic se
+   * nestahuje („žádné stahování"). Jeho jediný úkol je říct, KDE V TEXTU
+   * jsme, ne přepsat, co slyší: z pár slov se v textu najde místo a položí se
+   * na něj kotva, mezi kotvami už vodítko plyne samo (lib/rozpoznavani.ts
+   * + lib/lokalizaceTextu.ts).
    */
   const [stavSluchu, setStavSluchu] = useState<StavRozpoznavani>({ druh: 'spi' });
   /** Kde si myslíme, že jsme - pro obsluhu sluchu, která žije mimo render. */
@@ -2366,29 +2367,28 @@ export function Preposlech({
     [indexKnihy],
   );
 
-  /** Zapne nebo vypne poslech. Model se stahuje až tady, ne dopředu. */
-  async function prepniSluch() {
+  /** Zapne nebo vypne poslech. Nic se nestahuje - spustí se a jede. */
+  function prepniSluch() {
     if (rozpoznavac.current) {
       rozpoznavac.current.znic();
       rozpoznavac.current = null;
-      setStavSluchu({ druh: 'spi' });
       return;
     }
-    const novy = new Rozpoznavac(setStavSluchu, slyseno);
+    const novy = new Rozpoznavac(
+      setStavSluchu,
+      slyseno,
+      () => audioRef.current?.currentTime ?? 0,
+    );
     rozpoznavac.current = novy;
-    novy.priprav();
-    try {
-      if (cteciRezim) await novy.poslouchejKartu();
-      else if (audioRef.current) novy.poslouchejPrehravac(audioRef.current);
-    } catch (err) {
-      setStavSluchu({
-        druh: 'nejde',
-        duvod: err instanceof Error ? err.message : 'ke vstupu se nepodařilo dostat',
-      });
-    }
+    novy.poslouchej();
   }
 
-  // Po odchodu ze stránky model zahodit - jinak by vlákno běželo dál.
+  // Po přetočení jinam se slyšená slova zapomenou - táhla by na staré místo.
+  useEffect(() => {
+    rozpoznavac.current?.zapomen();
+  }, [aktivni]);
+
+  // Po odchodu ze stránky poslech ukončit.
   useEffect(() => () => rozpoznavac.current?.znic(), []);
 
   // Z cele obrazovky se da odejit i Escapem, o tom nam prohlizec rekne sam.
@@ -3145,27 +3145,20 @@ export function Preposlech({
                     Čtecí režim
                   </button>
                 )}
-                {/* SLUCH (2. 12. 2026). Model se stahuje až po klepnutí - je to
-                    dvě stě megabajtů a nikomu se nemají stahovat samy od sebe.
-                    Stav je vidět celý, i chyba: dřív se stávalo, že vodítko
-                    jen stálo a nedalo se poznat proč. */}
-                {sledovat && (
+                {/* SLUCH (2. 12. 2026). Stav je vidět celý, i chyba: dřív se
+                    stávalo, že vodítko jen stálo a nedalo se poznat proč. */}
+                {sledovat && umiRozpoznavat() && (
                   <button
                     type="button"
-                    onClick={() => void prepniSluch()}
+                    onClick={prepniSluch}
+                    title="Poslouchá vstup, který máte v systému jako mikrofon — ve studiu zvukovku, u stolu stačí, aby slyšel reproduktory."
                     className={`rounded-pill border px-3 py-1 text-xs font-heading transition-colors ${
                       stavSluchu.druh === 'poslouchá'
                         ? 'border-brand-green bg-brand-green text-onAccent font-semibold'
                         : 'border-line text-muted hover:border-brand-purple hover:text-brand-purple'
                     }`}
                   >
-                    {stavSluchu.druh === 'stahuje'
-                      ? `Stahuji model… ${stavSluchu.procenta} %`
-                      : stavSluchu.druh === 'poslouchá'
-                        ? 'Poslouchám'
-                        : stavSluchu.druh === 'pripraven'
-                          ? 'Spustit poslech'
-                          : 'Poslouchat'}
+                    {stavSluchu.druh === 'poslouchá' ? 'Poslouchám' : 'Poslouchat'}
                   </button>
                 )}
                 {sledovat && (zPortalu || textStav === 'hotovo') && (
