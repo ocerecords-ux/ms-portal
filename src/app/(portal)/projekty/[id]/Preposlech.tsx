@@ -4,6 +4,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useJazyk, usePreklad } from '../../components/JazykProvider';
 import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
+import { KlouzaciText } from './KlouzaciText';
+import { CteciRezim } from './CteciRezim';
+import {
+  mistoZeZnaku,
+  naRadky,
+  tempoZKotev,
+  znakVCase,
+  type Kotva,
+  type StranaTextu,
+} from '@/lib/sledovaniTextu';
 import { souborMarkeru } from '@/lib/cubaseMarkery';
 // Krivka se od 18. 9. 2026 pocita sdilenou funkci - kresli ji i tagger
 // reklamnich spotu, viz lib/krivkaZvuku.ts.
@@ -222,6 +232,27 @@ export function Preposlech({
   const [hraje, setHraje] = useState(false);
   const [pozice, setPozice] = useState(0);
   const [delka, setDelka] = useState(0);
+
+  /**
+   * SLEDOVÁNÍ TEXTU (zadání 2. 12. 2026). Zatím JEN INTERNĚ - klient ani
+   * přeposlouchávač z odkazu se k tomu nedostanou, dokud to neodladíme
+   * („at to nejde klientovi a preposlouchavacum, nez to ddladime").
+   * Až se to zapne všem, zmizí tahle jediná podmínka.
+   */
+  const sledovaniPovoleno = !jenPoslech && !token;
+  const [sledovat, setSledovat] = useState(false);
+  const [cteciRezim, setCteciRezim] = useState(false);
+  const [textStrany, setTextStrany] = useState<StranaTextu[] | null>(null);
+  const [textStav, setTextStav] = useState<'ceka' | 'nacitam' | 'hotovo' | 'nejde'>('ceka');
+  /**
+   * Kotvy („v téhle vteřině se četl tenhle znak"). Nahrávka je jedna stopa
+   * a PDF celá kniha - spárovat je umí jen člověk, klepnutím do textu.
+   * Drží se v prohlížeči, protože tohle je zkouška; až se režim zapne všem,
+   * přesune se to k projektu do databáze.
+   */
+  const [kotvy, setKotvy] = useState<Kotva[]>([]);
+  const [jingly, setJingly] = useState<number[]>([]);
+  const [vyslovnosti, setVyslovnosti] = useState('');
 
   const [zDisku, setZDisku] = useState<'ceka' | 'nacitam' | 'hotovo' | 'nejde'>('ceka');
   /**
@@ -2069,6 +2100,116 @@ export function Preposlech({
     else void obal.requestFullscreen?.().catch(() => {});
   }
 
+  /* ---------------------------------------------- sledování textu */
+
+  /**
+   * Text z PDF. Bere se z dokumentu, který je stejně už načtený kvůli
+   * obrázku - druhé stažení by jen zdrželo. Stejná cesta jako v režimu pro
+   * nevidomé (app/preposlech/[token]/RezimNevidomi.tsx).
+   */
+  async function nactiTextZPdf() {
+    const doc = pdfDocRef.current;
+    if (!doc || textStav === 'nacitam') return;
+    setTextStav('nacitam');
+    try {
+      const strany: StranaTextu[] = [];
+      for (let i = 1; i <= doc.numPages; i += 1) {
+        const strana = await doc.getPage(i);
+        const obsah = await strana.getTextContent();
+        const radky: string[] = [];
+        let radek = '';
+        for (const polozka of obsah.items as { str: string; hasEOL?: boolean }[]) {
+          radek += polozka.str;
+          if (polozka.hasEOL) {
+            radky.push(radek.trim());
+            radek = '';
+          }
+        }
+        if (radek.trim()) radky.push(radek.trim());
+        const odstavce: string[] = [];
+        let kus = '';
+        for (const r of radky) {
+          if (!r) {
+            if (kus.trim()) odstavce.push(kus.trim());
+            kus = '';
+          } else {
+            kus += `${kus ? ' ' : ''}${r}`;
+          }
+        }
+        if (kus.trim()) odstavce.push(kus.trim());
+        strany.push({ strana: i, odstavce });
+      }
+      setTextStrany(strany);
+      setTextStav('hotovo');
+    } catch (err) {
+      console.error('Text pro sledování se nepodařilo vytěžit:', err);
+      setTextStav('nejde');
+    }
+  }
+
+  // Řádky zvlášť pro oba režimy: ve čtecím je písmo dvakrát větší, takže se
+  // do řádku vejde míň znaků. Kdyby se kousky sdílely, text by se ve čtecím
+  // režimu zalamoval - a pevná výška řádku, na které stojí klouzání, by
+  // přestala platit.
+  const radkyPreposlech = useMemo(
+    () => (textStrany ? naRadky(textStrany, 90) : []),
+    [textStrany],
+  );
+  const radkyCteci = useMemo(
+    () => (textStrany ? naRadky(textStrany, 56) : []),
+    [textStrany],
+  );
+
+  const tempo = useMemo(() => tempoZKotev(kotvy), [kotvy]);
+  /** Znak, který se právě čte - plynule, z času přehrávače. */
+  const znakTed = useMemo(() => znakVCase(kotvy, tempo, pozice), [kotvy, tempo, pozice]);
+  const mistoTed = useMemo(
+    () => mistoZeZnaku(radkyPreposlech, znakTed),
+    [radkyPreposlech, znakTed],
+  );
+
+  /**
+   * Kotvy, jingly a výslovnosti přežijí zavření stránky. Je to zkušební
+   * provoz, takže zatím v prohlížeči - do databáze to půjde, až to pojede
+   * i klientům.
+   */
+  const klicPameti = `ms-sledovani-${caflouProjectId}`;
+  useEffect(() => {
+    if (!sledovaniPovoleno) return;
+    try {
+      const ulozene = window.localStorage.getItem(klicPameti);
+      if (!ulozene) return;
+      const data = JSON.parse(ulozene) as { kotvy?: Kotva[]; jingly?: number[]; vyslovnosti?: string };
+      if (Array.isArray(data.kotvy)) setKotvy(data.kotvy);
+      if (Array.isArray(data.jingly)) setJingly(data.jingly);
+      if (typeof data.vyslovnosti === 'string') setVyslovnosti(data.vyslovnosti);
+    } catch {
+      // Zakázané úložiště nebo rozbitý zápis: jede se od nuly, nic se nehlásí.
+    }
+  }, [klicPameti, sledovaniPovoleno]);
+
+  useEffect(() => {
+    if (!sledovaniPovoleno) return;
+    try {
+      window.localStorage.setItem(klicPameti, JSON.stringify({ kotvy, jingly, vyslovnosti }));
+    } catch {
+      // viz výš
+    }
+  }, [klicPameti, kotvy, jingly, vyslovnosti, sledovaniPovoleno]);
+
+  /** Klepnutí do textu = „tady zrovna jsme". Z druhé kotvy vyjde i tempo. */
+  function zakotvi(index: number) {
+    const radek = radkyPreposlech[index];
+    const cas = audioRef.current?.currentTime ?? pozice;
+    if (!radek || !Number.isFinite(cas)) return;
+    setKotvy((s) => {
+      // Kotva na skoro stejném čase se nepřidává, přepíše se - jinak by
+      // dvojklik vyrobil dvě kotvy pár desetin od sebe a tempo by ulítlo.
+      const bez = s.filter((k) => Math.abs(k.cas - cas) > 2);
+      return [...bez, { cas, znak: radek.odZnaku }].sort((a, b) => a.cas - b.cas);
+    });
+  }
+
   // Z cele obrazovky se da odejit i Escapem, o tom nam prohlizec rekne sam.
   useEffect(() => {
     function zmena() {
@@ -2784,6 +2925,42 @@ export function Preposlech({
             <span className="text-sm font-heading text-ink truncate">
               {pdfNazev || t('preposlech.textNahravky')}
             </span>
+            {/* SLEDOVÁNÍ TEXTU (2. 12. 2026) - zatím jen pro nás, viz
+                `sledovaniPovoleno`. Text se vytěží z PDF, které je stejně
+                načtené; přepínač jen mění, co je ve sloupci vidět. */}
+            {sledovaniPovoleno && (
+              <span className="inline-flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!sledovat && !textStrany) void nactiTextZPdf();
+                    setSledovat((x) => !x);
+                  }}
+                  disabled={textStav === 'nacitam' || !pdfDoc}
+                  className={`rounded-pill border px-3 py-1 text-xs font-heading transition-colors disabled:opacity-50 ${
+                    sledovat
+                      ? 'border-brand-green bg-brand-green text-onAccent font-semibold'
+                      : 'border-line text-muted hover:border-brand-purple hover:text-brand-purple'
+                  }`}
+                >
+                  {textStav === 'nacitam' ? 'Vytěžuji text…' : 'Sledovat text'}
+                </button>
+                {sledovat && textStav === 'hotovo' && (
+                  <button
+                    type="button"
+                    onClick={() => setCteciRezim(true)}
+                    className="rounded-pill border border-line px-3 py-1 text-xs font-heading text-muted hover:border-brand-purple hover:text-brand-purple transition-colors"
+                  >
+                    Čtecí režim
+                  </button>
+                )}
+                {sledovat && kotvy.length > 0 && (
+                  <span className="text-[11px] font-body text-muted">
+                    {kotvy.length === 1 ? '1 kotva' : `${kotvy.length} kotvy`} · {tempo.toFixed(0)} zn./s
+                  </span>
+                )}
+              </span>
+            )}
             {!jenPoslech && (
               <label className="text-xs font-heading text-muted border border-dashed border-line rounded-lg px-3 py-1 cursor-pointer hover:border-brand-purple hover:text-brand-purple transition-colors">
                 {t('preposlech.nacistJinePdf')}
@@ -2853,15 +3030,36 @@ export function Preposlech({
             )}
             {/* Stranky PDF kresli pdf.js primo do DOM, ne React. Musi proto mit
                 vlastni div, do ktereho React nikdy zadne dite nevlozi - viz
-                komentar u vykresliPdf(). */}
+                komentar u vykresliPdf(). Pri sledovani textu se obal jen
+                SCHOVA, nerusi se: pdf.js do nej porad kresli a po vypnuti
+                sledovani je stranka hned tam, kde byla. */}
             <div
               ref={pdfObalRef}
               onMouseDown={vyberZacal}
               onMouseUp={vyberSkoncil}
               onTouchStart={vyberZacal}
               onTouchEnd={vyberSkoncil}
-              className="w-full flex flex-col items-center gap-4"
+              className={`w-full flex flex-col items-center gap-4 ${
+                sledovat && textStav === 'hotovo' ? 'hidden' : ''
+              }`}
             />
+            {sledovat && textStav === 'hotovo' && (
+              <div className="w-full flex-1 min-h-0 -m-4 rounded-card overflow-hidden">
+                <KlouzaciText
+                  radky={radkyPreposlech}
+                  misto={mistoTed}
+                  vyskaRadku={34}
+                  velikostPx={16}
+                  onKlik={zakotvi}
+                  popisek={t('preposlech.textNahravky')}
+                />
+              </div>
+            )}
+            {sledovat && textStav === 'nejde' && (
+              <p className="text-sm font-body text-danger m-auto text-center max-w-[320px]">
+                Text se z tohohle PDF vytěžit nedá — je to nejspíš sken, ne text.
+              </p>
+            )}
           </div>
         </div>
 
@@ -3458,6 +3656,22 @@ export function Preposlech({
         )}
       </div>
       </PlochaProPretazeni>
+
+      {/* ČTECÍ REŽIM NA CELOU OBRAZOVKU (2. 12. 2026). Vykresluje se až tady,
+          mimo mřížku - kreslí se přes celé okno a uvnitř sloupce by ho
+          ořízlo `overflow-hidden` karty. */}
+      {cteciRezim && sledovaniPovoleno && radkyCteci.length > 0 && (
+        <CteciRezim
+          radky={radkyCteci}
+          pocatecniZnak={znakTed}
+          jingly={jingly}
+          onJingly={setJingly}
+          vyslovnostiText={vyslovnosti}
+          onVyslovnosti={setVyslovnosti}
+          onZavri={() => setCteciRezim(false)}
+          nazevProjektu={projectName}
+        />
+      )}
     </div>
   );
 }
