@@ -11,7 +11,9 @@ import {
   mistoZeZnaku,
   naRadky,
   tempoZKotev,
+  celkemZnaku,
   ukotviStopu,
+  ukotviZPortalu,
   znakVCase,
   zTextuProjektu,
   type Kotva,
@@ -251,7 +253,7 @@ export function Preposlech({
    * není - text se píše rovnou u výstupů. Má přednost: když ho projekt má, je
    * to ten pravý text a na Disk se kvůli němu nechodí.
    */
-  const [textPortalu, setTextPortalu] = useState<string | null>(null);
+  const [textPortalu, setTextPortalu] = useState<{ nazev: string; text: string }[] | null>(null);
   const [textStav, setTextStav] = useState<'ceka' | 'nacitam' | 'hotovo' | 'nejde'>('ceka');
   /**
    * Kotvy („v téhle vteřině se četl tenhle znak"). Nahrávka je jedna stopa
@@ -2126,11 +2128,7 @@ export function Preposlech({
         if (!platne) return;
         const kusy = (data.vystupy ?? []).filter((v) => v.text.trim());
         // Víc výstupů za sebou, každý se svým nadpisem - stejně jako v listu.
-        setTextPortalu(
-          kusy.length === 0
-            ? null
-            : kusy.map((v) => `${v.nazev}\n\n${v.text.trim()}`).join('\n\n'),
-        );
+        setTextPortalu(kusy.length === 0 ? null : kusy);
       } catch {
         // Bez textu z portálu se jede dál po Disku - hlásit to nemá komu.
       }
@@ -2214,16 +2212,21 @@ export function Preposlech({
   }
 
   /** Má projekt text v portálu? Pak se z Disku text nebere vůbec. */
-  const zPortalu = Boolean(textPortalu && textPortalu.trim());
+  const zPortalu = Boolean(textPortalu && textPortalu.length > 0);
+
+  const zPortaluRozebrany = useMemo(
+    () => (textPortalu ? zTextuProjektu(textPortalu) : null),
+    [textPortalu],
+  );
 
   const radkyTextu = useMemo(
     () =>
-      zPortalu && textPortalu
-        ? naRadky(zTextuProjektu(textPortalu))
+      zPortaluRozebrany
+        ? naRadky(zPortaluRozebrany.radky)
         : textRadky
           ? naRadky(textRadky)
           : [],
-    [zPortalu, textPortalu, textRadky],
+    [zPortaluRozebrany, textRadky],
   );
 
   /**
@@ -2231,10 +2234,21 @@ export function Preposlech({
    * souboru), kdežto místo v textu se měří od začátku knihy - spojku mezi tím
    * dělá ukotvení podle názvu stopy, viz lib/sledovaniTextu.
    */
-  const ukotveni = useMemo(
-    () => (aktivni === null ? null : ukotviStopu(radkyTextu, stopy.map((s) => s.name), delkyStop, aktivni)),
-    [radkyTextu, stopy, delkyStop, aktivni],
-  );
+  const ukotveni = useMemo(() => {
+    if (aktivni === null) return null;
+    // U reklam se stopa a výstup páruj pořadím - tam se pozná přesně, od
+    // kterého do kterého znaku se v nahrávce čte. U knih podle kapitoly.
+    if (zPortaluRozebrany) {
+      return ukotviZPortalu(
+        zPortaluRozebrany.useky,
+        celkemZnaku(radkyTextu),
+        stopy.length,
+        aktivni,
+        delkyStop[aktivni + 1] ?? delka,
+      );
+    }
+    return ukotviStopu(radkyTextu, stopy.map((s) => s.name), delkyStop, aktivni);
+  }, [zPortaluRozebrany, radkyTextu, stopy, delkyStop, delka, aktivni]);
 
   /** Ruční kotvy JEN TÉHLE STOPY - čas v cizí stopě znamená něco jiného. */
   const kotvyStopy = useMemo(
@@ -2252,9 +2266,15 @@ export function Preposlech({
    * kotva má přednost před názvem souboru: člověk ví líp, kde zrovna je.
    */
   const znakTed = useMemo(() => {
-    if (kotvyStopy.length > 0) return znakVCase(kotvyStopy, tempo, pozice);
-    if (ukotveni) return ukotveni.znak + pozice * tempo;
-    return znakVCase([], tempo, pozice);
+    const syrovy =
+      kotvyStopy.length > 0
+        ? znakVCase(kotvyStopy, tempo, pozice)
+        : ukotveni
+          ? ukotveni.znak + pozice * tempo
+          : znakVCase([], tempo, pozice);
+    // Za konec svého úseku vodítko nesmí - u reklam by vjelo do dalšího spotu.
+    // O znak zpátky: na samotné hranici už začíná nadpis dalšího spotu.
+    return ukotveni?.doZnaku ? Math.min(syrovy, ukotveni.doZnaku - 1) : syrovy;
   }, [kotvyStopy, ukotveni, tempo, pozice]);
   const mistoTed = useMemo(() => mistoZeZnaku(radkyTextu, znakTed), [radkyTextu, znakTed]);
 
@@ -3062,7 +3082,11 @@ export function Preposlech({
                     {kotvyStopy.length > 0
                       ? `ukotveno ručně · ${tempo.toFixed(0)} zn./s`
                       : ukotveni
-                        ? `kapitola ${ukotveni.kapitola} podle názvu · ${tempo.toFixed(0)} zn./s`
+                        ? `${
+                            ukotveni.kapitola === null
+                              ? 'podle délky stopy'
+                              : `kapitola ${ukotveni.kapitola} podle názvu`
+                          } · ${tempo.toFixed(0)} zn./s`
                         : 'Z názvu stopy kapitolu nepoznám — klepněte do řádku, který zrovna zní'}
                   </span>
                 )}

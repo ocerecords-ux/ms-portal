@@ -88,6 +88,17 @@ export function naRadky(radky: RadekPdf[]): RadekTextu[] {
   return hotove;
 }
 
+export type UkotveniStopy = {
+  znak: number;
+  tempo: number;
+  kapitola: number | null;
+  /** Kam až stopa sahá. Dál vodítko nesmí - jinak vjede do dalšího spotu. */
+  doZnaku?: number;
+};
+
+/** Znaků za vteřinu, když se nic lepšího spočítat nedá. */
+export const TEMPO_VYCHOZI = 14;
+
 /** Kolik znaků má normostrana - podle ní se u textu z portálu počítají strany. */
 export const ZNAKU_NA_NORMOSTRANU = 1800;
 
@@ -96,24 +107,81 @@ export const ZNAKU_NA_NORMOSTRANU = 1800;
  * rovnou v portálu - tohle je pro ně ta samá vstupní branka, jakou je u knih
  * textová vrstva PDF.
  *
+ * Vrací i ÚSEKY: kde v textu který výstup začíná a končí. Na tom stojí
+ * sledování u reklam - jedna stopa je jeden spot, takže se dá přesně říct,
+ * od kterého do kterého znaku se v ní čte.
+ *
  * `odPolozky`/`doPolozky` zůstávají nulové: nemají na co ukazovat, protože
  * tady žádná textová vrstva není a vodítko si svítí na vlastní uzly.
  * Stránkuje se po normostranách, aby odpočet „za kolik stran" dával smysl
  * i tam, kde stránky nejsou.
  */
-export function zTextuProjektu(text: string): RadekPdf[] {
+export function zTextuProjektu(
+  kusy: { nazev: string; text: string }[],
+): { radky: RadekPdf[]; useky: { od: number; do: number }[] } {
   const radky: RadekPdf[] = [];
+  const useky: { od: number; do: number }[] = [];
   let znaku = 0;
-  for (const radek of text.replace(/\r/g, '').split('\n')) {
+
+  const pridej = (text: string) => {
     radky.push({
       strana: Math.floor(znaku / ZNAKU_NA_NORMOSTRANU) + 1,
-      text: radek,
+      text,
       odPolozky: 0,
       doPolozky: 0,
     });
-    znaku += radek.trim().length + 1;
-  }
-  return radky;
+    znaku += text.trim().length + (text.trim() ? 1 : 0);
+  };
+
+  kusy.forEach((kus, i) => {
+    if (i > 0) pridej('');
+    const od = znaku;
+    // Nadpis výstupu se čte taky (je to první, co v listu stojí), ale do
+    // úseku se nepočítá - v nahrávce ho nikdo nenamluví.
+    pridej(kus.nazev);
+    const odTextu = znaku;
+    for (const radek of kus.text.replace(/\r/g, '').split('\n')) pridej(radek);
+    useky.push({ od: odTextu, do: znaku });
+    void od;
+  });
+
+  return { radky, useky };
+}
+
+/**
+ * KDE SE ČTE U REKLAMY (oprava 2. 12. 2026: „proč pořád nefunguje to
+ * sledování textu?").
+ *
+ * U knihy se stopa navázala na kapitolu podle názvu. U reklamy žádné kapitoly
+ * nejsou - zato platí něco lepšího: JEDNA STOPA JE JEDEN SPOT. Když tedy sedí
+ * počet nahrávek a počet výstupů, ví se úplně přesně, od kterého do kterého
+ * znaku se v té stopě čte, a tempo vyjde z délky textu a délky nahrávky.
+ * Žádný odhad, žádné klepání do textu.
+ *
+ * Když počty nesedí (někdo nahrál dvě verze jednoho spotu), bere se celý text
+ * dohromady - to je horší, ale pořád lepší než konstanta.
+ */
+export function ukotviZPortalu(
+  useky: { od: number; do: number }[],
+  celkem: number,
+  pocetStop: number,
+  index: number,
+  delkaStopy: number,
+): UkotveniStopy | null {
+  const usek =
+    useky.length === pocetStop && useky[index] ? useky[index] : { od: 0, do: celkem };
+  const znaku = Math.max(1, usek.do - usek.od);
+  /*
+   * TADY SE TEMPO NEPOMĚŘUJE S NIČÍM (oprava 2. 12. 2026). U knihy se hlídalo,
+   * jestli vychází jako lidská řeč - tam je to pojistka proti špatně navázané
+   * kapitole. Tady je ale text se stopou SPÁROVANÝ, takže správné tempo je
+   * přesně tohle, ať vyjde jakkoliv: ve spotu jsou pauzy, podkres a režijní
+   * poznámky („Znělka."), které nikdo nenamluví, takže třicetivteřinová
+   * reklama vychází klidně na čtyři znaky za vteřinu. Pojistka ji dřív
+   * přebila náhradní čtrnáctkou a vodítko spot přeběhlo za osm vteřin.
+   */
+  const tempo = delkaStopy >= 1 ? znaku / delkaStopy : TEMPO_VYCHOZI;
+  return { znak: usek.od, tempo, kapitola: null, doZnaku: usek.do };
 }
 
 export function celkemZnaku(radky: RadekTextu[]): number {
@@ -160,8 +228,6 @@ export function zacatkyKapitol(radky: RadekTextu[]): { cislo: number | null; zna
     .filter((r) => r.kapitola)
     .map((r) => ({ cislo: cisloKapitoly(r.kapitola ?? ''), znak: r.odZnaku }));
 }
-
-export type UkotveniStopy = { znak: number; tempo: number; kapitola: number | null };
 
 /**
  * KDE V KNIZE ZAČÍNÁ TAHLE STOPA (oprava 2. 12. 2026: „a vyhledáváš v celé
@@ -237,7 +303,6 @@ export type Kotva = {
   znak: number;
 };
 
-export const TEMPO_VYCHOZI = 14;
 
 /**
  * Tempo ze dvou (a více) kotev. Bere první a poslední - mezilehlé opravy by
