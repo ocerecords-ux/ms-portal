@@ -298,6 +298,49 @@ export async function vytvorSlozkuProjektu(
     const token = await getAccessToken(DRIVE_WRITE_SCOPE);
     if (!token) return { chyba: 'Portál se nedokázal přihlásit ke Google Disku.' };
 
+    /*
+     * NEJDŘÍV SE PODÍVÁME, JESTLI UŽ TAM TAKOVÁ SLOŽKA NENÍ (oprava
+     * 3. 12. 2026: „stává se, že vytvoří někdy dvě složky").
+     *
+     * Google Disk na rozdíl od Finderu DVĚ STEJNĚ POJMENOVANÉ SLOŽKY V JEDNÉ
+     * SLOŽCE DOVOLÍ - rozlišuje je podle ID, ne podle názvu. Když se tedy
+     * zakládací požadavek z jakéhokoliv důvodu provede dvakrát (dvojklik na
+     * Založit, zopakování po pomalé odpovědi), vzniknou dvě a na webu Disku
+     * to není poznat, protože se obě jmenují stejně. Teprve Disk v Macu, kde
+     * dva stejné názvy v jedné složce být nemůžou, přidá tomu druhému místně
+     * „ (1)" - a to je ta složka, která je vidět ve Finderu.
+     *
+     * Proto se tu nejdřív hledá a zakládá se jen to, co opravdu chybí.
+     */
+    const hledani = new URLSearchParams({
+      q:
+        `name = '${cistyNazev.replace(/'/g, "\\'")}' and ` +
+        `mimeType = 'application/vnd.google-apps.folder' and ` +
+        `'${rodicId}' in parents and trashed = false`,
+      fields: 'files(id,webViewLink)',
+      pageSize: '1',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+    });
+    const uz = await fetch(`${DRIVE_API}/files?${hledani.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: 'no-store',
+    });
+    if (uz.ok) {
+      const nalez = (await uz.json()) as { files?: { id?: string; webViewLink?: string }[] };
+      const stavajici = nalez.files?.[0];
+      if (stavajici?.id) {
+        return {
+          id: stavajici.id,
+          url:
+            stavajici.webViewLink ||
+            `https://drive.google.com/drive/folders/${stavajici.id}`,
+        };
+      }
+    }
+    // Když hledání selže, založí se naslepo jako dřív: přijít kvůli tomu
+    // o složku projektu by bylo horší než ji mít dvakrát.
+
     const res = await fetch(`${DRIVE_API}/files?supportsAllDrives=true&fields=id,webViewLink`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
