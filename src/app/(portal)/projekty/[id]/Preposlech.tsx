@@ -2184,9 +2184,9 @@ export function Preposlech({
    * (`if (!polozka.str) continue`), jinak by pořadí nesedělo a pruh by svítil
    * o kus vedle.
    */
-  async function nactiTextZPdf() {
+  async function nactiTextZPdf(): Promise<RadekPdf[]> {
     const doc = pdfDocRef.current;
-    if (!doc || textStav === 'nacitam') return;
+    if (!doc) return [];
     setTextStav('nacitam');
     try {
       const vsechny: RadekPdf[] = [];
@@ -2222,9 +2222,11 @@ export function Preposlech({
       }
       setTextRadky(vsechny);
       setTextStav('hotovo');
+      return vsechny;
     } catch (err) {
       console.error('Řádky pro sledování se nepodařilo z PDF vytěžit:', err);
       setTextStav('nejde');
+      return [];
     }
   }
 
@@ -2275,13 +2277,7 @@ export function Preposlech({
   }, [zPortaluRozebrany, radkyTextu, stopy, delkyStop, delka, aktivni]);
 
   /** Rejstřík k hledání úryvku. Staví se jednou na text, ne na každé slovo. */
-  /**
-   * Řádky i mimo render: `nactiCasy` běží přes několik `await`, takže by si
-   * jinak sáhla na seznam, který byl na začátku - a ten je prázdný, dokud se
-   * text z PDF nevytěží.
-   */
-  const radkyTextuRef = useRef<RadekTextu[]>([]);
-  radkyTextuRef.current = radkyTextu;
+
 
   /** Osa aktivní stopy - hotová tabulka „ve vteřině X se čte znak Y". */
   const osaStopy = useMemo(
@@ -2392,22 +2388,61 @@ export function Preposlech({
     }
     setSledovat(true);
     setPrubehPrepisu(null);
-    if (!textRadky) await nactiTextZPdf();
-    await nactiCasy();
+
+    /*
+     * ŘÁDKY SI PŘEDÁVÁME ROVNOU, NE PŘES STAV (oprava 2. 12. 2026: „prostě
+     * to nefunguje!!!!").
+     *
+     * Tady byla ta tichá díra. `nactiTextZPdf` uložila řádky do stavu a hned
+     * nato se sáhlo na jejich kopii - jenže React do té chvíle nestihl
+     * překreslit, takže kopie byla pořád prázdná. Další krok se na to
+     * podíval, usoudil „není co hledat" a MLČKY SKONČIL. Zvenčí to vypadalo,
+     * že tlačítko nic nedělá: chvíli to četlo PDF a pak nic, ani chyba.
+     *
+     * Co se předává v proměnné, na pořadí překreslení nezávisí.
+     */
+    let radky = radkyTextu;
+    if (radky.length === 0) {
+      const zPdf = await nactiTextZPdf();
+      radky = naRadky(zPdf);
+    }
+    if (radky.length === 0) {
+      setPrubehPrepisu({
+        druh: 'nejde',
+        duvod: 'Z tohohle PDF se nepodařilo přečíst žádný text — je to nejspíš sken.',
+      });
+      return;
+    }
+
+    // Bez vybrané stopy není co poslouchat. Dřív se to taky jen tiše vrátilo.
+    const index = aktivni ?? 0;
+    const stopa = stopy[index];
+    if (!stopa) {
+      setPrubehPrepisu({ druh: 'nejde', duvod: 'Není vybraná žádná stopa.' });
+      return;
+    }
+    if (aktivni === null) setAktivni(0);
+
+    await nactiCasy(stopa, radky);
   }
 
   /** Projde nahrávku a uloží osu. Volá se z tlačítka výš, ne samostatně. */
-  async function nactiCasy() {
-    const stopa = aktivni === null ? null : stopy[aktivni];
-    if (!stopa || radkyTextuRef.current.length === 0) return;
+  async function nactiCasy(stopa: Stopa, radky: RadekTextu[]) {
     setPrubehPrepisu({ druh: 'cte' });
     try {
       const slova = await prepisStopy(stopa.url, setPrubehPrepisu);
-      const osa = sestavOsu(slova, postavIndex(radkyTextuRef.current));
+      if (slova.length === 0) {
+        setPrubehPrepisu({
+          druh: 'nejde',
+          duvod: 'V nahrávce nebyla rozpoznána žádná řeč.',
+        });
+        return;
+      }
+      const osa = sestavOsu(slova, postavIndex(radky));
       if (osa.length < 2) {
         setPrubehPrepisu({
           druh: 'nejde',
-          duvod: 'rozpoznaná slova se v textu nenašla — sedí k téhle stopě?',
+          duvod: `Slyšel jsem „${slova.slice(0, 8).map((x) => x.slovo).join(' ')}…", ale v textu jsem to nenašel — sedí tenhle text k téhle stopě?`,
         });
         return;
       }
