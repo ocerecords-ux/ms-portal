@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { KresbaIkony, tridaBarvyIkony } from '@/lib/ikonyTypu';
 import { VyberIkony } from './VyberIkony';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * DRUHY LICENCE (zadání 18. 9. 2026: „ty druhy licencí bych potřeboval taky
@@ -46,7 +47,7 @@ export function LicenceEditor({ druhy }: { druhy: DruhLicenceRadek[] }) {
       });
       const data = await res.json().catch(() => null);
       if (!res.ok) {
-        setChyba(data?.error || t('cenik.licenceUlozeniSelhalo'));
+        setChyba(hlaskaChyby(data, t, t('cenik.licenceUlozeniSelhalo')));
         return false;
       }
       router.refresh();

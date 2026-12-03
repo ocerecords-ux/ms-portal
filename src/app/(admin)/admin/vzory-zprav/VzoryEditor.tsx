@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DRUHY_NOTIFIKACI, DRUH_POPISKY, type DruhNotifikace } from '@/lib/notifikaceFirmy';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { prelozit } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { BARVY_TEXTU, VELIKOSTI_TEXTU } from '@/lib/formatovaniZpravy';
 import { PROMENNE, type Vzor } from '@/lib/vzoryZprav';
 import { stavMaNahravky } from '@/lib/stavyProjektu';
@@ -64,7 +65,7 @@ export function VzoryEditor({ pocatecni }: { pocatecni: VzorSeStavem[] }) {
       const res = await fetch(url, init);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba((data as { error?: string })?.error || t('vzory.neulozeno'));
+        setChyba(hlaskaChyby(data, t, t('vzory.neulozeno')));
         return false;
       }
       const vracene = (data as { vzory?: VzorSeStavem[] }).vzory;

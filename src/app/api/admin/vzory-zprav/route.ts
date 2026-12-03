@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAdmin } from '@/lib/adminGuard';
 import { DRUHY_NOTIFIKACI, stavySNotifikaci, type DruhNotifikace } from '@/lib/notifikaceFirmy';
 import { nactiVzory, obnovVychozi, ulozVzor } from '@/lib/vzoryZpravServer';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 /**
  * Vzory zpráv klientovi (zadání 11. 9. 2026). Jen Žůžo-labůžo: je to znění,
@@ -32,24 +33,28 @@ function druhZDotazu(hodnota: string | null): DruhNotifikace {
 
 export async function GET(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
   const druh = druhZDotazu(req.nextUrl.searchParams.get('druh'));
   return NextResponse.json({ druh, vzory: await nactiVzory(druh) });
 }
 
 export async function PUT(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+    // Vetu u prazdneho textu zpravy si pise schema vys a jde ven bez klice
+    // jako dosud (vzor davky 7ai a 7aj); bez ni odejde obecna hlaska klicem.
+    const zod = parsed.error.issues[0]?.message;
+    if (zod) return NextResponse.json({ error: zod }, { status: 400 });
+    return odpovedChyby('chybaApi.neplatnaData', 400);
   }
   const { stav, druh: druhZTela, audiotagger, ...zbytek } = parsed.data;
   const druh: DruhNotifikace = druhZTela ?? 'AUDIOKNIHA';
   const vzor = { ...zbytek, audiotagger: audiotagger ?? false };
   if (!stavySNotifikaci(druh).includes(stav)) {
-    return NextResponse.json({ error: `Ke stavu „${stav}" se zpráva neposílá.` }, { status: 400 });
+    return odpovedChybyS('chybaApi.keStavuSeZpravaNeposilaS', { stav }, 400);
   }
 
   await ulozVzor(stav, vzor, session.user.name || session.user.email || null, druh);
@@ -58,10 +63,10 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const stav = req.nextUrl.searchParams.get('stav');
-  if (!stav) return NextResponse.json({ error: 'Chybí stav.' }, { status: 400 });
+  if (!stav) return odpovedChyby('chybaApi.chybiStav', 400);
   const druh = druhZDotazu(req.nextUrl.searchParams.get('druh'));
   await obnovVychozi(stav, druh);
   return NextResponse.json({ druh, vzory: await nactiVzory(druh) });

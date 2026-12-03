@@ -4,6 +4,7 @@ import { buildStavProjektuHtml } from '@/lib/email';
 import { dosadPromenne, ukazkoveHodnoty } from '@/lib/vzoryZprav';
 import { zakladPortalu } from '@/lib/preposlechOdkaz';
 import { stavMaNahravky } from '@/lib/stavyProjektu';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * Náhled ROZEPSANÉHO vzoru (zadání 11. 9. 2026). Nic neukládá a nic
@@ -17,14 +18,14 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const telo = (await req.json().catch(() => null)) as
     | { druh?: string; stav?: string; predmet?: string; nadpis?: string; text?: string; audiotagger?: boolean }
     | null;
   const stav = String(telo?.stav ?? '');
   const jeReklama = telo?.druh === 'REKLAMA';
-  if (!stav) return NextResponse.json({ error: 'Chybí stav.' }, { status: 400 });
+  if (!stav) return odpovedChyby('chybaApi.chybiStav', 400);
 
   const hodnoty = ukazkoveHodnoty(stav);
   const zaklad = zakladPortalu();

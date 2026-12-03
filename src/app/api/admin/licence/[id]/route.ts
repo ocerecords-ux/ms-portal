@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { jeKlicIkony } from '@/lib/ikonyTypu';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /** Úprava a smazání druhu licence (zadání 18. 9. 2026). */
 export const dynamic = 'force-dynamic';
@@ -17,10 +18,10 @@ const schema = z.object({
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Neplatná data.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.neplatnaData', 400);
   const d = parsed.data;
 
   try {
@@ -36,13 +37,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     return NextResponse.json({ druh });
   } catch (err) {
     console.error('PATCH /api/admin/licence selhalo:', err);
-    return NextResponse.json({ error: 'Změnu se nepodařilo uložit.' }, { status: 500 });
+    return odpovedChyby('chybaApi.druhLicenceNeulozen', 500);
   }
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   // Druh, který je u nějakého projektu zaškrtnutý, se nemaže - jinak by
   // z projektu zmizel údaj, který tam někdo vědomě dal. Takový se vyřadí

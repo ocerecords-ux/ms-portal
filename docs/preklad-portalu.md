@@ -112,6 +112,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ai | 29. 11. | Hlášky rout projektů klíčem — `api/admin/projekty/**` (2 routy, 2 obrazovky) a k tomu varování o složce na Disku, které chodilo na obrazovku hotové česky; patnáctá agenda z `api/admin/**` | [x] |
 | 7aj | 30. 11. | Hlášky rout ceníku klíčem — `api/admin/pricelist/**` (2 routy, 1 obrazovka) a k tomu popisky sloupce „Bez hudby", které byly napsané rovnou v komponentě v obou jazycích; šestnáctá agenda z `api/admin/**` | [x] |
 | 7ak | 2. 12. | Natáčecí texty — hlášky rout `api/admin/vzory-nataceni` a `api/projects/[id]/nataceni-text` (+ náhled) klíčem, důvody z `lib/nataceniTextServer.ts`, které chodily na obrazovku hotové česky, a popisky velikosti a barvy písma v editoru textu spotu | [x] |
+| 7al | 3. 12. | Hlášky rout dvou číselníků v administraci klíčem — `api/admin/licence/**` (druhy licence) a `api/admin/vzory-zprav/**` (vzory zpráv klientovi, včetně náhledu); sedmnáctá a osmnáctá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2884,6 +2885,84 @@ se vyplatí začít `git status`.
 hlášek** v `error: '…'` — největší kusy jsou licence (7), vzory zpráv (6),
 Instagram (6), hlavičky sloupců (6), technické parametry (5), doklady (5),
 složky na Disku (4) a vzory smluv (4). Dál po agendách, jedna za večer.
+
+### Dávka 7al je HOTOVÁ (3. 12. 2026)
+
+**Dva číselníky, které si tým spravuje sám — druhy licence a vzory zpráv
+klientovi.** Vzor pořád z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka
+čte chybu přes `hlaskaChyby(data, t, záloha)`. Rozsah: **4 routy, 2 obrazovky,
+18 přepsaných míst a slovník +4 klíče**. `chybaApi.bezOpravneni` (8×)
+a `chybaApi.neplatnaData` (3×) už ve slovníku byly z dávek 7o–7ak.
+
+**Jdou spolu schválně.** Každá agenda má jen dvě routy a obě jsou číselník
+téhož druhu: hodnoty nejsou v kódu, tým si je přidává sám. Dvě malé agendy
+za jeden večer dělaly už dávky 7z (studia + `studio/sprava`) a 7ae (vlastní
+firmy + účty), tak se drží týž zvyk — jinak by z toho byly dva večery po
+dvou routách.
+
+**Routy:** `admin/licence` (GET — číselník do Ceníků; POST — nový druh)
+a `admin/licence/[id]` (PATCH — název, ikona, pořadí, nabízení; DELETE —
+smazání, nebo vyřazení, když je druh u nějakého projektu zaškrtnutý),
+`admin/vzory-zprav` (GET, PUT — uložení znění, DELETE — návrat k výchozímu)
+a `admin/vzory-zprav/nahled` (POST — HTML náhledu rozepsaného vzoru).
+Obrazovky jsou `(admin)/admin/ceniky/LicenceEditor.tsx`
+a `(admin)/admin/vzory-zprav/VzoryEditor.tsx`.
+
+**Nové klíče chyb:** `chybaApi.druhLicenceJeTam`,
+`chybaApi.druhLicenceNeulozen`, `chybaApi.chybiStav` (2×, obě routy vzorů)
+a `chybaApi.keStavuSeZpravaNeposilaS`.
+
+**Název stavu ve větě je DATA, ne text portálu.** „Ke stavu „{stav}" se zpráva
+neposílá." jde přes `odpovedChybyS` (vzor dávky 7q) a do značky se dosadí
+název stavu projektu tak, jak je v číselníku stavů — česky (pravidlo 4,
+stejné rozhodnutí jako u názvů stavů v dávce 5). Věta kolem něj se přeloží,
+název ne.
+
+**Věty od `zod` jdou ven bez klíče jako dosud** (vzor dávek 7ai a 7aj):
+„Napište název druhu licence." u nového druhu a „Text zprávy nesmí být
+prázdný." u uložení vzoru si píše schéma a schéma jazyk nezná. Obě routy
+teď čtou `issues[0]?.message`, a když žádná taková věta není, odejde obecná
+`chybaApi.neplatnaData` klíčem — dřív byla ta obecná věta napsaná jako záloha
+rovnou v `||`.
+
+**Obě obrazovky chybu z routy čtou, jen si ji nepřekládaly.** `LicenceEditor`
+měl `data?.error || t('cenik.licenceUlozeniSelhalo')` a `VzoryEditor`
+`data?.error || t('vzory.neulozeno')` — klíč by se zahodil a česká věta by
+přebila jejich vlastní záložní hlášku. Teď je mezi tím `hlaskaChyby`.
+
+**Náhled vzoru chybu nikomu neukazuje — a klíč přesto dostal.** `Nahled`
+ve `VzoryEditor` si HTML bere fetchem a kreslí ho jen při `res.ok`; při chybě
+zůstane předchozí náhled a po další změně se to zkusí znovu. Chyba té routy
+tedy dnes nemá čtenáře, ale `odpovedChyby` je o jeden import dražší než
+`NextResponse.json` a kdyby se tam někdy hláška ukazovat začala, klíč už tam
+bude. Jazyk z cookie si routa NEBERE: posílá HTML jen při úspěchu, chyba
+odchází JSONem do fetche, takže to není případ dávky 7p.
+
+**Co se NEDĚLALO (schválně):**
+
+1. **`popisekOdkazu: 'Otevřít'` v náhledu vzoru** — je to text TLAČÍTKA
+   V E-MAILU, ne na obrazovce portálu. Pošta je dávka 6 a ta je schválně
+   z poloviny; náhled má ukázat mail tak, jak odejde, takže dokud odchází
+   česky, má být česky i v náhledu.
+2. **Znění samotných vzorů** (předmět, nadpis, text) a názvy stavů projektu —
+   píše si je Mediaspace a jsou v databázi, tedy DATA (pravidlo 4).
+3. **`DRUH_POPISKY` v `lib/notifikaceFirmy.ts`** — přepínač audioknihy /
+   reklamy nad vzory. Je to číselník v `src/lib`, kam míří svoje dávka;
+   `VzoryEditor` si ho bere přes `prelozit`, takže už jazyk zná.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+
+**Pracovní kopie nebyla čistá a nechalo se to být.** `git status` (poučení
+z dávky 7aj) ukázal rozdělanou úpravu `src/lib/googleDrive.ts` — navazuje na
+commit `c2e1e129` o zakládání složky projektu, s překladem nemá nic
+společného. Commit je proto jmenovitě jen na soubory téhle dávky; rozdělaná
+práce zůstala v pracovní kopii, jak byla. Totéž `_k-smazani/zkouska-mazani`
+z 24. 11.
+
+**Co zbývá v `api/admin/**`:** po licencích a vzorech zpráv zůstává
+**59 českých hlášek** v `error: '…'` — největší kusy jsou Instagram (6),
+hlavičky sloupců (6), technické parametry (5), doklady (5), složky na Disku
+(4) a vzory smluv (4). Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

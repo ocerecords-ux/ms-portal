@@ -13498,6 +13498,33 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Natáčecí text se nepodařilo vyrobit.',
     en: 'The recording script could not be created.',
   },
+
+  /* Druhy licence a vzory zprav - routy `api/admin/licence/**`
+     a `api/admin/vzory-zprav/**` (davka 7al, 3. 12. 2026). Sedmnacta
+     a osmnacta agenda z `api/admin/**`; obe jsou ciselniky, ktere si tym
+     spravuje sam, a kazda ma jen dve routy - proto jdou spolu, stejne jako
+     studia s `studio/sprava` v davce 7z. Terminy: licence = licence
+     (slovnicek, podstatne jmeno), vzor = template, stav projektu = project
+     status. Vety u povinneho nazvu druhu a u prazdneho textu zpravy si pise
+     `zod` schema a jdou ven bez klice jako dosud (vzor davky 7ai a 7aj).
+     Nazev stavu ve znacce `{stav}` je DATA z ciselniku stavu (pravidlo 4) -
+     nepreklada se, jde ven, jak je v databazi. */
+  'chybaApi.druhLicenceJeTam': {
+    cs: 'Takový druh licence už v číselníku je.',
+    en: 'A licence type like this is already in the list.',
+  },
+  'chybaApi.druhLicenceNeulozen': {
+    cs: 'Změnu se nepodařilo uložit.',
+    en: 'The change could not be saved.',
+  },
+  'chybaApi.chybiStav': {
+    cs: 'Chybí stav.',
+    en: 'The status is missing.',
+  },
+  'chybaApi.keStavuSeZpravaNeposilaS': {
+    cs: 'Ke stavu „{stav}" se zpráva neposílá.',
+    en: 'No message is sent for the “{stav}” status.',
+  },
 };
 
 /**
