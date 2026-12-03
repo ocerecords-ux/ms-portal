@@ -1,4 +1,5 @@
 import type { RadekTextu } from '@/lib/sledovaniTextu';
+import { naSlovaNorm, normSlovo } from '@/lib/zarovnani';
 
 /**
  * LOKALIZACE TEXTU V CELÉ KNIZE (zadání 2. 12. 2026: „no ale to by mělo
@@ -30,20 +31,16 @@ export type IndexKnihy = {
   znaky: number[];
   /** Trojice slov → pozice, na kterých v knize začínají. */
   trojice: Map<string, number[]>;
+  /**
+   * Pořadí prvního slova každého ŘÁDKU (-1 u prázdných). Podle toho se
+   * z klepnutí do textu pozná, odkud se čte - zvukař tím říká „tady jsem"
+   * a je to nejspolehlivější údaj, jaký kdy dostaneme.
+   */
+  prvniSlovo: number[];
 };
 
-/** Bez diakritiky, malými, bez interpunkce - „Žitavský," a „zitavsky" sedí. */
-export function srovnejSlovo(slovo: string): string {
-  return slovo
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, '');
-}
-
-export function naSlova(text: string): string[] {
-  return text.split(/\s+/).map(srovnejSlovo).filter(Boolean);
-}
+/** Srovnání slov je společné se zarovnáním - dvě různá by se rozešla. */
+export { normSlovo as srovnejSlovo, naSlovaNorm as naSlova };
 
 /**
  * Trojice se stejně často opakují („a tak se stalo") a pak nic neříkají.
@@ -55,18 +52,27 @@ const PRILIS_CASTA = 40;
 export function postavIndex(radky: RadekTextu[]): IndexKnihy {
   const slova: string[] = [];
   const znaky: number[] = [];
+  const prvniSlovo: number[] = [];
 
   for (const radek of radky) {
-    if (radek.mezera || !radek.text) continue;
+    if (radek.mezera || !radek.text) {
+      prvniSlovo.push(-1);
+      continue;
+    }
+    prvniSlovo.push(slova.length);
     let posun = 0;
     for (const kus of radek.text.split(/\s+/)) {
       if (!kus) continue;
       const kde = radek.text.indexOf(kus, posun);
       posun = (kde === -1 ? posun : kde) + kus.length;
-      const slovo = srovnejSlovo(kus);
+      const slovo = normSlovo(kus);
       if (!slovo) continue;
       slova.push(slovo);
       znaky.push(radek.odZnaku + (kde === -1 ? 0 : kde));
+    }
+    // Řádek bez použitelného slova (jen číslo strany) na nic neukazuje.
+    if (prvniSlovo[prvniSlovo.length - 1] === slova.length) {
+      prvniSlovo[prvniSlovo.length - 1] = -1;
     }
   }
 
@@ -81,7 +87,28 @@ export function postavIndex(radky: RadekTextu[]): IndexKnihy {
     if (kde.length > PRILIS_CASTA) trojice.delete(klic);
   }
 
-  return { slova, znaky, trojice };
+  return { slova, znaky, trojice, prvniSlovo };
+}
+
+/** Opačně: pořadí slova, které na daném znaku stojí (nebo hned za ním). */
+export function slovoZeZnaku(index: IndexKnihy, znak: number): number {
+  const znaky = index.znaky;
+  if (znaky.length === 0) return 0;
+  let od = 0;
+  let do_ = znaky.length - 1;
+  while (od < do_) {
+    const stred = (od + do_ + 1) >> 1;
+    if (znaky[stred] <= znak) od = stred;
+    else do_ = stred - 1;
+  }
+  return od;
+}
+
+/** Který znak v knize odpovídá pořadí slova. */
+export function znakSlova(index: IndexKnihy, slovo: number): number {
+  if (index.znaky.length === 0) return 0;
+  const kde = Math.min(index.znaky.length - 1, Math.max(0, slovo));
+  return index.znaky[kde];
 }
 
 export type Nalez = {

@@ -1,38 +1,40 @@
 /**
- * POSLOUCHÁ PŘEHRÁVAČ A ŘÍKÁ, CO ZROVNA ZAZNĚLO (zadání 2. 12. 2026: „chci
- * prostě jednoduše pustit zvuk v přehrávači a najít to, co se mluví").
+ * POSLOUCHÁ PŘEHRÁVAČ A ŘÍKÁ, CO ZROVNA ZAZNĚLO.
  *
- * Předchozí pokus šel oklikou: celá stopa se musela napřed celá projít a
- * teprve pak se podle hotové tabulky vodilo. U kapitoly knihy to znamenalo
- * minuty čekání, než se vůbec něco pohnulo - a každá chyba v té dlouhé řadě
- * se projevila tak, že se nestalo nic. Tohle je naopak: pustí se zvuk a
- * během pár vteřin vodítko skočí tam, kde se čte, a dál drží krok.
+ * KLOUZAVÉ OKNO, NE KOUSKY ZA SEBOU (přepis 3. 12. 2026 podle kolegova
+ * BookReaderu). Do teď se zvuk krájel na pětivteřinové díly a každý se poslal
+ * jednou - jenže slovo přeťaté na hranici se nerozpozná ani v jednom dílu,
+ * a mezi dvěma výsledky bylo pět vteřin ticha, ve kterých vodítko nevědělo nic.
  *
- * JAK: zvuk z `<audio>` se odbočí do WebAudio, po pětivteřinových kouscích
- * posílá modelu a ten vrátí, co slyšel. Kde ta slova v textu jsou, hledá
- * lib/lokalizaceTextu.ts; mezi nálezy vodítko plyne samo podle tempa.
+ * Teď se v paměti drží POSLEDNÍCH PÁR VTEŘIN zvuku a ty se dokola přepisují
+ * znovu a znovu. Každý výsledek tak obsahuje i slova z toho minulého, překrývá
+ * se s ním a zarovnání má pořád co navazovat. Když model ještě počítá, pokus
+ * se přeskočí; nedohání se fronta.
+ *
+ * TICHO SE NEPŘEPISUJE. V pauze model vyrábí nesmysly („Titulky od…") a ty
+ * se pak v knize někde najdou - přesně tak vodítko odskakovalo.
  *
  * ZVUK MUSÍ DÁL DO REPRODUKTORŮ. `createMediaElementSource` ho z elementu
- * odkloní, takže bez připojení na výstup by přeposlech oněměl - a to je
- * chyba, které si člověk všimne dřív než čehokoliv jiného.
- *
- * Model (~40 MB) se stáhne jednou a prohlížeč si ho pak drží. Nejde o přepis:
- * text známe přesně, takže stačí trefit se do místa, ne rozumět každému slovu.
+ * odkloní, takže bez připojení na výstup by přeposlech oněměl.
  */
 
 const KNIHOVNA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
+
 /*
- * ČEŠTINA POTŘEBUJE ASPOŇ `base` (oprava 2. 12. 2026: „ale ono to vůbec
- * nečte ten text prostě"). `tiny` je sice o sto megabajtů menší, ale na
- * češtině z něj lezou nesmysly - a z nesmyslů se v textu nedá nic najít,
- * takže vodítko skákalo náhodně. Stahuje se jednou a prohlížeč si model
- * nechá; druhé zapnutí je okamžité.
+ * ČEŠTINA POTŘEBUJE ASPOŇ `base`. `tiny` je sice o sto megabajtů menší, ale
+ * na češtině z něj lezou nesmysly - a z nesmyslů se v textu nedá najít nic.
+ * Stahuje se jednou a prohlížeč si model nechá.
  */
 const MODEL = 'onnx-community/whisper-base';
 
 const VZORKOVANI = 16000;
-/** Jak dlouhý kousek se posílá modelu. Kratší = dřív, ale míň slov na hledání. */
-const KOUSEK_SEKUND = 5;
+
+/** Kolik vteřin zvuku se drží a pořád dokola přepisuje. */
+export const OKNO_S = 5;
+/** Nejkratší rozestup dvou pokusů. Víc stejně model nestihne. */
+export const PRODLEVA_S = 0.6;
+/** Pod touhle hlasitostí posledního půlvteřinu se nepřepisuje nic. */
+export const TICHO = 0.0012;
 
 export type StavSluchu =
   | { druh: 'spi' }
@@ -77,19 +79,19 @@ self.onmessage = async (e) => {
       self.postMessage({ druh: 'pripraven' });
       return;
     }
-    if (z.druh === 'kousek') {
-      // Kdyz model jeste pocita predchozi kousek, tenhle se zahodi. Radsi
-      // vynechat nez se opozdovat - voditko si mezitim jede podle tempa.
-      if (!prepis || delam) return;
+    if (z.druh === 'okno') {
+      if (!prepis || delam) { self.postMessage({ druh: 'volno' }); return; }
       delam = true;
       try {
         const v = await prepis(z.zvuk, { language: 'cs', task: 'transcribe' });
         self.postMessage({ druh: 'slyseno', text: (v && v.text) || '', cas: z.cas });
       } finally {
         delam = false;
+        self.postMessage({ druh: 'volno' });
       }
     }
   } catch (err) {
+    delam = false;
     self.postMessage({ druh: 'nejde', duvod: String((err && err.message) || err) });
   }
 };
@@ -104,18 +106,18 @@ export class Rozpoznavac {
   private adresa: string | null = null;
   private kontext: AudioContext | null = null;
   private uzel: ScriptProcessorNode | null = null;
-  private vzorky: Float32Array[] = [];
+  /** Kruhová paměť posledních OKNO_S vteřin. */
+  private okno = new Float32Array(VZORKOVANI * OKNO_S);
+  private kam = 0;
   private naplneno = 0;
+  private zaneprazdnen = false;
+  private naposled = -Infinity;
 
   constructor(
     private onStav: (stav: StavSluchu) => void,
     private onSlyseno: (s: Slyseno) => void,
   ) {}
 
-  /**
-   * Zapne poslech přehrávače. Model se při prvním spuštění stáhne; poslouchat
-   * se začne hned, kousky se zatím zahazují.
-   */
   async zapni(zvuk: HTMLAudioElement): Promise<void> {
     if (this.worker) return;
 
@@ -126,13 +128,18 @@ export class Rozpoznavac {
     this.worker = worker;
 
     worker.onmessage = (e: MessageEvent) => {
-      const z = e.data as { druh: string; procenta?: number; duvod?: string; text?: string; cas?: number };
+      const z = e.data as {
+        druh: string; procenta?: number; duvod?: string; text?: string; cas?: number;
+      };
       if (z.druh === 'stahuje') this.onStav({ druh: 'stahuje', procenta: z.procenta ?? 0 });
       else if (z.druh === 'pripraven') this.onStav({ druh: 'poslouchá' });
-      else if (z.druh === 'nejde') this.onStav({ druh: 'nejde', duvod: z.duvod ?? 'neznámá chyba' });
-      else if (z.druh === 'slyseno') {
+      else if (z.druh === 'volno') this.zaneprazdnen = false;
+      else if (z.druh === 'nejde') {
+        this.zaneprazdnen = false;
+        this.onStav({ druh: 'nejde', duvod: z.duvod ?? 'neznámá chyba' });
+      } else if (z.druh === 'slyseno') {
         const slova = (z.text ?? '').split(/\s+/).filter(Boolean);
-        if (slova.length >= 3) this.onSlyseno({ slova, cas: z.cas ?? 0 });
+        if (slova.length > 0) this.onSlyseno({ slova, cas: z.cas ?? 0 });
       }
     };
     worker.onerror = (e) =>
@@ -141,8 +148,8 @@ export class Rozpoznavac {
     this.onStav({ druh: 'stahuje', procenta: 0 });
     worker.postMessage({ druh: 'priprav' });
 
-    // Odbočka zvuku. Kontext se vyrábí až tady - po klepnutí na tlačítko,
-    // jinak ho prohlížeč nechá uspaný.
+    // Kontext se vyrábí až tady - po klepnutí na tlačítko, jinak ho prohlížeč
+    // nechá uspaný.
     const kontext = new AudioContext();
     this.kontext = kontext;
     if (kontext.state === 'suspended') await kontext.resume();
@@ -156,27 +163,11 @@ export class Rozpoznavac {
 
     const uzel = kontext.createScriptProcessor(4096, 1, 1);
     this.uzel = uzel;
-    const potreba = VZORKOVANI * KOUSEK_SEKUND;
 
     uzel.onaudioprocess = (e) => {
-      const zmenseno = prevzorkuj(e.inputBuffer.getChannelData(0), kontext.sampleRate, VZORKOVANI);
-      this.vzorky.push(zmenseno);
-      this.naplneno += zmenseno.length;
-      if (this.naplneno < potreba) return;
-
-      const kousek = new Float32Array(this.naplneno);
-      let kam = 0;
-      for (const kus of this.vzorky) {
-        kousek.set(kus, kam);
-        kam += kus.length;
-      }
-      this.vzorky = [];
-      this.naplneno = 0;
-      // Čas začátku kousku: to, co model uslyší, zaznělo od téhle vteřiny.
-      this.worker?.postMessage(
-        { druh: 'kousek', zvuk: kousek, cas: Math.max(0, zvuk.currentTime - KOUSEK_SEKUND) },
-        [kousek.buffer],
-      );
+      const kus = prevzorkuj(e.inputBuffer.getChannelData(0), kontext.sampleRate, VZORKOVANI);
+      this.pridej(kus);
+      this.zkusPoslat(zvuk.currentTime);
     };
 
     zdroj.connect(uzel);
@@ -186,6 +177,46 @@ export class Rozpoznavac {
     ticho.gain.value = 0;
     uzel.connect(ticho);
     ticho.connect(kontext.destination);
+  }
+
+  private pridej(kus: Float32Array): void {
+    for (let i = 0; i < kus.length; i += 1) {
+      this.okno[this.kam] = kus[i];
+      this.kam = (this.kam + 1) % this.okno.length;
+    }
+    this.naplneno = Math.min(this.okno.length, this.naplneno + kus.length);
+  }
+
+  /** Okno srovnané do řady, od nejstaršího po nejnovější. */
+  private vyrovnej(): Float32Array {
+    const ven = new Float32Array(this.okno.length);
+    const zacatek = this.kam;
+    ven.set(this.okno.subarray(zacatek), 0);
+    ven.set(this.okno.subarray(0, zacatek), this.okno.length - zacatek);
+    return ven;
+  }
+
+  private tiche(): boolean {
+    const kolik = Math.min(this.naplneno, Math.floor(VZORKOVANI * 0.6));
+    let soucet = 0;
+    for (let i = 0; i < kolik; i += 1) {
+      const kde = (this.kam - 1 - i + this.okno.length) % this.okno.length;
+      soucet += this.okno[kde] * this.okno[kde];
+    }
+    return kolik === 0 || Math.sqrt(soucet / kolik) < TICHO;
+  }
+
+  private zkusPoslat(cas: number): void {
+    if (this.zaneprazdnen || !this.worker) return;
+    if (this.naplneno < VZORKOVANI * 1.5) return;
+    if (cas - this.naposled < PRODLEVA_S) return;
+    if (this.tiche()) return;
+
+    this.naposled = cas;
+    this.zaneprazdnen = true;
+    const zvuk = this.vyrovnej();
+    // `cas` je konec okna: poslední slovo, které model uslyší, zaznělo teď.
+    this.worker.postMessage({ druh: 'okno', zvuk, cas }, [zvuk.buffer]);
   }
 
   vypni(): void {
@@ -201,8 +232,11 @@ export class Rozpoznavac {
     this.worker = null;
     if (this.adresa) URL.revokeObjectURL(this.adresa);
     this.adresa = null;
-    this.vzorky = [];
+    this.okno = new Float32Array(VZORKOVANI * OKNO_S);
+    this.kam = 0;
     this.naplneno = 0;
+    this.zaneprazdnen = false;
+    this.naposled = -Infinity;
     this.onStav({ druh: 'spi' });
   }
 }

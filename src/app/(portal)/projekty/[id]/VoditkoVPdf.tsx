@@ -24,6 +24,9 @@ import type { MistoVTextu, RadekTextu } from '@/lib/sledovaniTextu';
  * pdf.js mimo React. Kdyby se o to React přetahoval, blikalo by to.
  */
 
+/** Nejdýl takhle dlouho se dojíždí k cíli; pak se to vzdá a stojí. */
+const DOJEZD_MS = 1500;
+
 export function VoditkoVPdf({
   obalRef,
   rolovaniRef,
@@ -42,6 +45,8 @@ export function VoditkoVPdf({
   const pruh = useRef<HTMLDivElement | null>(null);
   const cil = useRef<number | null>(null);
   const prvni = useRef(true);
+  /** Dokdy se nejdýl dojíždí - viz DOJEZD_MS. */
+  const doKdy = useRef(0);
 
   /* ------------------------------------------------- pruh přes řádek */
   useEffect(() => {
@@ -111,7 +116,8 @@ export function VoditkoVPdf({
     pruh.current.style.top = `${nahore - 2}px`;
     pruh.current.style.height = `${dole - nahore + 4}px`;
 
-    // Kam se má dojet: řádek do 40 % výšky sloupce.
+    // Kam se má dojet: řádek do 33 % výšky sloupce (hodnota z BookReaderu -
+    // nad řádkem zůstane kus kontextu a pod ním se vidí, co přijde).
     const rolovani = rolovaniRef.current;
     if (rolovani) {
       const vzdalenost = ramecek.offsetTop + nahore;
@@ -119,11 +125,32 @@ export function VoditkoVPdf({
         0,
         Math.min(
           rolovani.scrollHeight - rolovani.clientHeight,
-          vzdalenost - rolovani.clientHeight * 0.4,
+          vzdalenost - rolovani.clientHeight * 0.33,
         ),
       );
+      doKdy.current = performance.now() + DOJEZD_MS;
     }
   }, [obalRef, rolovaniRef, radky, misto.index, misto.zlomek, aktivni]);
+
+  /*
+   * RUČNÍ POSUN MÁ PŘEDNOST (zkušenost z BookReaderu). Když si člověk
+   * odroluje jinam - podívat se dopředu, najít poznámku - nesmí ho to
+   * vodítko táhnout zpátky. Dojíždění se proto při kolečku zruší a obnoví
+   * se až s dalším přečteným řádkem.
+   */
+  useEffect(() => {
+    const rolovani = rolovaniRef.current;
+    if (!rolovani || !aktivni) return;
+    const zrus = () => {
+      cil.current = null;
+    };
+    rolovani.addEventListener('wheel', zrus, { passive: true });
+    rolovani.addEventListener('touchmove', zrus, { passive: true });
+    return () => {
+      rolovani.removeEventListener('wheel', zrus);
+      rolovani.removeEventListener('touchmove', zrus);
+    };
+  }, [rolovaniRef, aktivni]);
 
   /* ------------------------------------------------- plynulé rolování */
   useEffect(() => {
@@ -139,15 +166,25 @@ export function VoditkoVPdf({
 
       if (rolovani && cil.current !== null) {
         const rozdil = cil.current - rolovani.scrollTop;
-        if (Math.abs(rozdil) < 0.6) {
+        if (Math.abs(rozdil) < 0.5 || cas > doKdy.current) {
+          /*
+           * DOJÍŽDĚNÍ SE MUSÍ VŽDYCKY ZASTAVIT. Na monitoru bez Retiny se
+           * poloha zaokrouhlí na celé body, posun se zasekne pár bodů před
+           * cílem a časovač pak běží donekonečna - a každé ruční posunutí
+           * člověka vrací zpátky k vodítku (zkušenost z BookReaderu).
+           */
           cil.current = null;
         } else if (Math.abs(rozdil) > 2500 || prvni.current) {
           // Přetočení na jiné místo knihy, nebo první zaměření. Dojíždět
           // přes padesát stran by bylo horší než se tam přenést rovnou.
           rolovani.scrollTop = cil.current;
+          cil.current = null;
           prvni.current = false;
         } else {
+          const pred = rolovani.scrollTop;
           rolovani.scrollTop += rozdil * (1 - Math.exp(-dt / 0.3));
+          // Krok, který se nikam nepohnul, znamená konec - viz výš.
+          if (Math.abs(rolovani.scrollTop - pred) < 0.5) cil.current = null;
         }
       }
       requestAnimationFrame(snimek);

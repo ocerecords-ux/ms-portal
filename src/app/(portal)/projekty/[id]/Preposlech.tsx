@@ -7,21 +7,28 @@ import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
 import { Rozpoznavac, type StavSluchu } from '@/lib/rozpoznavani';
-import { najdiVKnize, naSlova, postavIndex, verohodny } from '@/lib/lokalizaceTextu';
 import {
-  oprav as opravVedeni,
-  pozice as poziceVedeni,
-  zacni as zacniVedeni,
-  ztraceno as ztracenoVedeni,
-  type Vedeni,
-} from '@/lib/vedeniPozice';
+  najdiVKnize,
+  naSlova,
+  postavIndex,
+  slovoZeZnaku,
+  verohodny,
+  znakSlova,
+} from '@/lib/lokalizaceTextu';
+import { zarovnej } from '@/lib/zarovnani';
+import {
+  NEUSPECHU_NA_ZACHRANU,
+  slysel,
+  zachrana,
+  zacni as zacniSledovani,
+  type StavSledovani,
+} from '@/lib/sledovaniPravidla';
 import { PanelCteni } from './CteciRezim';
 import {
   mistoZeZnaku,
   naRadky,
   tempoZKotev,
   celkemZnaku,
-  TEMPO_VYCHOZI,
   ukotviStopu,
   ukotviZPortalu,
   znakVCase,
@@ -285,11 +292,29 @@ export function Preposlech({
   const [posledniSlova, setPosledniSlova] = useState<string | null>(null);
   const rozpoznavac = useRef<Rozpoznavac | null>(null);
   /**
-   * JÍZDA VODÍTKA (2. 12. 2026). Nedrží se poloha, ale odkud se vyjelo a jak
-   * rychle se čte - poloha se z toho dopočítá, takže mezi nálezy plyne sama
-   * a nálezy ji jen dorovnávají. Viz lib/vedeniPozice.ts.
+   * KDE SE ČTE (přepis 3. 12. 2026 podle kolegova BookReaderu). Drží se
+   * POŘADÍ SLOVA v knize a hýbe se JEN tím, co bylo slyšet - žádné
+   * dopočítávání z času. Když model chvíli nic nenajde, vodítko prostě stojí:
+   * stát je poctivější než jet dál a dělat, že to čte. Pravidla, kdy se
+   * posunout a kdy ne, jsou v lib/sledovaniPravidla.ts.
    */
-  const [vedeni, setVedeni] = useState<Vedeni | null>(null);
+  const [sledStav, setSledStav] = useState<StavSledovani | null>(null);
+  /**
+   * HLEDÁNÍ V CELÉ KNIZE - ZÁCHRANA, NE VÝCHOZÍ ZPŮSOB. Vypnuté: když se
+   * v nahrávce mluví mimo text (režijní poznámka, ticho, hudba), najde se
+   * „podobné" místo skoro kdekoliv a vodítko odskočí. Normálně se hledá jen
+   * v okolí - čte se popořadě. Zapíná se, když herec přeskočí jinam.
+   */
+  const [celaKniha, setCelaKniha] = useState(false);
+
+  /**
+   * Rejstřík knihy a přepínač celé knihy i mimo render - obsluha sluchu běží
+   * mimo překreslování a musí vidět to, co platí teď.
+   */
+  const rejstrik = useRef<ReturnType<typeof postavIndex> | null>(null);
+  const radkyRef = useRef<RadekTextu[]>([]);
+  const celaKnihaRef = useRef(false);
+  celaKnihaRef.current = celaKniha;
 
   /** Kde si myslíme, že jsme - pro obsluhu sluchu, která žije mimo render. */
   const znakTedRef = useRef(0);
@@ -2308,7 +2333,7 @@ export function Preposlech({
    */
   const znakTed = useMemo(() => {
     // Když sluch něco našel, vede vodítko on - zbytek jsou jen odhady.
-    if (vedeni) return poziceVedeni(vedeni, pozice);
+    if (sledStav && rejstrik.current) return znakSlova(rejstrik.current, sledStav.slovo);
     const syrovy =
       kotvyStopy.length > 0
         ? znakVCase(kotvyStopy, tempo, pozice)
@@ -2318,7 +2343,7 @@ export function Preposlech({
     // Za konec svého úseku vodítko nesmí - u reklam by vjelo do dalšího spotu.
     // O znak zpátky: na samotné hranici už začíná nadpis dalšího spotu.
     return ukotveni?.doZnaku ? Math.min(syrovy, ukotveni.doZnaku - 1) : syrovy;
-  }, [vedeni, kotvyStopy, ukotveni, tempo, pozice]);
+  }, [sledStav, kotvyStopy, ukotveni, tempo, pozice]);
   const mistoTed = useMemo(() => mistoZeZnaku(radkyTextu, znakTed), [radkyTextu, znakTed]);
   znakTedRef.current = znakTed;
 
@@ -2361,17 +2386,55 @@ export function Preposlech({
     }
   }, [klicPameti, kotvy, jingly, vyslovnosti, sledovaniPovoleno]);
 
-  /** Klepnutí do textu = „tady zrovna jsme". Z druhé kotvy vyjde i tempo. */
-  function zakotvi(index: number) {
-    const radek = radkyTextu[index];
+  /**
+   * KLEPNUTÍ DO TEXTU = „ODTUD SE ČTE" (přepis 3. 12. 2026 podle kolegova
+   * BookReaderu: „klik na riadok = odtiaľ sa bude čítať").
+   *
+   * Tohle je ta nejdůležitější a nejlevnější věc v celém sledování. Žádné
+   * hádání z názvu souboru ani hledání v celé knize se nevyrovná tomu, že
+   * člověk jednou klepne na správný řádek. Když knihu čtou dva herci a
+   * střídají se po kapitolách, je to jediné, co to spolehlivě srovná.
+   */
+  function zacniOdRadku(index: number) {
+    const i = rejstrik.current;
+    if (!i) return;
+    let kde = index;
+    // Na prázdný řádek se neklepe schválně - bere se nejbližší s textem.
+    while (kde < i.prvniSlovo.length && i.prvniSlovo[kde] < 0) kde += 1;
+    const slovo = i.prvniSlovo[kde];
+    if (slovo === undefined || slovo < 0) return;
     const cas = audioRef.current?.currentTime ?? pozice;
-    if (!radek || aktivni === null || !Number.isFinite(cas)) return;
-    setKotvy((s) => {
-      // Kotva na skoro stejném čase se nepřidává, přepíše se - jinak by
-      // dvojklik vyrobil dvě kotvy pár desetin od sebe a tempo by ulítlo.
-      const bez = s.filter((k) => k.stopa !== aktivni || Math.abs(k.cas - cas) > 2);
-      return [...bez, { stopa: aktivni, cas, znak: radek.odZnaku }].sort((a, b) => a.cas - b.cas);
+    setSledStav(zacniSledovani(slovo, Number.isFinite(cas) ? cas : 0));
+  }
+
+  /**
+   * Který řádek leží pod klepnutím. Počítá se z vykreslené textové vrstvy,
+   * ne z PDF - čísla řádků a kousky vrstvy spolu drží přes `odPolozky`.
+   */
+  function radekPodKlepnutim(e: React.MouseEvent): number | null {
+    const cil = e.target as HTMLElement | null;
+    const ramecek = cil?.closest<HTMLElement>('[data-strana]');
+    if (!ramecek) return null;
+    const strana = Number(ramecek.dataset.strana);
+    const vrstva = ramecek.querySelector<HTMLElement>('[data-text]');
+    if (!strana || !vrstva) return null;
+    const kousky = Array.from(vrstva.children) as HTMLElement[];
+    const y = e.clientY - ramecek.getBoundingClientRect().top;
+
+    let nejlepsi: number | null = null;
+    let nejbliz = Infinity;
+    radkyTextu.forEach((radek, i) => {
+      if (radek.strana !== strana || radek.mezera) return;
+      const prvni = kousky[radek.odPolozky];
+      if (!prvni) return;
+      const stred = prvni.offsetTop + prvni.offsetHeight / 2;
+      const vzdalenost = Math.abs(stred - y);
+      if (vzdalenost < nejbliz) {
+        nejbliz = vzdalenost;
+        nejlepsi = i;
+      }
     });
+    return nejlepsi;
   }
 
   /**
@@ -2383,35 +2446,39 @@ export function Preposlech({
    * stát a nevěděl proč. Teď se po jednom klepnutí udělá celá řada a v tom
    * jednom tlačítku je vidět, kde zrovna je.
    */
-  /** Vedení i mimo render - obsluha sluchu běží mimo překreslování. */
-  const vedeniRef = useRef<Vedeni | null>(null);
-  vedeniRef.current = vedeni;
-
-  /** Rejstřík a řádky mimo render - obsluha sluchu žije dál než jedno překreslení. */
-  const rejstrik = useRef<ReturnType<typeof postavIndex> | null>(null);
-  const radkyRef = useRef<RadekTextu[]>([]);
   /**
-   * CO BYLO SLYŠET → KDE TO V TEXTU JE → KOTVA.
+   * CO BYLO SLYŠET → KDE TO V TEXTU JE.
    *
-   * Nález se nebere na slepo: pod určitou shodou se zahodí (v nahrávce je
-   * hudba, pauzy i přeřeky) a vodítko zůstane, kde bylo. Kotev se drží jen
-   * pár posledních - tempo se počítá z první a poslední, a čím jsou blíž
-   * u sebe, tím líp odpovídá tomu, jak se čte teď.
+   * Hledá se JEN V OKOLÍ dosavadní pozice (lib/zarovnani.ts), protože text se
+   * čte popořadě. Předchozí verze prohledávala celou knihu pokaždé a vodítko
+   * pak odskakovalo na podobně znějící místa o dvě stě stran dál - přesně to
+   * bylo to „skáče to random".
+   *
+   * Posun se nepřijímá na slepo, viz lib/sledovaniPravidla.ts: dopředu hned,
+   * zpátky až po potvrzení. Celá kniha se prohledá, jen když si o to zvukař
+   * řekne a sousedství selhalo třikrát po sobě.
    */
-  const slyseno = useCallback(({ slova, cas }: { slova: string[]; cas: number }) => {
-    setPosledniSlova(slova.join(' '));
-    const index = rejstrik.current;
-    if (!index) return;
+  const slyseno = useCallback(
+    ({ slova, cas }: { slova: string[]; cas: number }) => {
+      setPosledniSlova(slova.join(' '));
+      const index = rejstrik.current;
+      if (!index) return;
+      const slysena = naSlova(slova.join(' '));
+      if (slysena.length === 0) return;
 
-    const ocekavany = vedeniRef.current ? poziceVedeni(vedeniRef.current, cas) : null;
-    const nalez = najdiVKnize(index, naSlova(slova.join(' ')), ocekavany);
-    if (!verohodny(nalez, slova.length, ocekavany) || !nalez) return;
+      setSledStav((stav) => {
+        if (!stav) return stav;
+        const po = slysel(stav, zarovnej(index.slova, stav.slovo, slysena), cas);
+        if (po.neuspechu < NEUSPECHU_NA_ZACHRANU || !celaKnihaRef.current) return po;
 
-    setVedeni((v) => {
-      if (!v) return zacniVedeni(nalez.znak, cas, TEMPO_VYCHOZI);
-      return opravVedeni(v, cas, nalez.znak) ?? v;
-    });
-  }, []);
+        // Záchrana: herec je někde úplně jinde (druhá kapitola, přeskočil).
+        const nalez = najdiVKnize(index, slysena, null);
+        if (!verohodny(nalez, slysena.length, null) || !nalez) return po;
+        return zachrana(po, nalez.slovo, cas);
+      });
+    },
+    [],
+  );
 
   /**
    * ZAPNE SLEDOVÁNÍ. Vytěží text z PDF a začne poslouchat přehrávač - pak už
@@ -2425,6 +2492,7 @@ export function Preposlech({
   async function zapniSledovani() {
     if (sledovat) {
       setSledovat(false);
+      setSledStav(null);
       rozpoznavac.current?.vypni();
       rozpoznavac.current = null;
       return;
@@ -2452,8 +2520,15 @@ export function Preposlech({
 
     // Rejstřík k hledání se postaví tady a drží se, dokud sledování běží -
     // u knihy se staví desetinu vteřiny a volá se na každý nález.
-    rejstrik.current = postavIndex(radky);
+    const index = postavIndex(radky);
+    rejstrik.current = index;
     radkyRef.current = radky;
+    /*
+     * ODKUD SE ZAČÍNÁ. Nejlíp to ví zvukař - klepne do textu na řádek, kde
+     * se čte, a dál to jede samo (viz `zacniOdRadku`). Než klepne, bere se
+     * nejlepší dostupný odhad: kapitola podle názvu stopy, jinak začátek.
+     */
+    setSledStav(zacniSledovani(slovoZeZnaku(index, znakTedRef.current), 0));
 
     const novy = new Rozpoznavac(setStavSluchu, slyseno);
     rozpoznavac.current = novy;
@@ -3231,11 +3306,26 @@ export function Preposlech({
                   </button>
                 )}
 
-                {/* Když se model dvacet vteřin netrefil, vodítko stojí -
-                    a je to napsané. Jet dál by znamenalo dělat, že to čte. */}
-                {sledovat && vedeni && ztracenoVedeni(vedeni, pozice) && (
+                {/* HLEDÁNÍ V CELÉ KNIZE - ZÁCHRANA, NE VÝCHOZÍ ZPŮSOB.
+                    Normálně se hledá jen v okolí (čte se popořadě); celá
+                    kniha se zapíná, až když herec přeskočí jinam. */}
+                {sledovat && (
+                  <label className="inline-flex items-center gap-1 text-[11px] font-heading text-muted cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={celaKniha}
+                      onChange={(e) => setCelaKniha(e.target.checked)}
+                      className="accent-brand-purple"
+                    />
+                    Hledat v celé knize
+                  </label>
+                )}
+
+                {/* Když se nedaří chytit, nejrychlejší oprava je klepnout
+                    do textu - a musí to být vidět, jinak to nikdo neudělá. */}
+                {sledovat && sledStav && sledStav.neuspechu >= NEUSPECHU_NA_ZACHRANU && (
                   <span className="text-[11px] font-heading text-solidProgress">
-                    Ztratil jsem se v textu — poslouchám dál
+                    Neslyším text — dvojklik na řádek, odkud se čte
                   </span>
                 )}
 
@@ -3351,6 +3441,13 @@ export function Preposlech({
               ref={pdfObalRef}
               onMouseDown={vyberZacal}
               onMouseUp={vyberSkoncil}
+              /* Dvojklik do textu při sledování = „odtud se čte". Dvojklik
+                 schválně: jedno klepnutí patří označování textu myší. */
+              onDoubleClick={(e) => {
+                if (!sledovat) return;
+                const radek = radekPodKlepnutim(e);
+                if (radek !== null) zacniOdRadku(radek);
+              }}
               onTouchStart={vyberZacal}
               onTouchEnd={vyberSkoncil}
               className={`w-full flex flex-col items-center gap-4 ${zPortalu ? 'hidden' : ''}`}
