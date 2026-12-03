@@ -6,9 +6,8 @@ import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
-import { prepisStopy, type PrubehPrepisu } from '@/lib/rozpoznavani';
-import { pokrytiOsy, sestavOsu, znakVCaseOsy, type BodOsy } from '@/lib/casovaOsa';
-import { postavIndex } from '@/lib/lokalizaceTextu';
+import { Rozpoznavac, type StavSluchu } from '@/lib/rozpoznavani';
+import { najdiVKnize, naSlova, postavIndex, SHODA_STACI } from '@/lib/lokalizaceTextu';
 import { PanelCteni } from './CteciRezim';
 import {
   mistoZeZnaku,
@@ -269,16 +268,15 @@ export function Preposlech({
   const [jingly, setJingly] = useState<number[]>([]);
   const [vyslovnosti, setVyslovnosti] = useState('');
   /**
-   * ČASOVÉ OSY STOP (2. 12. 2026). Po zapnutí sledování prohlížeč stopu
-   * jednou projde, rozpozná slova s časy a uloží si, kdy který znak textu
-   * zazní. Vodítko pak jen čte hotovou tabulku - nic neposlouchá,
-   * nic neběží na pozadí a přetáčení funguje samo.
-   *
-   * Klíč je adresa stopy, ne pořadí: po přeskládání složky by jinak osa
-   * seděla na cizí nahrávce.
+   * SLUCH (2. 12. 2026). Model poslouchá přehrávač a každých pár vteřin řekne,
+   * co zaznělo; kde to v textu je, se dohledá a položí se na to kotva. Mezi
+   * kotvami vodítko plyne samo podle tempa, takže nekouká na to, že model
+   * chvíli počítá.
    */
-  const [osyStop, setOsyStop] = useState<Record<string, BodOsy[]>>({});
-  const [prubehPrepisu, setPrubehPrepisu] = useState<PrubehPrepisu | null>(null);
+  const [stavSluchu, setStavSluchu] = useState<StavSluchu>({ druh: 'spi' });
+  const [posledniSlova, setPosledniSlova] = useState<string | null>(null);
+  const rozpoznavac = useRef<Rozpoznavac | null>(null);
+
   /** Kde si myslíme, že jsme - pro obsluhu sluchu, která žije mimo render. */
   const znakTedRef = useRef(0);
 
@@ -2279,13 +2277,6 @@ export function Preposlech({
   /** Rejstřík k hledání úryvku. Staví se jednou na text, ne na každé slovo. */
 
 
-  /** Osa aktivní stopy - hotová tabulka „ve vteřině X se čte znak Y". */
-  const osaStopy = useMemo(
-    () => (aktivni === null ? [] : (osyStop[stopy[aktivni]?.url ?? ''] ?? [])),
-    [osyStop, stopy, aktivni],
-  );
-  const maOsu = osaStopy.length >= 2;
-
   /** Ruční kotvy JEN TÉHLE STOPY - čas v cizí stopě znamená něco jiného. */
   const kotvyStopy = useMemo(
     () => (aktivni === null ? [] : kotvy.filter((k) => k.stopa === aktivni)),
@@ -2302,11 +2293,8 @@ export function Preposlech({
    * kotva má přednost před názvem souboru: člověk ví líp, kde zrovna je.
    */
   const znakTed = useMemo(() => {
-    const syrovy = maOsu
-      ? // Načtené časy mají přednost přede vším - je to jediné, co opravdu
-        // vychází ze zvuku, zbytek jsou odhady.
-        znakVCaseOsy(osaStopy, pozice, tempo)
-      : kotvyStopy.length > 0
+    const syrovy =
+      kotvyStopy.length > 0
         ? znakVCase(kotvyStopy, tempo, pozice)
         : ukotveni
           ? ukotveni.znak + pozice * tempo
@@ -2314,7 +2302,7 @@ export function Preposlech({
     // Za konec svého úseku vodítko nesmí - u reklam by vjelo do dalšího spotu.
     // O znak zpátky: na samotné hranici už začíná nadpis dalšího spotu.
     return ukotveni?.doZnaku ? Math.min(syrovy, ukotveni.doZnaku - 1) : syrovy;
-  }, [maOsu, osaStopy, kotvyStopy, ukotveni, tempo, pozice]);
+  }, [kotvyStopy, ukotveni, tempo, pozice]);
   const mistoTed = useMemo(() => mistoZeZnaku(radkyTextu, znakTed), [radkyTextu, znakTed]);
   znakTedRef.current = znakTed;
 
@@ -2333,7 +2321,6 @@ export function Preposlech({
         kotvy?: Kotva[];
         jingly?: number[];
         vyslovnosti?: string;
-        osyStop?: Record<string, BodOsy[]>;
       };
       // Kotvy z dřívějška neznají stopu a platily by na cizí časy - pryč.
       if (Array.isArray(data.kotvy)) {
@@ -2341,7 +2328,6 @@ export function Preposlech({
       }
       if (Array.isArray(data.jingly)) setJingly(data.jingly);
       if (typeof data.vyslovnosti === 'string') setVyslovnosti(data.vyslovnosti);
-      if (data.osyStop && typeof data.osyStop === 'object') setOsyStop(data.osyStop);
     } catch {
       // Zakázané úložiště nebo rozbitý zápis: jede se od nuly, nic se nehlásí.
     }
@@ -2352,12 +2338,12 @@ export function Preposlech({
     try {
       window.localStorage.setItem(
         klicPameti,
-        JSON.stringify({ kotvy, jingly, vyslovnosti, osyStop }),
+        JSON.stringify({ kotvy, jingly, vyslovnosti }),
       );
     } catch {
       // viz výš
     }
-  }, [klicPameti, kotvy, jingly, vyslovnosti, osyStop, sledovaniPovoleno]);
+  }, [klicPameti, kotvy, jingly, vyslovnosti, sledovaniPovoleno]);
 
   /** Klepnutí do textu = „tady zrovna jsme". Z druhé kotvy vyjde i tempo. */
   function zakotvi(index: number) {
@@ -2381,77 +2367,86 @@ export function Preposlech({
    * stát a nevěděl proč. Teď se po jednom klepnutí udělá celá řada a v tom
    * jednom tlačítku je vidět, kde zrovna je.
    */
+  /** Rejstřík a řádky mimo render - obsluha sluchu žije dál než jedno překreslení. */
+  const rejstrik = useRef<ReturnType<typeof postavIndex> | null>(null);
+  const radkyRef = useRef<RadekTextu[]>([]);
+  /**
+   * CO BYLO SLYŠET → KDE TO V TEXTU JE → KOTVA.
+   *
+   * Nález se nebere na slepo: pod určitou shodou se zahodí (v nahrávce je
+   * hudba, pauzy i přeřeky) a vodítko zůstane, kde bylo. Kotev se drží jen
+   * pár posledních - tempo se počítá z první a poslední, a čím jsou blíž
+   * u sebe, tím líp odpovídá tomu, jak se čte teď.
+   */
+  const slyseno = useCallback(({ slova, cas }: { slova: string[]; cas: number }) => {
+    setPosledniSlova(slova.join(' '));
+    const index = rejstrik.current;
+    if (!index) return;
+    const nalez = najdiVKnize(index, naSlova(slova.join(' ')), znakTedRef.current);
+    if (!nalez || nalez.shoda < SHODA_STACI) return;
+    const stopa = aktivniRef.current;
+    if (stopa === null) return;
+    setKotvy((s) => {
+      const cizi = s.filter((k) => k.stopa !== stopa);
+      const tato = s
+        .filter((k) => k.stopa === stopa && Math.abs(k.cas - cas) > 2)
+        .concat({ stopa, cas, znak: nalez.znak })
+        .sort((a, b) => a.cas - b.cas)
+        .slice(-5);
+      return [...cizi, ...tato];
+    });
+  }, []);
+
+  /**
+   * ZAPNE SLEDOVÁNÍ. Vytěží text z PDF a začne poslouchat přehrávač - pak už
+   * stačí pustit zvuk (zadání 2. 12. 2026: „chci prostě jednoduše pustit zvuk
+   * v přehrávači a najít to, co se mluví").
+   *
+   * Řádky se předávají V PROMĚNNÉ, ne přes stav: po `await` React ještě
+   * nestihl překreslit, takže kopie ve stavu by byla prázdná a sledování by
+   * se tiše zastavilo. Přesně to se dělo.
+   */
   async function zapniSledovani() {
     if (sledovat) {
       setSledovat(false);
+      rozpoznavac.current?.vypni();
+      rozpoznavac.current = null;
       return;
     }
     setSledovat(true);
-    setPrubehPrepisu(null);
+    setPosledniSlova(null);
 
-    /*
-     * ŘÁDKY SI PŘEDÁVÁME ROVNOU, NE PŘES STAV (oprava 2. 12. 2026: „prostě
-     * to nefunguje!!!!").
-     *
-     * Tady byla ta tichá díra. `nactiTextZPdf` uložila řádky do stavu a hned
-     * nato se sáhlo na jejich kopii - jenže React do té chvíle nestihl
-     * překreslit, takže kopie byla pořád prázdná. Další krok se na to
-     * podíval, usoudil „není co hledat" a MLČKY SKONČIL. Zvenčí to vypadalo,
-     * že tlačítko nic nedělá: chvíli to četlo PDF a pak nic, ani chyba.
-     *
-     * Co se předává v proměnné, na pořadí překreslení nezávisí.
-     */
     let radky = radkyTextu;
     if (radky.length === 0) {
-      const zPdf = await nactiTextZPdf();
-      radky = naRadky(zPdf);
+      radky = naRadky(await nactiTextZPdf());
     }
     if (radky.length === 0) {
-      setPrubehPrepisu({
+      setStavSluchu({
         druh: 'nejde',
         duvod: 'Z tohohle PDF se nepodařilo přečíst žádný text — je to nejspíš sken.',
       });
       return;
     }
 
-    // Bez vybrané stopy není co poslouchat. Dřív se to taky jen tiše vrátilo.
-    const index = aktivni ?? 0;
-    const stopa = stopy[index];
-    if (!stopa) {
-      setPrubehPrepisu({ druh: 'nejde', duvod: 'Není vybraná žádná stopa.' });
+    const zvuk = audioRef.current;
+    if (!zvuk) {
+      setStavSluchu({ druh: 'nejde', duvod: 'Přehrávač není připravený.' });
       return;
     }
-    if (aktivni === null) setAktivni(0);
 
-    await nactiCasy(stopa, radky);
-  }
+    // Rejstřík k hledání se postaví tady a drží se, dokud sledování běží -
+    // u knihy se staví desetinu vteřiny a volá se na každý nález.
+    rejstrik.current = postavIndex(radky);
+    radkyRef.current = radky;
 
-  /** Projde nahrávku a uloží osu. Volá se z tlačítka výš, ne samostatně. */
-  async function nactiCasy(stopa: Stopa, radky: RadekTextu[]) {
-    setPrubehPrepisu({ druh: 'cte' });
+    const novy = new Rozpoznavac(setStavSluchu, slyseno);
+    rozpoznavac.current = novy;
     try {
-      const slova = await prepisStopy(stopa.url, setPrubehPrepisu);
-      if (slova.length === 0) {
-        setPrubehPrepisu({
-          druh: 'nejde',
-          duvod: 'V nahrávce nebyla rozpoznána žádná řeč.',
-        });
-        return;
-      }
-      const osa = sestavOsu(slova, postavIndex(radky));
-      if (osa.length < 2) {
-        setPrubehPrepisu({
-          druh: 'nejde',
-          duvod: `Slyšel jsem „${slova.slice(0, 8).map((x) => x.slovo).join(' ')}…", ale v textu jsem to nenašel — sedí tenhle text k téhle stopě?`,
-        });
-        return;
-      }
-      setOsyStop((o) => ({ ...o, [stopa.url]: osa }));
-      setPrubehPrepisu(null);
+      await novy.zapni(zvuk);
     } catch (err) {
-      setPrubehPrepisu({
+      setStavSluchu({
         druh: 'nejde',
-        duvod: err instanceof Error ? err.message : 'přepis se nepodařil',
+        duvod: err instanceof Error ? err.message : 'poslech se nepodařilo spustit',
       });
     }
   }
@@ -3192,9 +3187,9 @@ export function Preposlech({
                   type="button"
                   onClick={() => void zapniSledovani()}
                   disabled={!pdfDoc}
-                  title="Projde nahrávku a pak vede po textu podle toho, co v ní zazní. Napoprvé se jednou stáhne rozpoznávání."
+                  title="Vytěží text z PDF a pak poslouchá přehrávač — stačí pustit zvuk. Napoprvé se jednou stáhne rozpoznávání."
                   className={`rounded-pill border px-3 py-1 text-xs font-heading transition-colors disabled:opacity-50 ${
-                    sledovat && maOsu
+                    sledovat && stavSluchu.druh === 'poslouchá'
                       ? 'border-brand-green bg-brand-green text-onAccent font-semibold'
                       : 'border-line text-muted hover:border-brand-purple hover:text-brand-purple'
                   }`}
@@ -3203,18 +3198,14 @@ export function Preposlech({
                     ? 'Sledovat text'
                     : textStav === 'nacitam'
                       ? 'Čtu text…'
-                      : prubehPrepisu?.druh === 'stahuje'
-                        ? `Stahuji rozpoznávání… ${prubehPrepisu.procenta} %`
-                        : prubehPrepisu?.druh === 'cte'
-                          ? 'Čtu nahrávku…'
-                          : prubehPrepisu?.druh === 'prepisuje'
-                            ? `Poslouchám… ${prubehPrepisu.hotovo + 1}/${prubehPrepisu.celkem}`
-                            : maOsu
-                              ? 'Sleduju text'
-                              : 'Sledovat text'}
+                      : stavSluchu.druh === 'stahuje'
+                        ? `Stahuji rozpoznávání… ${stavSluchu.procenta} %`
+                        : stavSluchu.druh === 'poslouchá'
+                          ? 'Poslouchám'
+                          : 'Sledovat text'}
                 </button>
 
-                {sledovat && maOsu && (
+                {sledovat && stavSluchu.druh === 'poslouchá' && (
                   <button
                     type="button"
                     onClick={() => setCteciRezim(true)}
@@ -3224,9 +3215,20 @@ export function Preposlech({
                   </button>
                 )}
 
-                {sledovat && prubehPrepisu?.druh === 'nejde' && (
+                {/* Co model slyšel. Když vodítko sedí jinde, je z toho hned
+                    poznat, jestli je problém ve slyšení, nebo v textu. */}
+                {sledovat && posledniSlova && (
+                  <span
+                    className="text-[11px] font-body text-muted truncate max-w-[320px]"
+                    title={posledniSlova}
+                  >
+                    slyším: {posledniSlova}
+                  </span>
+                )}
+
+                {sledovat && stavSluchu.druh === 'nejde' && (
                   <span className="text-[11px] font-body text-danger" role="alert">
-                    {prubehPrepisu.duvod}
+                    {stavSluchu.duvod}
                   </span>
                 )}
                 {sledovat && textStav === 'nejde' && (
