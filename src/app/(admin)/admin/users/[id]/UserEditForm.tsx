@@ -675,12 +675,22 @@ export function UserEditForm({
                 )}
               </div>
             </AdminField>
-            {/* VEDOUCÍ POBOČKY (zadání 22. 9. 2026: „Tomáš Ilavský by měl mít
-                přístup k úpravám i brněnských kalendářů. Je to vedoucí
-                pobočky"). V zaškrtnutých studiích upravuje kalendář jako
-                produkce. */}
+            {/* KTERÁ STUDIA SMÍ SPRAVOVAT (22. 9. 2026, přejmenováno
+                2. 12. 2026: „ale on není vedoucí v Praze. Jen v Brně.
+                Potřebuju jen, ať může zasahovat do kalendáře").
+                
+                Původně se tomu říkalo „Vedoucí pobočky", jenže to je titul -
+                a kvůli němu se pole nezaškrtlo tam, kde někdo jen potřebuje
+                sáhnout do kalendáře. Žádný titul to nikdy neuděloval: dává
+                jen právo upravovat kalendář toho studia a psát pro něj
+                požadavky. Texty jsou tady v komponentě, ne ve slovníku -
+                ten drží překladová dávka a nové klíče by se jí pletly pod
+                ruku. */}
             <div className="mt-3">
-              <AdminField label={t('uzivatel.poleVedouciPobocky')} hint={t('uzivatel.vedouciPobockyHint')}>
+              <AdminField
+                label="Smí spravovat studia"
+                hint="V zaškrtnutých studiích upravuje kalendář jako produkce a může pro ně psát požadavky. Není to funkce ani titul — jen přístup."
+              >
                 <div className="flex flex-wrap gap-2">
                   {studia.map((studio) => (
                     <Volba
