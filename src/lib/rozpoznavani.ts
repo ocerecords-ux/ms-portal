@@ -21,7 +21,14 @@
  */
 
 const KNIHOVNA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.2';
-const MODEL = 'onnx-community/whisper-tiny';
+/*
+ * ČEŠTINA POTŘEBUJE ASPOŇ `base` (oprava 2. 12. 2026: „ale ono to vůbec
+ * nečte ten text prostě"). `tiny` je sice o sto megabajtů menší, ale na
+ * češtině z něj lezou nesmysly - a z nesmyslů se v textu nedá nic najít,
+ * takže vodítko skákalo náhodně. Stahuje se jednou a prohlížeč si model
+ * nechá; druhé zapnutí je okamžité.
+ */
+const MODEL = 'onnx-community/whisper-base';
 
 const VZORKOVANI = 16000;
 /** Jak dlouhý kousek se posílá modelu. Kratší = dřív, ale míň slov na hledání. */

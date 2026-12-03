@@ -87,11 +87,33 @@ export function postavIndex(radky: RadekTextu[]): IndexKnihy {
 export type Nalez = {
   /** Znak v knize, na kterém slyšený úsek začíná. */
   znak: number;
-  /** Kolik slov úseku sedlo, 0-1. Pod 0,3 se tomu nedá věřit. */
+  /** Kolik trojic sedlo, 0-1. */
   shoda: number;
+  /** Kolik trojic pro tohle místo hlasovalo - ABSOLUTNĚ, ne v poměru. */
+  hlasu: number;
   /** Pozice ve slovech - pro navazující hledání. */
   slovo: number;
 };
+
+/**
+ * Nejmenší počet slov, se kterým má smysl hledat. Pod tím je to loterie:
+ * ze tří slov je jedna jediná trojice, ta se někde v knize najde skoro
+ * vždycky a shoda vyjde 100 %, i když je to úplně jiné místo. Přesně tím
+ * vodítko skákalo „náhodně" (oprava 2. 12. 2026).
+ */
+export const SLOV_NEJMENE = 8;
+
+/** A nejmenší počet trojic, které se musí shodnout. */
+export const HLASU_NEJMENE = 3;
+
+/**
+ * Jak daleko od očekávaného místa se smí nález přijmout bez dalšího ptaní.
+ * Čte se dopředu a plynule, takže skok o půl knihy je skoro jistě přeslech.
+ */
+export const OKNO_ZNAKU = 4000;
+
+/** Kolik hlasů musí mít nález, který chce skočit MIMO okno (přetočení). */
+export const HLASU_NA_SKOK = 6;
 
 /**
  * Najde, kde v knize slyšený úsek stojí.
@@ -131,29 +153,62 @@ export function najdiVKnize(
   const sousedni = (zacatek: number) =>
     (hlasy.get(zacatek - 1) ?? 0) + (hlasy.get(zacatek) ?? 0) + (hlasy.get(zacatek + 1) ?? 0);
 
+  const znakNa = (zacatek: number) =>
+    index.znaky[Math.min(index.znaky.length - 1, Math.max(0, zacatek))] ?? 0;
+
+  /*
+   * BLÍZKÉ MÍSTO MÁ PŘEDNOST, ne jen při remíze (oprava 2. 12. 2026:
+   * „skáče to random, náhodně").
+   *
+   * Dřív vyhrál kterýkoliv kout knihy, když měl o hlas víc - a protože
+   * rozpoznaná řeč je plná přeslechů, stávalo se to pořád. Jenže text se
+   * čte popořadě: místo kousek od toho minulého je mnohem pravděpodobnější
+   * než shoda o dvě stě stran dál. Blízký nález proto dostane přídavek,
+   * vzdálený musí být o to průkaznější.
+   */
   let nejlepsi = -1;
-  let nejvic = 0;
+  let nejvic = -1;
   for (const zacatek of hlasy.keys()) {
-    const soucet = sousedni(zacatek);
-    if (soucet > nejvic) {
-      nejvic = soucet;
+    const hlasu = sousedni(zacatek);
+    const blizko =
+      kolemZnaku !== null && Math.abs(znakNa(zacatek) - kolemZnaku) <= OKNO_ZNAKU;
+    const vaha = hlasu + (blizko ? 2 : 0);
+    if (vaha > nejvic) {
+      nejvic = vaha;
       nejlepsi = zacatek;
-      continue;
-    }
-    if (soucet === nejvic && kolemZnaku !== null && nejlepsi >= 0) {
-      const znakA = index.znaky[Math.min(index.znaky.length - 1, zacatek)] ?? 0;
-      const znakB = index.znaky[Math.min(index.znaky.length - 1, nejlepsi)] ?? 0;
-      if (Math.abs(znakA - kolemZnaku) < Math.abs(znakB - kolemZnaku)) nejlepsi = zacatek;
     }
   }
 
   if (nejlepsi < 0) return null;
 
   return {
-    znak: index.znaky[Math.min(index.znaky.length - 1, nejlepsi)] ?? 0,
-    shoda: Math.min(1, nejvic / trojicCelkem),
+    znak: znakNa(nejlepsi),
+    shoda: Math.min(1, sousedni(nejlepsi) / trojicCelkem),
+    hlasu: sousedni(nejlepsi),
     slovo: nejlepsi,
   };
+}
+
+/**
+ * Má se nálezu věřit? Drží to pohromadě tři podmínky, které musí platit
+ * zároveň - každá sama o sobě jde obejít:
+ *
+ *  - dost slyšených slov (z pár slov se trefí kamkoliv),
+ *  - dost shodných trojic (jedna náhodná shoda nestačí),
+ *  - a buď je to kousek od místa, kde jsme, nebo je důkazů tolik, že to
+ *    vypadá na přetočení jinam.
+ */
+export function verohodny(
+  nalez: Nalez | null,
+  slov: number,
+  ocekavanyZnak: number | null,
+): boolean {
+  if (!nalez) return false;
+  if (slov < SLOV_NEJMENE) return false;
+  if (nalez.hlasu < HLASU_NEJMENE) return false;
+  if (ocekavanyZnak === null) return nalez.hlasu >= HLASU_NA_SKOK;
+  const dalekoOd = Math.abs(nalez.znak - ocekavanyZnak);
+  return dalekoOd <= OKNO_ZNAKU || nalez.hlasu >= HLASU_NA_SKOK;
 }
 
 /** Pod touhle shodou se nálezu nevěří a vodítko zůstane, kde bylo. */

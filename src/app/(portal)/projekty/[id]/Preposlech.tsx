@@ -7,13 +7,21 @@ import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
 import { Rozpoznavac, type StavSluchu } from '@/lib/rozpoznavani';
-import { najdiVKnize, naSlova, postavIndex, SHODA_STACI } from '@/lib/lokalizaceTextu';
+import { najdiVKnize, naSlova, postavIndex, verohodny } from '@/lib/lokalizaceTextu';
+import {
+  oprav as opravVedeni,
+  pozice as poziceVedeni,
+  zacni as zacniVedeni,
+  ztraceno as ztracenoVedeni,
+  type Vedeni,
+} from '@/lib/vedeniPozice';
 import { PanelCteni } from './CteciRezim';
 import {
   mistoZeZnaku,
   naRadky,
   tempoZKotev,
   celkemZnaku,
+  TEMPO_VYCHOZI,
   ukotviStopu,
   ukotviZPortalu,
   znakVCase,
@@ -276,6 +284,12 @@ export function Preposlech({
   const [stavSluchu, setStavSluchu] = useState<StavSluchu>({ druh: 'spi' });
   const [posledniSlova, setPosledniSlova] = useState<string | null>(null);
   const rozpoznavac = useRef<Rozpoznavac | null>(null);
+  /**
+   * JÍZDA VODÍTKA (2. 12. 2026). Nedrží se poloha, ale odkud se vyjelo a jak
+   * rychle se čte - poloha se z toho dopočítá, takže mezi nálezy plyne sama
+   * a nálezy ji jen dorovnávají. Viz lib/vedeniPozice.ts.
+   */
+  const [vedeni, setVedeni] = useState<Vedeni | null>(null);
 
   /** Kde si myslíme, že jsme - pro obsluhu sluchu, která žije mimo render. */
   const znakTedRef = useRef(0);
@@ -2293,6 +2307,8 @@ export function Preposlech({
    * kotva má přednost před názvem souboru: člověk ví líp, kde zrovna je.
    */
   const znakTed = useMemo(() => {
+    // Když sluch něco našel, vede vodítko on - zbytek jsou jen odhady.
+    if (vedeni) return poziceVedeni(vedeni, pozice);
     const syrovy =
       kotvyStopy.length > 0
         ? znakVCase(kotvyStopy, tempo, pozice)
@@ -2302,7 +2318,7 @@ export function Preposlech({
     // Za konec svého úseku vodítko nesmí - u reklam by vjelo do dalšího spotu.
     // O znak zpátky: na samotné hranici už začíná nadpis dalšího spotu.
     return ukotveni?.doZnaku ? Math.min(syrovy, ukotveni.doZnaku - 1) : syrovy;
-  }, [kotvyStopy, ukotveni, tempo, pozice]);
+  }, [vedeni, kotvyStopy, ukotveni, tempo, pozice]);
   const mistoTed = useMemo(() => mistoZeZnaku(radkyTextu, znakTed), [radkyTextu, znakTed]);
   znakTedRef.current = znakTed;
 
@@ -2367,6 +2383,10 @@ export function Preposlech({
    * stát a nevěděl proč. Teď se po jednom klepnutí udělá celá řada a v tom
    * jednom tlačítku je vidět, kde zrovna je.
    */
+  /** Vedení i mimo render - obsluha sluchu běží mimo překreslování. */
+  const vedeniRef = useRef<Vedeni | null>(null);
+  vedeniRef.current = vedeni;
+
   /** Rejstřík a řádky mimo render - obsluha sluchu žije dál než jedno překreslení. */
   const rejstrik = useRef<ReturnType<typeof postavIndex> | null>(null);
   const radkyRef = useRef<RadekTextu[]>([]);
@@ -2382,18 +2402,14 @@ export function Preposlech({
     setPosledniSlova(slova.join(' '));
     const index = rejstrik.current;
     if (!index) return;
-    const nalez = najdiVKnize(index, naSlova(slova.join(' ')), znakTedRef.current);
-    if (!nalez || nalez.shoda < SHODA_STACI) return;
-    const stopa = aktivniRef.current;
-    if (stopa === null) return;
-    setKotvy((s) => {
-      const cizi = s.filter((k) => k.stopa !== stopa);
-      const tato = s
-        .filter((k) => k.stopa === stopa && Math.abs(k.cas - cas) > 2)
-        .concat({ stopa, cas, znak: nalez.znak })
-        .sort((a, b) => a.cas - b.cas)
-        .slice(-5);
-      return [...cizi, ...tato];
+
+    const ocekavany = vedeniRef.current ? poziceVedeni(vedeniRef.current, cas) : null;
+    const nalez = najdiVKnize(index, naSlova(slova.join(' ')), ocekavany);
+    if (!verohodny(nalez, slova.length, ocekavany) || !nalez) return;
+
+    setVedeni((v) => {
+      if (!v) return zacniVedeni(nalez.znak, cas, TEMPO_VYCHOZI);
+      return opravVedeni(v, cas, nalez.znak) ?? v;
     });
   }, []);
 
@@ -3213,6 +3229,14 @@ export function Preposlech({
                   >
                     Čtecí režim
                   </button>
+                )}
+
+                {/* Když se model dvacet vteřin netrefil, vodítko stojí -
+                    a je to napsané. Jet dál by znamenalo dělat, že to čte. */}
+                {sledovat && vedeni && ztracenoVedeni(vedeni, pozice) && (
+                  <span className="text-[11px] font-heading text-solidProgress">
+                    Ztratil jsem se v textu — poslouchám dál
+                  </span>
                 )}
 
                 {/* Co model slyšel. Když vodítko sedí jinde, je z toho hned
