@@ -6,7 +6,7 @@ import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
-import { Rozpoznavac, type StavSluchu } from '@/lib/rozpoznavani';
+import { Rozpoznavac, type Pocty, type StavSluchu } from '@/lib/rozpoznavani';
 import {
   najdiVKnize,
   naSlova,
@@ -306,6 +306,14 @@ export function Preposlech({
    * v okolí - čte se popořadě. Zapíná se, když herec přeskočí jinam.
    */
   const [celaKniha, setCelaKniha] = useState(false);
+  /**
+   * POČITADLA (3. 12. 2026). Když vodítko stojí, vypadá to zvenčí pokaždé
+   * stejně, ať je příčina kdekoliv. Tohle ji ukáže: kolik oken se poslalo
+   * modelu, kolik se jich vrátilo, kolikrát bylo ticho a kolikrát se
+   * zarovnání do textu nechytlo.
+   */
+  const [pocty, setPocty] = useState<Pocty | null>(null);
+  const [nechyceno, setNechyceno] = useState(0);
 
   /**
    * Rejstřík knihy a přepínač celé knihy i mimo render - obsluha sluchu běží
@@ -2468,7 +2476,9 @@ export function Preposlech({
 
       setSledStav((stav) => {
         if (!stav) return stav;
-        const po = slysel(stav, zarovnej(index.slova, stav.slovo, slysena), cas);
+        const kde = zarovnej(index.slova, stav.slovo, slysena);
+        if (!kde) setNechyceno((n) => n + 1);
+        const po = slysel(stav, kde, cas);
         if (po.neuspechu < NEUSPECHU_NA_ZACHRANU || !celaKnihaRef.current) return po;
 
         // Záchrana: herec je někde úplně jinde (druhá kapitola, přeskočil).
@@ -2530,7 +2540,9 @@ export function Preposlech({
      */
     setSledStav(zacniSledovani(slovoZeZnaku(index, znakTedRef.current), 0));
 
-    const novy = new Rozpoznavac(setStavSluchu, slyseno);
+    setPocty(null);
+    setNechyceno(0);
+    const novy = new Rozpoznavac(setStavSluchu, slyseno, setPocty);
     rozpoznavac.current = novy;
     try {
       await novy.zapni(zvuk);
@@ -3340,6 +3352,22 @@ export function Preposlech({
                   </span>
                 )}
 
+                {/* POČITADLA - jediné, podle čeho se dá poznat, kde to vázne.
+                    „poslal 0" = zvuk se neodposlouchává; „vrátil 0" = model
+                    neodpovídá; „prázdných" = model mlčí; „nechyceno" = slyší,
+                    ale v textu to nenachází. */}
+                {sledovat && pocty && (
+                  <span
+                    className="text-[11px] font-body text-muted"
+                    title="Poslal modelu / vrátil / ticho / model vrátil prázdno / nenašlo se v textu"
+                  >
+                    poslal {pocty.poslano} · vrátil {pocty.odpovedi} · ticho{' '}
+                    {pocty.ticho} · prázdných {pocty.prazdnych} · nechyceno{' '}
+                    {nechyceno}
+                    {pocty.bezGpu ? ' · na procesoru' : ''}
+                  </span>
+                )}
+
                 {sledovat && stavSluchu.druh === 'nejde' && (
                   <span className="text-[11px] font-body text-danger" role="alert">
                     {stavSluchu.duvod}
@@ -4058,7 +4086,10 @@ export function Preposlech({
           rolovaniRef={pdfRolovaniRef}
           radky={radkyTextu}
           misto={mistoTed}
-          aktivni={sledovat && textStav === 'hotovo'}
+          /* Dřív tu stálo `textStav === 'hotovo'`. Jenže text se vytěžuje,
+             jen když ještě žádný není - kdo ho měl načtený odjinud, měl
+             sledování zapnuté a vodítko se mu nikdy neukázalo. */
+          aktivni={sledovat && radkyTextu.length > 0}
         />
       )}
 

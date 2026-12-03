@@ -44,6 +44,25 @@ export type StavSluchu =
 
 export type Slyseno = { slova: string[]; cas: number };
 
+/**
+ * KOLIK TOHO PROŠLO (3. 12. 2026: „nefunguje to" - a nebylo z čeho poznat
+ * proč). Když vodítko stojí, můžou za to tři různé věci a zvenčí vypadají
+ * stejně: zvuk se neodposlouchává, model neodpovídá, nebo z něj nelezou
+ * slova. Tohle to rozlišuje, takže se příště nemusí hádat.
+ */
+export type Pocty = {
+  /** Kolik oken se poslalo modelu. */
+  poslano: number;
+  /** Kolik se jich vrátilo. */
+  odpovedi: number;
+  /** Kolikrát byl zvuk tak tichý, že se neposlalo nic. */
+  ticho: number;
+  /** Kolikrát model vrátil prázdno. */
+  prazdnych: number;
+  /** Jede model na procesoru, protože se grafická karta neosvědčila? */
+  bezGpu: boolean;
+};
+
 function zdrojWorkeru(): string {
   return `
 import { pipeline, env } from '${KNIHOVNA}';
@@ -52,6 +71,14 @@ env.useBrowserCache = true;
 
 let prepis = null;
 let delam = false;
+/*
+ * WHISPER NA GRAFICE UMÍ MLČET. Pipeline se postaví, inference projde bez
+ * chyby a vrátí prázdný řetězec - takže navenek všechno „funguje" a jen se
+ * nic neděje. Proto se počítají prázdné odpovědi a po třech za sebou se
+ * model postaví znovu na procesoru. Je pomalejší, ale mluví.
+ */
+let prazdnych = 0;
+let bezGpu = false;
 
 async function priprav() {
   if (prepis) return;
@@ -60,12 +87,14 @@ async function priprav() {
       self.postMessage({ druh: 'stahuje', procenta: Math.round(p.progress) });
     }
   };
-  try {
-    prepis = await pipeline('automatic-speech-recognition', '${MODEL}', {
-      dtype: 'q8', device: 'webgpu', progress_callback: hlas,
-    });
-    return;
-  } catch (e) { void e; }
+  if (!bezGpu) {
+    try {
+      prepis = await pipeline('automatic-speech-recognition', '${MODEL}', {
+        dtype: 'q8', device: 'webgpu', progress_callback: hlas,
+      });
+      return;
+    } catch (e) { void e; bezGpu = true; }
+  }
   prepis = await pipeline('automatic-speech-recognition', '${MODEL}', {
     dtype: 'q8', progress_callback: hlas,
   });
@@ -76,7 +105,7 @@ self.onmessage = async (e) => {
   try {
     if (z.druh === 'priprav') {
       await priprav();
-      self.postMessage({ druh: 'pripraven' });
+      self.postMessage({ druh: 'pripraven', bezGpu });
       return;
     }
     if (z.druh === 'okno') {
@@ -84,7 +113,21 @@ self.onmessage = async (e) => {
       delam = true;
       try {
         const v = await prepis(z.zvuk, { language: 'cs', task: 'transcribe' });
-        self.postMessage({ druh: 'slyseno', text: (v && v.text) || '', cas: z.cas });
+        const text = ((v && v.text) || '').trim();
+        self.postMessage({ druh: 'slyseno', text, cas: z.cas, bezGpu });
+        if (text) {
+          prazdnych = 0;
+        } else {
+          prazdnych += 1;
+          if (prazdnych >= 3 && !bezGpu) {
+            bezGpu = true;
+            prazdnych = 0;
+            prepis = null;
+            self.postMessage({ druh: 'prepinam' });
+            await priprav();
+            self.postMessage({ druh: 'pripraven', bezGpu });
+          }
+        }
       } finally {
         delam = false;
         self.postMessage({ druh: 'volno' });
@@ -112,11 +155,19 @@ export class Rozpoznavac {
   private naplneno = 0;
   private zaneprazdnen = false;
   private naposled = -Infinity;
+  private pocty: Pocty = {
+    poslano: 0, odpovedi: 0, ticho: 0, prazdnych: 0, bezGpu: false,
+  };
 
   constructor(
     private onStav: (stav: StavSluchu) => void,
     private onSlyseno: (s: Slyseno) => void,
+    private onPocty: (p: Pocty) => void = () => undefined,
   ) {}
+
+  private hlas(): void {
+    this.onPocty({ ...this.pocty });
+  }
 
   async zapni(zvuk: HTMLAudioElement): Promise<void> {
     if (this.worker) return;
@@ -129,16 +180,25 @@ export class Rozpoznavac {
 
     worker.onmessage = (e: MessageEvent) => {
       const z = e.data as {
-        druh: string; procenta?: number; duvod?: string; text?: string; cas?: number;
+        druh: string; procenta?: number; duvod?: string;
+        text?: string; cas?: number; bezGpu?: boolean;
       };
       if (z.druh === 'stahuje') this.onStav({ druh: 'stahuje', procenta: z.procenta ?? 0 });
-      else if (z.druh === 'pripraven') this.onStav({ druh: 'poslouchá' });
-      else if (z.druh === 'volno') this.zaneprazdnen = false;
+      else if (z.druh === 'prepinam') this.onStav({ druh: 'stahuje', procenta: 0 });
+      else if (z.druh === 'pripraven') {
+        this.pocty.bezGpu = Boolean(z.bezGpu);
+        this.hlas();
+        this.onStav({ druh: 'poslouchá' });
+      } else if (z.druh === 'volno') this.zaneprazdnen = false;
       else if (z.druh === 'nejde') {
         this.zaneprazdnen = false;
         this.onStav({ druh: 'nejde', duvod: z.duvod ?? 'neznámá chyba' });
       } else if (z.druh === 'slyseno') {
         const slova = (z.text ?? '').split(/\s+/).filter(Boolean);
+        this.pocty.odpovedi += 1;
+        this.pocty.bezGpu = Boolean(z.bezGpu);
+        if (slova.length === 0) this.pocty.prazdnych += 1;
+        this.hlas();
         if (slova.length > 0) this.onSlyseno({ slova, cas: z.cas ?? 0 });
       }
     };
@@ -209,10 +269,22 @@ export class Rozpoznavac {
   private zkusPoslat(cas: number): void {
     if (this.zaneprazdnen || !this.worker) return;
     if (this.naplneno < VZORKOVANI * 1.5) return;
-    if (cas - this.naposled < PRODLEVA_S) return;
-    if (this.tiche()) return;
+    /*
+     * ROZESTUP SE MĚŘÍ HODINAMI, NE ČASEM VE STOPĚ. Když zvukař přetočí
+     * zpátky, `currentTime` klesne a rozdíl vyjde záporný - sledování by
+     * se zaseklo a nikdy už nic neposlalo.
+     */
+    const ted = performance.now() / 1000;
+    if (ted - this.naposled < PRODLEVA_S) return;
+    if (this.tiche()) {
+      this.pocty.ticho += 1;
+      this.hlas();
+      return;
+    }
 
-    this.naposled = cas;
+    this.naposled = ted;
+    this.pocty.poslano += 1;
+    this.hlas();
     this.zaneprazdnen = true;
     const zvuk = this.vyrovnej();
     // `cas` je konec okna: poslední slovo, které model uslyší, zaznělo teď.
