@@ -48,8 +48,17 @@ export function bezTitulu(jmeno: string | null | undefined): string {
   const puvodniPocet = kousky.length;
   // Zepředu: „Mgr. Jan Novák" i „doc. Ing. Jan Novák".
   while (kousky.length > 1 && PRED_JMENEM.has(klic(kousky[0]))) kousky.shift();
-  // Zezadu: „Jan Novák, Ph.D." i „Jan Novák DiS.".
-  while (kousky.length > 1 && ZA_JMENEM.has(klic(kousky[kousky.length - 1]))) kousky.pop();
+  /*
+   * Zezadu: „Jan Novák, Ph.D." i „Jan Novák DiS.".
+   *
+   * VŽDY ZŮSTANOU DVA KUSY, TEDY JMÉNO A PŘÍJMENÍ (oprava 4. 12. 2026).
+   * Některé tituly se píšou stejně jako obyčejné příjmení - „Bc. Eva Dis"
+   * se dřív zkrátilo na „Eva", protože „Dis" sedí na „DiS.". Dokud to platilo
+   * jen pro herce, nikdo takový tu nebyl; od chvíle, kdy se tituly skrývají
+   * u všech lidí, je to otázka času. Titul za jménem je vždycky až třetí kus
+   * v pořadí, takže tahle jediná podmínka to spolehlivě rozsoudí.
+   */
+  while (kousky.length > 2 && ZA_JMENEM.has(klic(kousky[kousky.length - 1]))) kousky.pop();
 
   // Když se nic neodebralo, vrací se PŮVODNÍ ZÁPIS - rozdělování za tečkou
   // je jen pomůcka pro hledání titulů a nesmí nikomu přepsat jméno.

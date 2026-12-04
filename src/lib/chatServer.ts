@@ -4,13 +4,22 @@ import { odkazNaFotku } from '@/lib/fotky';
 import { isInternalRole, vidiProjektyVPriprave } from '@/lib/roles';
 import { jeVPriprave } from '@/lib/stavyProjektu';
 import type { ChatConversation, ChatReaction } from '@/lib/chat';
+import { bezTitulu } from '@/lib/jmena';
 
 // Serverova cast chatu - oddelena od lib/chat.ts, protoze konstanty odtamtud
 // pouziva i klientsky panel a Prisma se do prohlizece dostat nesmi.
 
-/** Jmeno cloveka do seznamu - jmeno, a kdyz chybi, aspon e-mail. */
+/**
+ * Jmeno cloveka do seznamu - jmeno, a kdyz chybi, aspon e-mail.
+ *
+ * BEZ TITULU (zadani 4. 12. 2026: „nezobrazujme ty tituly u lidi. Jen at se
+ * to propisuje na doklady"). Od 15. 9. 2026 to platilo jen u hercu, ted
+ * u vsech: v portalu se jmeno ukazuje jako jmeno a „Mgr." pred nim jen bere
+ * misto. V karte cloveka a ve fakturacnich udajich zustava titul zapsany
+ * tak, jak ho ma - na doklady se proto dostane dal.
+ */
 export function userLabel(user: { name: string | null; email: string }): string {
-  return user.name || user.email;
+  return bezTitulu(user.name) || user.email;
 }
 
 /**

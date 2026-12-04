@@ -11,6 +11,7 @@ import { nactiJazyk } from '@/lib/jazykServer';
 import { odkazNaFotku } from '@/lib/fotky';
 import { formatDatum, prelozit, prelozitKolem } from '@/lib/jazyk';
 import { chybejiciUdaje, POPIS_UDAJE } from '@/lib/chybejiciUdaje';
+import { bezTitulu } from '@/lib/jmena';
 
 // Nazev zalozky se bere podle KODU zalozky, ne podle ceskeho popisku z
 // lib/roles.ts - ten zustava cesky pro zbytek aplikace.
@@ -87,7 +88,8 @@ export default async function UsersAdminPage({
   const rows: UserRow[] = users.map((u) => ({
     id: u.id,
     code: u.code,
-    name: u.name ?? '',
+    // Bez titulu (4. 12. 2026) - v seznamu je jmeno jmenem, titul patri na doklad.
+    name: bezTitulu(u.name),
     email: u.email,
     phone: u.phone,
     roleLabel: prelozit(jazyk, `role.${u.role}`),

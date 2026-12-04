@@ -36,6 +36,7 @@ import { maStudioSRezervacemi } from '@/lib/bookingServer';
 import { maVanocniVyzdobu } from '@/lib/vanoceServer';
 import { zkratkaNaAkci } from '@/lib/akceServer';
 import { VanocniOzdoby } from './components/VanocniOzdoby';
+import { bezTitulu } from '@/lib/jmena';
 
 // Jediné místo, které chrání celou klientskou sekci portálu. Session je
 // zdroj pravdy o tom, kdo je přihlášen a pod jakou firmu (companyId) patří
@@ -240,7 +241,7 @@ export default async function PortalLayout({ children }: { children: React.React
       {/* odznaky: kolik bonusu ceka na schvaleni u odkazu Vykazy (zadani
           15. 9. 2026). Tyka se jen Zuzo-labuzo - zvukar bonusy neschvaluje. */}
       <Topbar
-        userLabel={session.user.name || session.user.email}
+        userLabel={bezTitulu(session.user.name) || session.user.email}
         userPhotoUrl={odkazNaFotku(session.user.id, ucet?.maFotku)}
         items={seStudiem(
           sTabuli(visibleFor(entries, role, kdoPristupy), maTabuli, vychoziLista(entries)),

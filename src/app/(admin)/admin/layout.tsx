@@ -23,6 +23,7 @@ import { countUnread } from '@/lib/notifications';
 import { odkazNaFotku } from '@/lib/fotky';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { JazykProvider } from '@/app/(portal)/components/JazykProvider';
+import { bezTitulu } from '@/lib/jmena';
 
 // Administrace Mediaspace - pristupna jen uctum s roli ADMIN. Middleware
 // (src/middleware.ts) uz neprihlasene/neadminy blokuje na urovni routovani,
@@ -86,7 +87,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     <JazykProvider jazyk={jazyk}>
     <div className="min-h-screen bg-paper">
       <Topbar
-        userLabel={session.user.name || session.user.email}
+        userLabel={bezTitulu(session.user.name) || session.user.email}
         userPhotoUrl={odkazNaFotku(session.user.id, ucet?.maFotku)}
         items={visibleFor(entries, 'ADMIN')}
         itemsMobil={visibleFor(entriesMobil, 'ADMIN')}
