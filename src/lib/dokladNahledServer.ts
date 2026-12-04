@@ -34,6 +34,14 @@ export type RozepsanyDoklad = {
   slevaProcent?: number | null;
   slevaMinor?: number | null;
   slevaPopis?: string | null;
+  /**
+   * LICENCE Z PROJEKTU NA NABÍDCE (zadání 4. 12. 2026). Jen přepínač - které
+   * licence to jsou, rozhoduje projekt, takže se dohledají podle
+   * `caflouProjectId`. V náhledu musí být vidět hned, ne až po uložení,
+   * a hlavně se mají změnit, i když se v editoru přepne projekt.
+   */
+  zobrazitLicence?: boolean | null;
+  caflouProjectId?: string | null;
   items?: {
     description?: string | null;
     quantity?: number | null;
@@ -42,6 +50,27 @@ export type RozepsanyDoklad = {
     vatRate?: number | null;
   }[];
 };
+
+/**
+ * LICENCE PROJEKTU NA DOKLAD (4. 12. 2026). Jeden zdroj pravdy: co je
+ * zaškrtnuté u projektu, to se vytiskne. Doklad si nic neopisuje, takže
+ * se oprava u projektu propíše i do nabídky, která už existuje.
+ *
+ * Bez přepnutí nebo bez projektu se nevrací nic a doklad vypadá jako dřív.
+ */
+export async function licenceProjektu(
+  zobrazit: boolean | null | undefined,
+  caflouProjectId: string | null | undefined,
+): Promise<{ nazev: string; ikona: string | null }[]> {
+  if (!zobrazit || !caflouProjectId) return [];
+  const projekt = await prisma.projectMeta
+    .findUnique({
+      where: { caflouProjectId },
+      select: { licence: { orderBy: { poradi: 'asc' }, select: { nazev: true, ikona: true } } },
+    })
+    .catch(() => null);
+  return (projekt?.licence ?? []).map((l) => ({ nazev: l.nazev, ikona: l.ikona }));
+}
 
 function den(hodnota: string | null | undefined): Date | null {
   if (!hodnota) return null;
@@ -139,6 +168,7 @@ export async function nahledDokladu(
     predmet: rozepsane.subject || null,
     poznamka: rozepsane.note || null,
     projekt: rozepsane.projectName || null,
+    licence: await licenceProjektu(rozepsane.zobrazitLicence, rozepsane.caflouProjectId),
     platba:
       rozepsane.druh === 'FAKTURA' && ucet
         ? {

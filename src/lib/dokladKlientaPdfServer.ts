@@ -53,6 +53,9 @@ export async function pdfDokladuKlienta(
       subject: n.subject,
       note: n.note,
       projectName: n.projectName,
+      // Licence z projektu na nabidce (4. 12. 2026) - viz licenceProjektu.
+      zobrazitLicence: n.zobrazitLicence,
+      caflouProjectId: n.caflouProjectId,
       // Nabídka režim DPH nedrží (na rozdíl od faktury) - bere se výchozí.
       jazyk: n.jazyk === 'EN' ? 'en' : 'cs',
       slevaProcent: n.slevaProcent,

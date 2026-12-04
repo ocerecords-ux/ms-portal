@@ -10,6 +10,7 @@ import { VyberFirmy, type FirmaVolba } from '../../VyberFirmy';
 import { VyberZCeniku } from '../../VyberZCeniku';
 import { NahledDokladu } from '../../NahledDokladu';
 import { SlevaPole } from '../../SlevaPole';
+import { KresbaIkony } from '@/lib/ikonyTypu';
 import {
   CURRENCIES,
   CURRENCY_LABELS,
@@ -79,6 +80,8 @@ type Offer = {
   slevaProcent: number;
   slevaMinor: number;
   slevaPopis: string | null;
+  /** Licence z projektu se mají vytisknout na nabídce (4. 12. 2026). */
+  zobrazitLicence: boolean;
   /**
    * Faktury vystavené z téhle nabídky (zadání 15. 9. 2026: „když bude nabídka
    * na nějakou cenu a my to pak částečně vyfakturujeme"). Můžou být dvě i víc
@@ -163,8 +166,33 @@ export function OfferEditor({
     slevaProcent: offer.slevaProcent ?? 0,
     slevaMinor: offer.slevaMinor ?? 0,
     slevaPopis: offer.slevaPopis ?? '',
+    // Licence z projektu na nabídce (4. 12. 2026) - viz zaškrtávátko níž.
+    zobrazitLicence: offer.zobrazitLicence ?? false,
   });
   const [items, setItems] = useState<Item[]>(offer.items.length > 0 ? offer.items : [emptyItem()]);
+  /**
+   * LICENCE VYBRANÉHO PROJEKTU (4. 12. 2026). Nabídka si je neopisuje, jen
+   * se na ně odkazuje - tady se načítají proto, aby bylo při přípravě vidět,
+   * co se na doklad vytiskne, a to i když se projekt zrovna přepnul.
+   */
+  const [licenceProjektu, setLicenceProjektu] = useState<{ nazev: string; ikona: string | null }[]>([]);
+  useEffect(() => {
+    const projekt = form.caflouProjectId;
+    if (!projekt) {
+      setLicenceProjektu([]);
+      return;
+    }
+    let platne = true;
+    void fetch(`/api/admin/projekty/licence?projekt=${encodeURIComponent(projekt)}`)
+      .then((r) => (r.ok ? r.json() : { licence: [] }))
+      .then((d) => {
+        if (platne) setLicenceProjektu(d.licence ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      platne = false;
+    };
+  }, [form.caflouProjectId]);
   /**
    * NÁZEV SE BERE Z PROJEKTU (zadání 15. 9. 2026: „když tvořím novou nabídku,
    * mohlo by si to taky brát název nabídky z názvu projektu. Pak chci ale
@@ -214,6 +242,10 @@ export function OfferEditor({
     slevaProcent: form.slevaProcent,
     slevaMinor: form.slevaMinor,
     slevaPopis: form.slevaPopis,
+    // Licence si server dohledá podle projektu, posílá se jen přepínač -
+    // náhled se tím změní i při přepnutí projektu, ještě před uložením.
+    zobrazitLicence: form.zobrazitLicence,
+    caflouProjectId: form.caflouProjectId || null,
     items: items.map((i) => ({
       description: i.description,
       quantity: Number(i.quantity) || 0,
@@ -848,6 +880,50 @@ export function OfferEditor({
               className={inputClass}
             />
           </label>
+
+          {/* LICENCE NA NABÍDCE (zadání 4. 12. 2026: „chtěl bych na nabídku
+              někde zaškrtnout licenci a objevila by se s ikonami přímo na
+              nabídce. Podle toho, co zaškrtnu u projektu").
+
+              Jen přepínač - které licence to jsou, rozhoduje projekt. Když
+              se u projektu něco změní, změní se i nabídka, takže není co
+              udržovat na dvou místech. Bez projektu nebo bez zaškrtnutých
+              licencí se tu neukazuje nic, co by lákalo k zaškrtnutí. */}
+          {licenceProjektu.length > 0 && (
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <label className="inline-flex items-center gap-2 text-sm font-body text-ink cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.zobrazitLicence}
+                  disabled={locked}
+                  onChange={(e) => set('zobrazitLicence', e.target.checked)}
+                  className="accent-brand-purple"
+                />
+                {/* Text je tady, ne ve slovníku: lib/jazyk.ts si drží
+                    paralelní překladová dávka a nemá se do něj sahat
+                    z více stran naráz. Až dávka doběhne, přestěhuje se. */}
+                {jazyk === 'en'
+                  ? 'Print the project licences on the offer'
+                  : 'Vytisknout licence z projektu na nabídku'}
+              </label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {licenceProjektu.map((l) => (
+                  <span
+                    key={l.nazev}
+                    className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs font-heading transition-colors ${
+                      form.zobrazitLicence
+                        ? 'border-brand-purple/40 bg-tint text-brand-purple'
+                        : 'border-line bg-field text-muted'
+                    }`}
+                  >
+                    {l.ikona && <KresbaIkony klic={l.ikona} velikost={14} />}
+                    {l.nazev}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           <label className="flex flex-col gap-1.5">
             <span className="text-sm font-body text-ink">{t('nabidka.vystaveno')}</span>
             <DatumPole

@@ -32,6 +32,8 @@ const schema = z.object({
   slevaProcent: z.number().min(0).max(100).optional(),
   slevaMinor: z.number().int().min(0).optional(),
   slevaPopis: z.string().trim().max(200).optional(),
+  // Licence z projektu se maji vytisknout na nabidce (4. 12. 2026).
+  zobrazitLicence: z.boolean().optional(),
   items: z.array(itemSchema).max(100).optional(),
 });
 
@@ -67,6 +69,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (d.slevaProcent !== undefined) data.slevaProcent = d.slevaProcent;
     if (d.slevaMinor !== undefined) data.slevaMinor = d.slevaMinor;
     if (d.slevaPopis !== undefined) data.slevaPopis = d.slevaPopis || null;
+    if (d.zobrazitLicence !== undefined) data.zobrazitLicence = d.zobrazitLicence;
     if (d.caflouProjectId !== undefined) {
       const projekt = await resolveProject(d.caflouProjectId);
       data.caflouProjectId = projekt.caflouProjectId;

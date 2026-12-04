@@ -344,6 +344,24 @@ export class Kresba {
     this.ops.push(`q ${f(w)} 0 0 ${f(h)} ${f(x)} ${f(this.y(top + h))} cm /${name} Do Q`);
   }
 
+  /**
+   * IKONA Z PORTÁLU (4. 12. 2026). Tvary přijdou jako příkazy v mřížce 24×24
+   * s osou y dolů - tak, jak jsou ikony nakreslené (viz lib/pdf/ikonaProPdf).
+   *
+   * Transformace dělá dvě věci naráz: posune kresbu na místo a překlopí osu
+   * y, protože PDF měří zdola a SVG shora. Tloušťka tahu se dělí zvětšením -
+   * jinak by se tah zvětšil s kresbou a v malé velikosti by se slila.
+   */
+  ikona(tvary: string[], x: number, top: number, velikost: number, color: RGB, sirkaTahu = 1.8) {
+    if (tvary.length === 0) return;
+    const zvetseni = velikost / 24;
+    this.ops.push(
+      `q 1 0 0 1 ${f(x)} ${f(this.y(top))} cm ${f(zvetseni)} 0 0 ${f(-zvetseni)} 0 0 cm ` +
+        `${color.join(' ')} RG ${f(sirkaTahu / zvetseni)} w 1 J 1 j ` +
+        `${tvary.join(' ')} S Q`,
+    );
+  }
+
   toBuffer(): Buffer {
     return Buffer.from(this.ops.join('\n'), 'latin1');
   }

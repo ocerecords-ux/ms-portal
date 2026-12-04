@@ -101,6 +101,8 @@ export default async function NovaNabidkaPage({
         slevaProcent: 0,
         slevaMinor: 0,
         slevaPopis: null,
+        // Nová nabídka licence netiskne, dokud se to nezaškrtne (4. 12. 2026).
+        zobrazitLicence: false,
         // Nova nabidka zadnou fakturu jeste nema.
         faktury: [],
         items: [],

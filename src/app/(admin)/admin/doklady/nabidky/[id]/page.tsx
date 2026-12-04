@@ -113,6 +113,8 @@ export default async function OfferDetailPage({
           slevaProcent: offer.slevaProcent,
           slevaMinor: offer.slevaMinor,
           slevaPopis: offer.slevaPopis,
+          // Licence z projektu na nabídce (4. 12. 2026).
+          zobrazitLicence: offer.zobrazitLicence,
           items: offer.items.map((i) => ({
             description: i.description,
             quantity: i.quantity,

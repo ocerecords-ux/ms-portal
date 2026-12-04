@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db';
 import { computeTotals, formatAddress, formatMoney } from '@/lib/doklady';
 import { OfferApproval } from './OfferApproval';
 import { nactiJazyk } from '@/lib/jazykServer';
+import { KresbaIkony } from '@/lib/ikonyTypu';
 import { formatDatum, prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
 
 // Nabidka pro klienta (zadani 6. 9. 2026). Verejna stranka - klient sem prijde
@@ -48,6 +49,25 @@ export default async function PublicOfferPage({ params }: { params: { token: str
         })
       : null;
   const manazer = offer.odeslal ?? meta?.manager ?? null;
+
+  /**
+   * LICENCE Z PROJEKTU (zadání 4. 12. 2026: „chtěl bych na nabídku někde
+   * zaškrtnout licenci a objevila by se s ikonami přímo na nabídce. Podle
+   * toho, co zaškrtnu u projektu").
+   *
+   * Nabídka si je neopisuje - drží jen přepínač a seznam se bere z projektu.
+   * Oprava u projektu se tím propíše i do nabídky, která už je u klienta.
+   */
+  const licence =
+    offer.zobrazitLicence && offer.caflouProjectId
+      ? await prisma.projectMeta
+          .findUnique({
+            where: { caflouProjectId: offer.caflouProjectId },
+            select: { licence: { orderBy: { poradi: 'asc' }, select: { nazev: true, ikona: true } } },
+          })
+          .then((p) => p?.licence ?? [])
+          .catch(() => [])
+      : [];
 
   return (
     <main className="min-h-screen bg-paper">
@@ -154,6 +174,27 @@ export default async function PublicOfferPage({ params }: { params: { token: str
               </p>
             </div>
           </div>
+
+          {/* LICENCE (4. 12. 2026) - nad cenami, protože patří k tomu, co se
+              nabízí, ne k částkám. Když u projektu žádné nejsou nebo se
+              netisknou, nevykreslí se tu nic. */}
+          {licence.length > 0 && (
+            <div className="px-6 sm:px-8 pb-5 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-heading uppercase tracking-wide text-muted">
+                {/* Text lokálně - viz poznámka v OfferEditoru. */}
+                {jazyk === 'en' ? 'Licence' : 'Licence'}
+              </span>
+              {licence.map((l) => (
+                <span
+                  key={l.nazev}
+                  className="inline-flex items-center gap-1.5 rounded-pill border border-brand-purple/30 bg-tint px-3 py-1 text-sm font-heading text-brand-purple"
+                >
+                  {l.ikona && <KresbaIkony klic={l.ikona} velikost={16} />}
+                  {l.nazev}
+                </span>
+              ))}
+            </div>
+          )}
 
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-collapse">

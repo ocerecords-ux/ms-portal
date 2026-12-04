@@ -2166,6 +2166,15 @@ model Offer {
   /// Co se na dokladu vytiskne vedle slevy, napr. „Sleva za objem".
   slevaPopis   String?
 
+  /// LICENCE NA NABIDCE (zadani 4. 12. 2026: „chtel bych na nabidku nekde
+  /// zaskrtnout licenci a objevila by se s ikonami primo na nabidce. Podle
+  /// toho, co zaskrtnu u projektu").
+  ///
+  /// Jen prepinac, zadny vlastni seznam: ktere licence to jsou, rika projekt
+  /// (ProjectMeta.licence). Kdyz se u projektu licence zmeni, zmeni se
+  /// i nabidka - jeden zdroj pravdy a neni co udrzovat na dvou mistech.
+  zobrazitLicence Boolean @default(false)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

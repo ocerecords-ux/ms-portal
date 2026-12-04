@@ -16,6 +16,7 @@ import {
   type RGB,
 } from '@/lib/pdf/kreslitko';
 import { computeTotals } from '@/lib/doklady';
+import { tvaryIkony } from '@/lib/pdf/ikonaProPdf';
 import { countryName, kodZeme } from '@/lib/countries';
 import { qrModuly, spdRetezec } from '@/lib/pdf/qrPlatba';
 
@@ -127,6 +128,12 @@ export type DokladData = {
   predmet?: string | null;
   poznamka?: string | null;
   projekt?: string | null;
+  /**
+   * LICENCE Z PROJEKTU (zadání 4. 12. 2026: „chtěl bych na nabídku někde
+   * zaškrtnout licenci a objevila by se s ikonami přímo na nabídce. Podle
+   * toho, co zaškrtnu u projektu"). Prázdné = na dokladu o licencích nic.
+   */
+  licence?: { nazev: string; ikona?: string | null }[] | null;
   platba?: PlatebniUdaje | null;
   rezimDph: RezimDph;
   jazyk: 'cs' | 'en';
@@ -156,6 +163,7 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     vs: 'VARIABILNÍ SYMBOL',
     predmet: 'PŘEDMĚT',
     projekt: 'PROJEKT',
+    licence: 'LICENCE',
     popis: 'POPIS',
     mnozstvi: 'MNOŽSTVÍ',
     cena: 'J. CENA',
@@ -197,6 +205,7 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     vs: 'VARIABLE SYMBOL',
     predmet: 'SUBJECT',
     projekt: 'PROJECT',
+    licence: 'LICENCE',
     popis: 'DESCRIPTION',
     mnozstvi: 'QUANTITY',
     cena: 'UNIT PRICE',
@@ -404,6 +413,65 @@ function pruhUdaju(c: Kresba, data: DokladData, s: Slova, vrch: number): number 
   });
 
   return vrch + vyska;
+}
+
+/** Výška řádku s licencemi - podle něj se posune zbytek dokladu. */
+const LICENCE_IKONA = 14;
+const LICENCE_VYSKA = 22;
+const LICENCE_MEZERA = 10;
+
+/**
+ * LICENCE S IKONAMI (zadání 4. 12. 2026). Pilulka = ikona a za ní název,
+ * vedle sebe v řádku; když se nevejdou, pokračují na dalším.
+ *
+ * Kreslí se NAD tabulku položek, pod předmět a projekt: licence patří
+ * k tomu, co se nabízí, ne k cenám, a nahoře je přečte i ten, kdo doklad
+ * jen prolétne. Doklad bez licencí se nemění ani o bod.
+ */
+function licence(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
+  const seznam = (data.licence ?? []).filter((l) => l.nazev?.trim());
+  if (seznam.length === 0) return vrch;
+
+  let y = vrch + 20;
+  popisek(c, s.licence, LEFT, y);
+  y += 6;
+
+  let x = LEFT;
+  for (const polozka of seznam) {
+    const tvary = tvaryIkony(polozka.ikona);
+    const nazev = polozka.nazev.trim();
+    const sirkaTextu = textWidth(FONT_REGULAR, nazev, 10);
+    const sirka = 12 + (tvary.length > 0 ? LICENCE_IKONA + 6 : 0) + sirkaTextu + 12;
+
+    // Co se do řádku nevejde, jde na další - bez tohohle by delší seznam
+    // utekl za okraj stránky.
+    if (x > LEFT && x + sirka > RIGHT) {
+      x = LEFT;
+      y += LICENCE_VYSKA + 6;
+    }
+
+    c.fillRound(x, y, sirka, LICENCE_VYSKA, LICENCE_VYSKA / 2, LICENCE_VYSKA / 2, TINT);
+    c.strokeRound(x, y, sirka, LICENCE_VYSKA, LICENCE_VYSKA / 2, LICENCE_VYSKA / 2, BORDER, 0.6);
+
+    let kurzor = x + 12;
+    if (tvary.length > 0) {
+      c.ikona(tvary, kurzor, y + (LICENCE_VYSKA - LICENCE_IKONA) / 2, LICENCE_IKONA, PURPLE, 1.6);
+      kurzor += LICENCE_IKONA + 6;
+    }
+    c.text(
+      FONT_REGULAR,
+      'FR',
+      nazev,
+      10,
+      kurzor,
+      y + LICENCE_VYSKA / 2 + capHeight(FONT_REGULAR, 10) / 2,
+      INK,
+    );
+
+    x += sirka + LICENCE_MEZERA;
+  }
+
+  return y + LICENCE_VYSKA;
 }
 
 /** Hlavička tabulky položek. Opakuje se na každé stránce. */
@@ -700,6 +768,8 @@ export function renderDokladPdf(data: DokladData): Buffer {
     }
     y = nejnizsi;
   }
+
+  y = licence(c, data, s, y);
 
   y = hlavickaTabulky(c, s, y + 20, sDph);
 
