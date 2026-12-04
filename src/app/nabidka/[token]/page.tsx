@@ -4,6 +4,7 @@ import { computeTotals, formatAddress, formatMoney } from '@/lib/doklady';
 import { OfferApproval } from './OfferApproval';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { KresbaIkony } from '@/lib/ikonyTypu';
+import { nactiLicenceProjektu } from '@/lib/licenceProjektuServer';
 import { formatDatum, prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
 
 // Nabidka pro klienta (zadani 6. 9. 2026). Verejna stranka - klient sem prijde
@@ -58,16 +59,9 @@ export default async function PublicOfferPage({ params }: { params: { token: str
    * Nabídka si je neopisuje - drží jen přepínač a seznam se bere z projektu.
    * Oprava u projektu se tím propíše i do nabídky, která už je u klienta.
    */
-  const licence =
-    offer.zobrazitLicence && offer.caflouProjectId
-      ? await prisma.projectMeta
-          .findUnique({
-            where: { caflouProjectId: offer.caflouProjectId },
-            select: { licence: { orderBy: { poradi: 'asc' }, select: { nazev: true, ikona: true } } },
-          })
-          .then((p) => p?.licence ?? [])
-          .catch(() => [])
-      : [];
+  const licence = offer.zobrazitLicence
+    ? await nactiLicenceProjektu(offer.caflouProjectId)
+    : [];
 
   return (
     <main className="min-h-screen bg-paper">

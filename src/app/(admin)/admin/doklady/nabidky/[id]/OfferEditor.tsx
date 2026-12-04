@@ -887,15 +887,19 @@ export function OfferEditor({
 
               Jen přepínač - které licence to jsou, rozhoduje projekt. Když
               se u projektu něco změní, změní se i nabídka, takže není co
-              udržovat na dvou místech. Bez projektu nebo bez zaškrtnutých
-              licencí se tu neukazuje nic, co by lákalo k zaškrtnutí. */}
-          {licenceProjektu.length > 0 && (
+              udržovat na dvou místech.
+
+              UKAZUJE SE VŽDYCKY, I KDYŽ PROJEKT ŽÁDNÉ LICENCE NEMÁ (oprava
+              4. 12. 2026: „nikde na nabídce se to nepropsalo"). Dřív se celý
+              blok schoval a nebylo kde zaškrtnout ani proč - teď je vidět
+              rovnou, že chybí zaškrtnutí u projektu, a kde se dělá. */}
+          {form.caflouProjectId && (
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label className="inline-flex items-center gap-2 text-sm font-body text-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.zobrazitLicence}
-                  disabled={locked}
+                  disabled={locked || licenceProjektu.length === 0}
                   onChange={(e) => set('zobrazitLicence', e.target.checked)}
                   className="accent-brand-purple"
                 />
@@ -906,21 +910,29 @@ export function OfferEditor({
                   ? 'Print the project licences on the offer'
                   : 'Vytisknout licence z projektu na nabídku'}
               </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {licenceProjektu.map((l) => (
-                  <span
-                    key={l.nazev}
-                    className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs font-heading transition-colors ${
-                      form.zobrazitLicence
-                        ? 'border-brand-purple/40 bg-tint text-brand-purple'
-                        : 'border-line bg-field text-muted'
-                    }`}
-                  >
-                    {l.ikona && <KresbaIkony klic={l.ikona} velikost={14} />}
-                    {l.nazev}
-                  </span>
-                ))}
-              </div>
+              {licenceProjektu.length > 0 ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {licenceProjektu.map((l) => (
+                    <span
+                      key={l.nazev}
+                      className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs font-heading transition-colors ${
+                        form.zobrazitLicence
+                          ? 'border-brand-purple/40 bg-tint text-brand-purple'
+                          : 'border-line bg-field text-muted'
+                      }`}
+                    >
+                      {l.ikona && <KresbaIkony klic={l.ikona} velikost={14} />}
+                      {l.nazev}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="m-0 text-xs font-body text-muted">
+                  {jazyk === 'en'
+                    ? 'This project has no licences ticked — tick them on the project card or on its outputs.'
+                    : 'Tenhle projekt nemá zaškrtnuté žádné licence — zaškrtni je na kartě projektu nebo u jeho výstupů.'}
+                </p>
+              )}
             </div>
           )}
 
