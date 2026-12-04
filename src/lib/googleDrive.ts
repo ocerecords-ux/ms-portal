@@ -312,32 +312,40 @@ export async function vytvorSlozkuProjektu(
      *
      * Proto se tu nejdřív hledá a zakládá se jen to, co opravdu chybí.
      */
-    const hledani = new URLSearchParams({
-      q:
-        `name = '${cistyNazev.replace(/'/g, "\\'")}' and ` +
-        `mimeType = 'application/vnd.google-apps.folder' and ` +
-        `'${rodicId}' in parents and trashed = false`,
-      fields: 'files(id,webViewLink)',
-      pageSize: '1',
-      supportsAllDrives: 'true',
-      includeItemsFromAllDrives: 'true',
+    const stejneNazvu = async (): Promise<
+      { id: string; webViewLink?: string; createdTime?: string }[] | null
+    > => {
+      const dotaz = new URLSearchParams({
+        q:
+          `name = '${cistyNazev.replace(/'/g, "\\'")}' and ` +
+          `mimeType = 'application/vnd.google-apps.folder' and ` +
+          `'${rodicId}' in parents and trashed = false`,
+        fields: 'files(id,webViewLink,createdTime)',
+        orderBy: 'createdTime',
+        pageSize: '10',
+        supportsAllDrives: 'true',
+        includeItemsFromAllDrives: 'true',
+      });
+      const odpoved = await fetch(`${DRIVE_API}/files?${dotaz.toString()}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!odpoved.ok) return null;
+      const nalez = (await odpoved.json()) as {
+        files?: { id?: string; webViewLink?: string; createdTime?: string }[];
+      };
+      return (nalez.files ?? []).filter(
+        (f): f is { id: string; webViewLink?: string; createdTime?: string } => Boolean(f.id),
+      );
+    };
+
+    const odkaz = (f: { id: string; webViewLink?: string }) => ({
+      id: f.id,
+      url: f.webViewLink || `https://drive.google.com/drive/folders/${f.id}`,
     });
-    const uz = await fetch(`${DRIVE_API}/files?${hledani.toString()}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      cache: 'no-store',
-    });
-    if (uz.ok) {
-      const nalez = (await uz.json()) as { files?: { id?: string; webViewLink?: string }[] };
-      const stavajici = nalez.files?.[0];
-      if (stavajici?.id) {
-        return {
-          id: stavajici.id,
-          url:
-            stavajici.webViewLink ||
-            `https://drive.google.com/drive/folders/${stavajici.id}`,
-        };
-      }
-    }
+
+    const uz = await stejneNazvu();
+    if (uz && uz.length > 0) return odkaz(uz[0]);
     // Když hledání selže, založí se naslepo jako dřív: přijít kvůli tomu
     // o složku projektu by bylo horší než ji mít dvakrát.
 
@@ -364,7 +372,35 @@ export async function vytvorSlozkuProjektu(
 
     const data = (await res.json()) as { id?: string; webViewLink?: string };
     if (!data.id) return { chyba: 'Google Disk nevrátil ID nové složky.' };
-    return { id: data.id, url: data.webViewLink || `https://drive.google.com/drive/folders/${data.id}` };
+    const nase = data.id;
+
+    /*
+     * A JEŠTĚ JEDNOU SE PODÍVÁME. Hledání nahoře chytí opakovaný pokus, ale
+     * ne dva SOUBĚŽNÉ: obě volání se podívají, obě nic nenajdou a obě složku
+     * založí. Proto se po založení počítá znovu - a když jich je tam víc,
+     * platí ta NEJSTARŠÍ a tahle se uklidí do koše.
+     *
+     * Do koše se smí jen složka, kterou jsme právě sami vyrobili a nikdo do
+     * ní nestihl nic dát. Cizí složky se nikdy nemažou - a i tak je to koš,
+     * ne nenávratné smazání.
+     */
+    const po = await stejneNazvu();
+    if (po && po.length > 1) {
+      const nejstarsi = po[0];
+      if (nejstarsi.id !== nase) {
+        await fetch(`${DRIVE_API}/files/${nase}?supportsAllDrives=true`, {
+          method: 'PATCH',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ trashed: true }),
+        }).catch(() => undefined);
+        console.warn(
+          `Složka „${cistyNazev}" vznikla dvakrát naráz; nechávám tu starší a svou dávám do koše.`,
+        );
+        return odkaz(nejstarsi);
+      }
+    }
+
+    return odkaz({ id: nase, webViewLink: data.webViewLink });
   } catch (err) {
     console.error('Zalozeni slozky na Disku spadlo:', err);
     return { chyba: 'Složku na Disku se nepodařilo založit.' };
