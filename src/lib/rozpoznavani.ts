@@ -45,6 +45,58 @@ export type StavSluchu =
 export type Slyseno = { slova: string[]; cas: number };
 
 /**
+ * ODKUD SE POSLOUCHÁ (zadání 4. 12. 2026: „zkusme, ať to bere zvuk default
+ * z výstupu počítače").
+ *
+ * Do teď to uměl jen přehrávač v portálu - WebAudio si odbočilo zvuk přímo
+ * z `<audio>` na stránce. To je úzké hrdlo: kdo si stopu pustí v Cubase nebo
+ * ve Finderu, nebo kdo natáčí naživo, nemá šanci.
+ *
+ * `vstup` je proto to samé, co dělá kolegův BookReader: čte zvukový VSTUP
+ * počítače. Prohlížeč na macOS neumí odposlechnout výstup přímo - musí vést
+ * přes vstupní zařízení. Buď je to Apollo (při natáčení přesně to, co je
+ * potřeba), nebo virtuální zařízení BlackHole / Loopback, do kterého se
+ * výstup počítače pustí.
+ */
+export type Zdroj =
+  | { druh: 'prehravac'; prvek: HTMLAudioElement }
+  | { druh: 'vstup'; deviceId?: string };
+
+/**
+ * Zvukové vstupy počítače. Názvy prohlížeč vydá, teprve když člověk jednou
+ * povolí mikrofon - bez povolení je seznam bezejmenný a k ničemu.
+ */
+export async function vstupyZvuku(): Promise<{ id: string; nazev: string }[]> {
+  const media = navigator.mediaDevices;
+  if (!media?.enumerateDevices) return [];
+  try {
+    const proud = await media.getUserMedia({ audio: true });
+    proud.getTracks().forEach((t) => t.stop());
+  } catch {
+    // Bez povolení se aspoň zkusí vypsat, co jde.
+  }
+  const vse = await media.enumerateDevices();
+  return vse
+    .filter((d) => d.kind === 'audioinput')
+    .map((d, i) => ({ id: d.deviceId, nazev: d.label || `Vstup ${i + 1}` }));
+}
+
+/**
+ * Které zařízení nabídnout samo od sebe. Výstup počítače se dá odposlechnout
+ * jen přes smyčku, takže ta má přednost; po ní zvukovka, a teprve nakonec
+ * cokoliv ostatního (vestavěný mikrofon je poslední možnost - slyší i to,
+ * co si člověk povídá v místnosti).
+ */
+export function vyberVstup(vstupy: { id: string; nazev: string }[]): string | undefined {
+  const podle = (vzor: RegExp) => vstupy.find((v) => vzor.test(v.nazev))?.id;
+  return (
+    podle(/blackhole|loopback|soundflower|virtual|smy[cč]k|aggregate|multi-?output/i) ??
+    podle(/universal audio|apollo|uad/i) ??
+    vstupy[0]?.id
+  );
+}
+
+/**
  * KOLIK TOHO PROŠLO (3. 12. 2026: „nefunguje to" - a nebylo z čeho poznat
  * proč). Když vodítko stojí, můžou za to tři různé věci a zvenčí vypadají
  * stejně: zvuk se neodposlouchává, model neodpovídá, nebo z něj nelezou
@@ -61,6 +113,12 @@ export type Pocty = {
   prazdnych: number;
   /** Jede model na procesoru, protože se grafická karta neosvědčila? */
   bezGpu: boolean;
+  /**
+   * Jak hlasitý zvuk právě přichází, 0-1. Tohle je ta první otázka, kterou
+   * je potřeba umět zodpovědět: přichází vůbec něco? Dokud tu stojí nula,
+   * nemá smysl řešit model ani text.
+   */
+  hlasitost: number;
 };
 
 function zdrojWorkeru(): string {
@@ -155,9 +213,12 @@ export class Rozpoznavac {
   private naplneno = 0;
   private zaneprazdnen = false;
   private naposled = -Infinity;
+  private proud: MediaStream | null = null;
   private pocty: Pocty = {
-    poslano: 0, odpovedi: 0, ticho: 0, prazdnych: 0, bezGpu: false,
+    poslano: 0, odpovedi: 0, ticho: 0, prazdnych: 0, bezGpu: false, hlasitost: 0,
   };
+  /** Hlasitost se hlásí jen pár krát za vteřinu - ne šedesátkrát. */
+  private hlasitostNaposled = 0;
 
   constructor(
     private onStav: (stav: StavSluchu) => void,
@@ -169,7 +230,7 @@ export class Rozpoznavac {
     this.onPocty({ ...this.pocty });
   }
 
-  async zapni(zvuk: HTMLAudioElement): Promise<void> {
+  async zapni(zdroj: Zdroj): Promise<void> {
     if (this.worker) return;
 
     this.adresa = URL.createObjectURL(
@@ -214,12 +275,36 @@ export class Rozpoznavac {
     this.kontext = kontext;
     if (kontext.state === 'suspended') await kontext.resume();
 
-    let zdroj = zdrojeElementu.get(zvuk);
-    if (!zdroj) {
-      zdroj = kontext.createMediaElementSource(zvuk);
-      zdrojeElementu.set(zvuk, zdroj);
+    let vstup: AudioNode;
+    if (zdroj.druh === 'prehravac') {
+      let odbocka = zdrojeElementu.get(zdroj.prvek);
+      if (!odbocka) {
+        odbocka = kontext.createMediaElementSource(zdroj.prvek);
+        zdrojeElementu.set(zdroj.prvek, odbocka);
+      }
+      // ZVUK MUSÍ DÁL DO REPRODUKTORŮ - odbočka ho z elementu odkloní.
+      odbocka.connect(kontext.destination);
+      vstup = odbocka;
+    } else {
+      /*
+       * Vstup z počítače. Úpravy zvuku se vypínají: potlačení ozvěny a
+       * automatická hlasitost jsou dělané na hovor přes mikrofon a čtenou
+       * řeč z monitorů by zdeformovaly.
+       *
+       * Na výstup se NEPŘIPOJUJE - to by při poslechu z mikrofonu vyrobilo
+       * zpětnou vazbu a při smyčce by se zvuk zdvojil.
+       */
+      const proud = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: zdroj.deviceId ? { exact: zdroj.deviceId } : undefined,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+      });
+      this.proud = proud;
+      vstup = kontext.createMediaStreamSource(proud);
     }
-    zdroj.connect(kontext.destination);
 
     const uzel = kontext.createScriptProcessor(4096, 1, 1);
     this.uzel = uzel;
@@ -227,10 +312,11 @@ export class Rozpoznavac {
     uzel.onaudioprocess = (e) => {
       const kus = prevzorkuj(e.inputBuffer.getChannelData(0), kontext.sampleRate, VZORKOVANI);
       this.pridej(kus);
-      this.zkusPoslat(zvuk.currentTime);
+      this.zmerHlasitost(kus);
+      this.zkusPoslat();
     };
 
-    zdroj.connect(uzel);
+    vstup.connect(uzel);
     // Bez připojeného výstupu ScriptProcessor v některých prohlížečích data
     // vůbec nedostane. Hlasitost nuly, takže to nikde nezazní.
     const ticho = kontext.createGain();
@@ -266,7 +352,21 @@ export class Rozpoznavac {
     return kolik === 0 || Math.sqrt(soucet / kolik) < TICHO;
   }
 
-  private zkusPoslat(cas: number): void {
+  /** Hlasitost přicházejícího zvuku - ať je vidět, že vůbec něco chodí. */
+  private zmerHlasitost(kus: Float32Array): void {
+    let soucet = 0;
+    for (let i = 0; i < kus.length; i += 1) soucet += kus[i] * kus[i];
+    const ted = performance.now();
+    const hlasitost = Math.sqrt(soucet / Math.max(1, kus.length));
+    // Špička z posledních chvil, ne okamžitá hodnota - mezi slovy je ticho
+    // a ukazatel by poskakoval mezi nulou a maximem.
+    this.pocty.hlasitost = Math.max(this.pocty.hlasitost * 0.8, hlasitost);
+    if (ted - this.hlasitostNaposled < 250) return;
+    this.hlasitostNaposled = ted;
+    this.hlas();
+  }
+
+  private zkusPoslat(): void {
     if (this.zaneprazdnen || !this.worker) return;
     if (this.naplneno < VZORKOVANI * 1.5) return;
     /*
@@ -287,8 +387,12 @@ export class Rozpoznavac {
     this.hlas();
     this.zaneprazdnen = true;
     const zvuk = this.vyrovnej();
-    // `cas` je konec okna: poslední slovo, které model uslyší, zaznělo teď.
-    this.worker.postMessage({ druh: 'okno', zvuk, cas }, [zvuk.buffer]);
+    /*
+     * `cas` je konec okna: poslední slovo, které model uslyší, zaznělo teď.
+     * Měří se HODINAMI, ne časem ve stopě - pravidla sledování z něj počítají
+     * jen rozdíly a u živého vstupu žádná stopa není.
+     */
+    this.worker.postMessage({ druh: 'okno', zvuk, cas: ted }, [zvuk.buffer]);
   }
 
   vypni(): void {
@@ -297,7 +401,10 @@ export class Rozpoznavac {
       this.uzel.disconnect();
       this.uzel = null;
     }
-    // Zdroj se schválně neodpojuje od výstupu - jinak by přehrávač oněměl.
+    this.proud?.getTracks().forEach((t) => t.stop());
+    this.proud = null;
+    // Odbočka z přehrávače se schválně neodpojuje od výstupu - jinak by
+    // přehrávač oněměl.
     void this.kontext?.close().catch(() => undefined);
     this.kontext = null;
     this.worker?.terminate();

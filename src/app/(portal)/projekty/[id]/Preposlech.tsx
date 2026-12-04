@@ -6,7 +6,14 @@ import { kodJazyka } from '@/lib/jazyk';
 import { nactiPdfJs, nastavPdfWorker } from '@/lib/pdfJs';
 import { VoditkoVPdf } from './VoditkoVPdf';
 import { TextZPortalu } from './TextZPortalu';
-import { Rozpoznavac, type Pocty, type StavSluchu } from '@/lib/rozpoznavani';
+import {
+  Rozpoznavac,
+  vstupyZvuku,
+  vyberVstup,
+  type Pocty,
+  type StavSluchu,
+  type Zdroj,
+} from '@/lib/rozpoznavani';
 import {
   najdiVKnize,
   naSlova,
@@ -314,6 +321,13 @@ export function Preposlech({
    */
   const [pocty, setPocty] = useState<Pocty | null>(null);
   const [nechyceno, setNechyceno] = useState(0);
+  /**
+   * ODKUD SE POSLOUCHÁ (zadání 4. 12. 2026: „zkusme, ať to bere zvuk default
+   * z výstupu počítače"). `null` = přehrávač v portálu, jinak ID zvukového
+   * vstupu. Výchozí je vstup z počítače - viz `vyberVstup`.
+   */
+  const [vstupy, setVstupy] = useState<{ id: string; nazev: string }[]>([]);
+  const [zdrojZvuku, setZdrojZvuku] = useState<string | null>(null);
 
   /**
    * Rejstřík knihy a přepínač celé knihy i mimo render - obsluha sluchu běží
@@ -2411,8 +2425,8 @@ export function Preposlech({
     while (kde < i.prvniSlovo.length && i.prvniSlovo[kde] < 0) kde += 1;
     const slovo = i.prvniSlovo[kde];
     if (slovo === undefined || slovo < 0) return;
-    const cas = audioRef.current?.currentTime ?? pozice;
-    setSledStav(zacniSledovani(slovo, Number.isFinite(cas) ? cas : 0));
+    // Hodinami, ne časem ve stopě - stejně jako rozpoznávání (lib/rozpoznavani).
+    setSledStav(zacniSledovani(slovo, performance.now() / 1000));
   }
 
   /**
@@ -2522,10 +2536,39 @@ export function Preposlech({
       return;
     }
 
-    const zvuk = audioRef.current;
-    if (!zvuk) {
-      setStavSluchu({ druh: 'nejde', duvod: 'Přehrávač není připravený.' });
-      return;
+    /*
+     * ZDROJ ZVUKU. Výchozí je vstup z počítače - prohlížeč na macOS neumí
+     * odposlechnout výstup přímo, musí přes vstupní zařízení (Apollo, nebo
+     * smyčka BlackHole/Loopback). Seznam se načítá až tady, protože názvy
+     * zařízení prohlížeč vydá teprve po povolení mikrofonu, a o to se má
+     * říct až ve chvíli, kdy to člověk sám zapnul.
+     */
+    let zdroj: Zdroj;
+    if (zdrojZvuku === 'prehravac') {
+      const zvuk = audioRef.current;
+      if (!zvuk) {
+        setStavSluchu({ druh: 'nejde', duvod: 'Přehrávač není připravený.' });
+        return;
+      }
+      zdroj = { druh: 'prehravac', prvek: zvuk };
+    } else {
+      let seznam = vstupy;
+      if (seznam.length === 0) {
+        seznam = await vstupyZvuku().catch(() => []);
+        setVstupy(seznam);
+      }
+      const id = zdrojZvuku ?? vyberVstup(seznam);
+      if (!id) {
+        setStavSluchu({
+          druh: 'nejde',
+          duvod:
+            'Nenašel jsem žádný zvukový vstup. Buď povol prohlížeči mikrofon, ' +
+            'nebo přepni zdroj na přehrávač v portálu.',
+        });
+        return;
+      }
+      setZdrojZvuku(id);
+      zdroj = { druh: 'vstup', deviceId: id };
     }
 
     // Rejstřík k hledání se postaví tady a drží se, dokud sledování běží -
@@ -2545,7 +2588,7 @@ export function Preposlech({
     const novy = new Rozpoznavac(setStavSluchu, slyseno, setPocty);
     rozpoznavac.current = novy;
     try {
-      await novy.zapni(zvuk);
+      await novy.zapni(zdroj);
     } catch (err) {
       setStavSluchu({
         druh: 'nejde',
@@ -3366,6 +3409,40 @@ export function Preposlech({
                     {nechyceno}
                     {pocty.bezGpu ? ' · na procesoru' : ''}
                   </span>
+                )}
+
+                {/* PŘICHÁZÍ VŮBEC ZVUK? První otázka, kterou je potřeba umět
+                    zodpovědět. Dokud se proužek nehýbe, nemá smysl řešit
+                    model ani text - zvuk prostě nedorazil. */}
+                {sledovat && pocty && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-heading text-muted">
+                    <span className="relative block h-1.5 w-16 rounded-pill bg-field overflow-hidden">
+                      <span
+                        className="absolute inset-y-0 left-0 rounded-pill bg-brand-green transition-[width] duration-150"
+                        style={{ width: `${Math.min(100, pocty.hlasitost * 400)}%` }}
+                      />
+                    </span>
+                    {pocty.hlasitost < 0.002 ? 'ticho' : 'slyším zvuk'}
+                  </span>
+                )}
+
+                {/* ODKUD POSLOUCHAT. Výchozí je vstup z počítače (Apollo nebo
+                    smyčka) - prohlížeč výstup odposlechnout neumí. Přehrávač
+                    v portálu zůstává jako druhá možnost. */}
+                {sledovat && (
+                  <select
+                    value={zdrojZvuku ?? ''}
+                    onChange={(e) => setZdrojZvuku(e.target.value || null)}
+                    title="Odkud se poslouchá. Výstup počítače jde odposlechnout jen přes smyčku (BlackHole, Loopback) nebo přes zvukovku."
+                    className="rounded-pill border border-line bg-surface px-2 py-1 text-[11px] font-heading text-muted max-w-[200px]"
+                  >
+                    <option value="prehravac">Přehrávač v portálu</option>
+                    {vstupy.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.nazev}
+                      </option>
+                    ))}
+                  </select>
                 )}
 
                 {sledovat && stavSluchu.druh === 'nejde' && (
