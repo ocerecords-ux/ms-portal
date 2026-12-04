@@ -884,6 +884,8 @@ model User {
   conversationsCreated Conversation[]       @relation("ConversationCreatedBy")
   conversationMembers  ConversationMember[]
   messages             Message[]
+  /// Karty u prave hrany - viz model PripominkaNaListe (4. 12. 2026).
+  pripominkyNaListe    PripominkaNaListe[]
   reactions            MessageReaction[]
   pushOdbery           PushOdber[]
 
@@ -5281,6 +5283,43 @@ model PripomenutaUdalost {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// PŘIPOMÍNKA NA LIŠTĚ (zadani 4. 12. 2026: „kdyz mi posila upozorneni
+/// o rezii nebo schuzce, tak uz to zacinam ignorovat. Chtel bych to udelat
+/// tak, ze mi to vyskoci u toho chatu misto toho kolecka nejaky obdelnik
+/// u kolecka napravo, kde uvidim, o co jde a muzu to odkliknout a zmizi to").
+///
+/// Do ted Bruno patnact minut pred udalosti napsal soukromou zpravu. Z te se
+/// stalo dalsi kolecko s cislem mezi ostatnimi - clovek musel rozhovor
+/// otevrit, aby zjistil, ze jde o natacenou frekvenci za chvili, a po
+/// stopadesate to prestal delat.
+///
+/// Tohle je misto toho KARTA U PRAVE HRANY: je na ni rovnou videt, o co jde
+/// a kdy, klepnutim se jde do kalendare a krizkem zmizi. Nic se nemaze -
+/// odkliknuti se zapise, aby se karta nevratila pri pristim nacteni stranky.
+model PripominkaNaListe {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Co se deje („Za 12 minut"), a co to je („9:00 — Natáčení Retrokrimi").
+  nadpis String
+  text   String
+
+  /// Kam vede klepnuti na kartu. Prazdne = karta jen informuje.
+  odkaz  String?
+
+  /// Zacatek udalosti - podle nej karta sama zmizi, kdyz uz je po ni.
+  zacatek DateTime
+
+  /// Kdy to clovek odklikl. Prazdne = karta se jeste ukazuje.
+  odkliknutoAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, odkliknutoAt])
+  @@index([zacatek])
 }
 
 /// HISTORIE KALENDÁŘE (zadani 23. 9. 2026: „jeste by to chtelo nekam dat

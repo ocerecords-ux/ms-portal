@@ -1,5 +1,4 @@
 import { prisma } from '@/lib/db';
-import { brunoNapisSoukrome } from '@/lib/brunoOznameni';
 import { posliPush } from '@/lib/pushServer';
 import { udalostiCloveka } from '@/lib/ranniPrehledServer';
 import { INTERNAL_ROLES } from '@/lib/roles';
@@ -102,7 +101,31 @@ export async function posliPripominkyUdalosti(
         if (!zapsano) continue;
 
         const zbyva = zaKolik(u.start, ted);
-        await brunoNapisSoukrome(clovek.id, `${zbyva}: ${u.cas} — ${u.popis}`).catch(() => false);
+        /*
+         * KARTA U PRAVÉ HRANY MÍSTO ZPRÁVY DO CHATU (zadání 4. 12. 2026:
+         * „když mi posílá upozornění o režii nebo schůzce, tak už to začínám
+         * ignorovat… ať mi to vyskočí u toho chatu místo toho kolečka nějaký
+         * obdélník, kde uvidím, o co jde a můžu to odkliknout").
+         *
+         * Soukromá zpráva se z připomínky stala jen dalším kolečkem s číslem
+         * mezi ostatními rozhovory - aby se zjistilo, že jde o natáčení za
+         * chvíli, musel se rozhovor otevřít. Karta řekne totéž rovnou a dá se
+         * odkliknout. Push zůstává: na telefon se karta nedostane.
+         */
+        await prisma.pripominkaNaListe
+          .create({
+            data: {
+              userId: clovek.id,
+              nadpis: zbyva,
+              text: `${u.cas} — ${u.popis}`,
+              odkaz: '/kalendar',
+              zacatek: u.start,
+            },
+          })
+          .catch((err: unknown) => {
+            console.error('Kartu připomínky se nepodařilo založit:', err);
+            return null;
+          });
         await posliPush([clovek.id], {
           titulek: zbyva,
           text: `${u.cas} — ${u.popis}`,

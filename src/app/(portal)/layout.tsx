@@ -16,6 +16,7 @@ import { PotrebujemeDock } from './components/PotrebujemeDock';
 import { PrehledDne } from './components/PrehledDne';
 import { PoutkoDoku } from './components/PoutkoDoku';
 import { NeprecteneVedleDoku } from './components/NeprecteneVedleDoku';
+import { PripominkyVedleDoku } from './components/PripominkyVedleDoku';
 import { DotazyDock } from './components/DotazyDock';
 import { loadMenuEntries, pageOptionsFor, sTabuli, seStudiem, visibleFor } from '@/lib/menuServer';
 import { loadMyTasks } from '@/lib/tasksServer';
@@ -342,6 +343,8 @@ export default async function PortalLayout({ children }: { children: React.React
         {internal && <PoutkoDoku />}
         {/* Tvare neprectenych rozhovoru nalevo od poutka (zadani 12. 9. 2026). */}
         {internal && <NeprecteneVedleDoku />}
+        {/* Karty připomínek nad kolečky (zadání 4. 12. 2026). */}
+        {internal && <PripominkyVedleDoku />}
       </div>
       {/* Klientsky dok dotazu k projektum (zadani 12. 9. 2026) - vypada jako
           nas dok, ale mluvi jen s /api/dotazy, kde se u kazdeho pozadavku
