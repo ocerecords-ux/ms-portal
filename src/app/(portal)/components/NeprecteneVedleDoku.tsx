@@ -18,6 +18,9 @@ import { usePreklad } from './JazykProvider';
  *
  * Jen když je panel zabalený — nad otevřeným chatem by to byla druhá kopie
  * téhož seznamu.
+ *
+ * KDE sloupec visí, říká obal SloupecVedleDoku v layoutu - sdílí ho
+ * s kartami připomínek, aby se jedno druhému nepostavilo do cesty.
  */
 export function NeprecteneVedleDoku() {
   const t = usePreklad();
@@ -32,7 +35,7 @@ export function NeprecteneVedleDoku() {
   const zbyva = neprectene.length - videt.length;
 
   return (
-    <div className="fixed right-[52px] top-28 z-40 flex flex-col items-center gap-2.5">
+    <div className="flex flex-col items-center gap-2.5">
       {videt.map((c) => (
         <button
           key={c.id}

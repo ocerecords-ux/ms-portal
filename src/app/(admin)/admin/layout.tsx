@@ -10,8 +10,7 @@ import { QuickDock } from '@/app/(portal)/components/QuickDock';
 import { ChatDock } from '@/app/(portal)/components/ChatDock';
 import { PotrebujemeDock } from '@/app/(portal)/components/PotrebujemeDock';
 import { PoutkoDoku } from '@/app/(portal)/components/PoutkoDoku';
-import { NeprecteneVedleDoku } from '@/app/(portal)/components/NeprecteneVedleDoku';
-import { PripominkyVedleDoku } from '@/app/(portal)/components/PripominkyVedleDoku';
+import { SloupecVedleDoku } from '@/app/(portal)/components/SloupecVedleDoku';
 import { loadMenuEntries, pageOptionsFor, visibleFor } from '@/lib/menuServer';
 import { pocetOtevrenychPripominek } from '@/lib/pripominkyServer';
 import { pocetBonusuKeSchvaleni } from '@/lib/bonusyServer';
@@ -121,9 +120,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         <PotrebujemeDock />
         {/* Poutko na prave hrane - vykresluje ho layout, viz PoutkoDoku.tsx. */}
         <PoutkoDoku />
-        <NeprecteneVedleDoku />
-        {/* Karty připomínek nad kolečky (zadání 4. 12. 2026). */}
-        <PripominkyVedleDoku />
+        {/* Karty připomínek a pod nimi tváře nepřečtených rozhovorů. */}
+        <SloupecVedleDoku />
       </div>
     </div>
     </JazykProvider>

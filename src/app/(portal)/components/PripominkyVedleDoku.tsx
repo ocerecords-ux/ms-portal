@@ -59,11 +59,14 @@ export function PripominkyVedleDoku() {
 
   return (
     /*
-     * Nad kolečky nepřečtených (ta sedí na top-28), ne vedle nich - obdélník
-     * je široký a vedle úzkého sloupce koleček by se nevešel. Stejná pravá
-     * hrana, takže to drží jednu svislici.
+     * Jen sloupec karet - KDE visí, říká obal SloupecVedleDoku v layoutu.
+     *
+     * OPRAVA 4. 12. 2026: vlastní `fixed … top-6` posadil karty do horní
+     * lišty, která je nad nimi, takže je nebylo vidět. Teď jsou karty
+     * a kolečka nepřečtených v jednom sloupci pod lištou a nemůžou se
+     * překrýt ani s ní, ani mezi sebou.
      */
-    <div className="fixed right-[52px] top-6 z-40 flex flex-col items-end gap-2">
+    <div className="flex flex-col items-end gap-2">
       {pripominky.map((p) => (
         <div
           key={p.id}

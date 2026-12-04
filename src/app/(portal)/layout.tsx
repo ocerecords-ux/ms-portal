@@ -15,8 +15,7 @@ import { ChatDock } from './components/ChatDock';
 import { PotrebujemeDock } from './components/PotrebujemeDock';
 import { PrehledDne } from './components/PrehledDne';
 import { PoutkoDoku } from './components/PoutkoDoku';
-import { NeprecteneVedleDoku } from './components/NeprecteneVedleDoku';
-import { PripominkyVedleDoku } from './components/PripominkyVedleDoku';
+import { SloupecVedleDoku } from './components/SloupecVedleDoku';
 import { DotazyDock } from './components/DotazyDock';
 import { loadMenuEntries, pageOptionsFor, sTabuli, seStudiem, visibleFor } from '@/lib/menuServer';
 import { loadMyTasks } from '@/lib/tasksServer';
@@ -341,10 +340,9 @@ export default async function PortalLayout({ children }: { children: React.React
         {/* Poutko na prave hrane, kterym se panel otevira. Vykresluje ho layout,
             ne nektery z panelu - oprava 11. 9. 2026, viz PoutkoDoku.tsx. */}
         {internal && <PoutkoDoku />}
-        {/* Tvare neprectenych rozhovoru nalevo od poutka (zadani 12. 9. 2026). */}
-        {internal && <NeprecteneVedleDoku />}
-        {/* Karty připomínek nad kolečky (zadání 4. 12. 2026). */}
-        {internal && <PripominkyVedleDoku />}
+        {/* Sloupec nalevo od poutka: karty připomínek a pod nimi tváře
+            nepřečtených rozhovorů (zadání 12. 9. a 4. 12. 2026). */}
+        {internal && <SloupecVedleDoku />}
       </div>
       {/* Klientsky dok dotazu k projektum (zadani 12. 9. 2026) - vypada jako
           nas dok, ale mluvi jen s /api/dotazy, kde se u kazdeho pozadavku
