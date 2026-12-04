@@ -35,6 +35,31 @@ import { useZarizeni } from '@/lib/useZarizeni';
  * jinak React hlásí, že se stránka po načtení změnila, a krystalky by při
  * každém překreslení poskakovaly.
  */
+/**
+ * Do kolika odkazů se lišta zalamuje místo schovávání za roh. Šest proto, že
+ * herec jich má tři a klient čtyři - ti se mají vejít vždycky; náš tým jich má
+ * přes deset a tam je posuvný pruh to, co šetří místo. Viz `kratkaLista`.
+ */
+const ODKAZU_NA_ZALOMENI = 6;
+
+/**
+ * ZLOM JEN PRO KRÁTKOU LIŠTU. Platí výhradně tam, kde je odkazů pár - naší
+ * lišty se nedotkne vůbec, protože ta sem nikdy nespadne.
+ *
+ * Měří se v `em`, ne v pixelech (poznatek 4. 12. 2026: „má na Macu nějakou
+ * přehnanou velikost písma"). Písmo a odsazení v portálu jsou v `rem`, takže
+ * se zvětšeným písmem rostou - ale pixelový zlom se nehne a rozvržení pro
+ * široký monitor pak na obsah nestačí. `em` ve zlomu se řídí výchozím písmem
+ * prohlížeče, takže se zvětší s ním: při běžném písmu je hranice 1216 px,
+ * při písmu o polovinu větším 1824 px. Zapisuje se přímo v třídě, aby kvůli
+ * tomu nemusel přibýt zlom do nastavení Tailwindu, který by platil všude.
+ */
+const ZLOM_KRATKE = {
+  listaJedenRadek: '[@media(min-width:76em)]:flex-nowrap',
+  odkazyVedle: '[@media(min-width:76em)]:order-2 [@media(min-width:76em)]:w-auto',
+  ovladaniVpravo: '[@media(min-width:76em)]:order-3',
+} as const;
+
 const KRYSTALY = [
   { vlevo: 44.4, shora: 49.8, velikost: 21, otoceni: 28, sila: 0.26 },
   { vlevo: 57.4, shora: 19.8, velikost: 16, otoceni: 38, sila: 0.31 },
@@ -224,6 +249,25 @@ export function Topbar({
   // "mely by byt zelene a nad tim napisem") - proto maji barvu natvrdo
   // a nededi ji z odkazu, ktery je bily / pri aktivite zeleny.
   const tridaIkony = 'w-5 h-5 sm:w-[22px] sm:h-[22px] text-brand-green shrink-0';
+
+  /**
+   * KRÁTKÁ LIŠTA SE ZALOMÍ, DLOUHÁ SE SCHOVÁ ZA ROH (zadání 4. 12. 2026:
+   * „herci tam přeci mají tak tři odkazy, to tam musí vejít. A u nás v týmu
+   * se mají schovávat za roh, tak jak to bylo doteď").
+   *
+   * Blok odkazů je posuvný pruh se schovaným posuvníkem - co se nevejde,
+   * ujede za okraj. Nám to vyhovuje: odkazů máme přes deset a zalomená lišta
+   * by zabrala půl obrazovky. Herec má ale tři, a ty se vejdou vždycky -
+   * přesto o dvou z nich nevěděl, protože ujely za roh a posuvník tam není
+   * vidět (připomínka Luboše Ondráčka).
+   *
+   * Nerozhoduje proto šířka okna, ale POČET ODKAZŮ. Kdo jich má pár, dostane
+   * zalomení a vidí všechny; kdo jich má hodně, má lištu přesně takovou, jaká
+   * byla. Při úpravách lišty se zalomení vypíná vždycky: přibydou křížky
+   * a tlačítka a řada by poskočila (zpráva uživatele 9. 9. 2026).
+   */
+  const kratkaLista =
+    !editing && Math.max(items.length, itemsMobil?.length ?? 0) <= ODKAZU_NA_ZALOMENI;
   const missingPages = pageOptions.filter((p) => !draft.some((d) => d.href === p.href));
 
   /** Jeden odkaz lišty - v režimu úprav s křížkem a přetahováním. */
@@ -333,7 +377,12 @@ export function Topbar({
     // neslo dostat. Zalamuje se schvalne jen v uzkem miste: `flex-wrap` plus
     // `w-full` u odkazu je posle pod znacku a ovladaci prvky, od tabletu vys
     // (`sm:`) zustava lista presne takova, jaka byla - jeden radek.
-    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-10 py-3 sm:py-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
+    <header
+      data-lista
+      className={`relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-10 py-3 sm:py-5 flex flex-wrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md ${
+        kratkaLista ? ZLOM_KRATKE.listaJedenRadek : 'sm:flex-nowrap'
+      }`}
+    >
       {/* NAMRZLÁ LIŠTA (upřesnění 27. 11. 2026: „pojďme to udělat namrzle,
           ten vrchní panel", po dvou pokusech zúžené na ledové sklo). Žádný
           sníh, žádný Santa, žádné rampouchy ani blikání - jen studený nádech
@@ -458,7 +507,13 @@ export function Topbar({
           u odkazu cni nahoru, takze se usekavaly (zprava uzivatele
           9. 9. 2026: "jsou useknute krizky"). Svisle odsazeni jim udela
           misto uvnitr pruhu, zaporny okraj vrati liste puvodni vysku. */}
-      <nav className="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-5 sm:gap-8 font-heading text-sm font-medium min-w-0 py-3 -my-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav
+        className={`order-3 w-full flex items-center gap-5 sm:gap-8 font-heading text-sm font-medium min-w-0 py-3 -my-3 ${
+          kratkaLista
+            ? `flex-wrap gap-y-2 ${ZLOM_KRATKE.odkazyVedle}`
+            : 'sm:order-2 sm:w-auto overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
+        }`}
+      >
         {editing ? (
           draft.map(vykresli)
         ) : (
@@ -498,7 +553,11 @@ export function Topbar({
           rozbalovaci nabidku i tu sipku") - kliknuti na jmeno vede rovnou na
           Muj ucet, vedle je jen odhlaseni. Do administrace se chodi odkazy
           v liste (Firmy, Uzivatele, Ceniky, Doklady). */}
-      <div className="order-2 sm:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
+      <div
+        className={`order-2 flex items-center gap-0.5 sm:gap-2 shrink-0 ${
+          kratkaLista ? ZLOM_KRATKE.ovladaniVpravo : 'sm:order-3'
+        }`}
+      >
         {/* NA TELEFONU POD JEDNOU IKONOU (zadání 21. 9. 2026: „zredukoval
             bych jazyk, připomínky a noční režim pod jednu ikonu a dal to
             nahoru na řádek s logem"). Na počítači zůstávají vedle sebe jako
