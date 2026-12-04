@@ -339,7 +339,7 @@ export function Topbar({
     // vypadala rozsypaně. Pod 1024 px (`lg:`) proto odkazy dostanou vlastní
     // řádek přes celou šířku a vejdou se vedle sebe; na širokém monitoru
     // zůstává lišta jednořádková přesně jako dřív.
-    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-5 xl:px-10 py-3 sm:py-4 xl:py-5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
+    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-5 listaHodneSiroka:px-10 py-3 sm:py-4 listaHodneSiroka:py-5 flex flex-wrap listaSiroka:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
       {/* NAMRZLÁ LIŠTA (upřesnění 27. 11. 2026: „pojďme to udělat namrzle,
           ten vrchní panel", po dvou pokusech zúžené na ledové sklo). Žádný
           sníh, žádný Santa, žádné rampouchy ani blikání - jen studený nádech
@@ -412,7 +412,7 @@ export function Topbar({
           {/* Na notebooku se zmenší (4. 12. 2026). V plné velikosti brala
               značka s logem skoro třetinu lišty a na odkazy nezbylo místo;
               velká zůstává až na širokém monitoru. */}
-          <span className="font-body text-brand-green font-semibold text-lg sm:text-xl xl:text-3xl whitespace-nowrap">
+          <span className="font-body text-brand-green font-semibold text-lg sm:text-xl listaHodneSiroka:text-3xl whitespace-nowrap">
             MS portal
           </span>
         </a>
@@ -425,7 +425,7 @@ export function Topbar({
           className="flex items-center cursor-pointer"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mediaspace-logo.gif" alt="Mediaspace" className="h-8 sm:h-10 xl:h-16 w-auto" />
+          <img src="/mediaspace-logo.gif" alt="Mediaspace" className="h-8 sm:h-10 listaHodneSiroka:h-16 w-auto" />
         </button>
         {/* ZKRATKA NA AKCI (zadání 27. 11. 2026: „přístup bude přes nějakou
             zkratku na hlavní liště, dejme tam prozatímně nějakou ikonu vedle
@@ -482,7 +482,7 @@ export function Topbar({
         py-3 -my-3 zůstává kvůli křížkům v režimu úprav: čněly nahoru a
         usekávaly se (9. 9. 2026: „jsou useknuté křížky").
       */}
-      <nav className="order-3 lg:order-2 w-full lg:w-auto flex flex-wrap items-center gap-x-5 sm:gap-x-7 gap-y-2 font-heading text-sm font-medium min-w-0 py-3 -my-3">
+      <nav className="order-3 listaSiroka:order-2 w-full listaSiroka:w-auto flex flex-wrap items-center gap-x-5 sm:gap-x-7 gap-y-2 font-heading text-sm font-medium min-w-0 py-3 -my-3">
         {editing ? (
           draft.map(vykresli)
         ) : (
@@ -522,7 +522,7 @@ export function Topbar({
           rozbalovaci nabidku i tu sipku") - kliknuti na jmeno vede rovnou na
           Muj ucet, vedle je jen odhlaseni. Do administrace se chodi odkazy
           v liste (Firmy, Uzivatele, Ceniky, Doklady). */}
-      <div className="order-2 lg:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
+      <div className="order-2 listaSiroka:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
         {/* NA TELEFONU POD JEDNOU IKONOU (zadání 21. 9. 2026: „zredukoval
             bych jazyk, připomínky a noční režim pod jednu ikonu a dal to
             nahoru na řádek s logem"). Na počítači zůstávají vedle sebe jako
@@ -585,7 +585,12 @@ export function Topbar({
           )}
           {/* Na telefonu zustava jen fotka - cele jmeno chip roztahlo pres
               pravy okraj obrazovky. */}
-          <span className="hidden sm:inline">{userLabel}</span>
+          {/* Dlouhé jméno se zkrátí, ne rozšíří (4. 12. 2026). Při zvětšeném
+              písmu by titul plus dvě jména jinak odstrčily zbytek lišty
+              za okraj okna. Celé je pořád v bublině po najetí myší. */}
+          <span className="hidden sm:inline truncate max-w-[14rem]" title={userLabel}>
+            {userLabel}
+          </span>
         </Link>
         <button
           type="button"
