@@ -333,7 +333,13 @@ export function Topbar({
     // neslo dostat. Zalamuje se schvalne jen v uzkem miste: `flex-wrap` plus
     // `w-full` u odkazu je posle pod znacku a ovladaci prvky, od tabletu vys
     // (`sm:`) zustava lista presne takova, jaka byla - jeden radek.
-    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-5 xl:px-10 py-3 sm:py-4 xl:py-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
+    // DRUHÝ ŘÁDEK UŽ OD NOTEBOOKU (oprava 4. 12. 2026). Jeden řádek platil
+    // od tabletu výš (`sm:`), jenže mezi značkou a jménem uživatele zbyl na
+    // odkazy tak úzký sloupec, že se každý zalomil pod ten předchozí a lišta
+    // vypadala rozsypaně. Pod 1024 px (`lg:`) proto odkazy dostanou vlastní
+    // řádek přes celou šířku a vejdou se vedle sebe; na širokém monitoru
+    // zůstává lišta jednořádková přesně jako dřív.
+    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-5 xl:px-10 py-3 sm:py-4 xl:py-5 flex flex-wrap lg:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
       {/* NAMRZLÁ LIŠTA (upřesnění 27. 11. 2026: „pojďme to udělat namrzle,
           ten vrchní panel", po dvou pokusech zúžené na ledové sklo). Žádný
           sníh, žádný Santa, žádné rampouchy ani blikání - jen studený nádech
@@ -476,7 +482,7 @@ export function Topbar({
         py-3 -my-3 zůstává kvůli křížkům v režimu úprav: čněly nahoru a
         usekávaly se (9. 9. 2026: „jsou useknuté křížky").
       */}
-      <nav className="order-3 sm:order-2 w-full sm:w-auto flex flex-wrap items-center gap-x-5 sm:gap-x-7 gap-y-2 font-heading text-sm font-medium min-w-0 py-3 -my-3">
+      <nav className="order-3 lg:order-2 w-full lg:w-auto flex flex-wrap items-center gap-x-5 sm:gap-x-7 gap-y-2 font-heading text-sm font-medium min-w-0 py-3 -my-3">
         {editing ? (
           draft.map(vykresli)
         ) : (
@@ -516,7 +522,7 @@ export function Topbar({
           rozbalovaci nabidku i tu sipku") - kliknuti na jmeno vede rovnou na
           Muj ucet, vedle je jen odhlaseni. Do administrace se chodi odkazy
           v liste (Firmy, Uzivatele, Ceniky, Doklady). */}
-      <div className="order-2 sm:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
+      <div className="order-2 lg:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
         {/* NA TELEFONU POD JEDNOU IKONOU (zadání 21. 9. 2026: „zredukoval
             bych jazyk, připomínky a noční režim pod jednu ikonu a dal to
             nahoru na řádek s logem"). Na počítači zůstávají vedle sebe jako
