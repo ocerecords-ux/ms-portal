@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { nextCode } from '@/lib/codes';
-import { bezTitulu } from '@/lib/jmena';
 import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
@@ -63,9 +62,15 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       });
     }
 
-    // Jmeno firmy je jmeno herce bez titulu - fakturuje jako fyzicka osoba
-    // a titul do obchodniho jmena nepatri.
-    const nazev = bezTitulu(herec.name) || herec.name || herec.email;
+    /*
+     * Jmeno dodavatele je cele jmeno herce VCETNE TITULU (zadani 4. 12. 2026:
+     * „tituly jen v dokumentech"). Driv se tu titul odrezaval s tim, ze do
+     * obchodniho jmena nepatri - jenze pod timhle nazvem herec vystupuje
+     * na vydajich a fakturach, a to jsou prave ty doklady, kam titul patri.
+     *
+     * Tyka se nove zakladanych dodavatelu; tem uz zalozenym se nazev nemeni.
+     */
+    const nazev = herec.name || herec.email;
 
     const code = await nextCode('F');
     const firma = await prisma.company.create({

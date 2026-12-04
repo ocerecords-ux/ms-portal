@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'crypto';
 import { prisma } from '@/lib/db';
 import { formatAddress, expandNumberFormat } from '@/lib/doklady';
 import { DEFAULT_CONTRACT_TEMPLATES, mistoNataceni } from '@/lib/contracts';
-import { bezTitulu } from '@/lib/jmena';
 
 /**
  * Serverová část smluv — sahá do databáze, takže se nesmí dostat do
@@ -147,8 +146,14 @@ export async function contractValues(input: {
         })
       : '',
     nas_email: nasEmail,
-    // Tituly pred a za jmenem se nevypisuji (zadani 15. 9. 2026).
-    protistrana: company?.name ?? (herec ? bezTitulu(herec.name) : null) ?? input.signerName ?? '',
+    /*
+     * NA SMLOUVE JMENO VCETNE TITULU (zadani 4. 12. 2026: „tituly jen
+     * v dokumentech"). Od 15. 9. 2026 se tituly nevypisovaly nikde, tedy ani
+     * tady - jenze smlouva neni prehled, ale pravni dokument, a v nem ma
+     * stat cele jmeno tak, jak ho clovek ma zapsane v karte. Po portalu se
+     * dal nikde neukazuji, o to se stara userLabel a obrazovky.
+     */
+    protistrana: company?.name ?? herec?.name ?? input.signerName ?? '',
     protistrana_ic: company?.ic ?? herec?.ic ?? '',
     protistrana_dic: company?.dic ?? herec?.dic ?? '',
     protistrana_adresa:
@@ -164,7 +169,12 @@ export async function contractValues(input: {
       dic: company?.dic ?? herec?.dic ?? null,
       rodneCislo: company ? null : (herec?.birthNumber ?? null),
     }),
-    podepisujici: bezTitulu(input.signerName) || (input.signerName ?? ''),
+    /*
+     * Podepisujici taky cely (4. 12. 2026). Jmeno z formulare uz prijde bez
+     * titulu, protoze vyberove seznamy v portalu tituly skryvaji - proto se
+     * bere prednostne zapis z karty cloveka, ktery je uplny.
+     */
+    podepisujici: herec?.name || input.signerName || '',
     email: input.signerEmail ?? '',
     projekt: input.projectName ?? '',
     // Misto nataceni podle lokace herce, jinak Brno (zadani 15. 9. 2026).
@@ -410,7 +420,8 @@ export async function zalozVydajZeSmlouvy(
       data: {
         number: contract.number,
         supplierCompanyId: contract.companyId,
-        supplierName: bezTitulu(contract.signerName) || contract.signerName,
+        // Dodavatel na vydaji je doklad, takze jmeno cele (4. 12. 2026).
+        supplierName: contract.signerName,
         categoryId: kategorie?.id ?? null,
         issuerCompanyId: contract.issuerCompanyId,
         description: contract.title,

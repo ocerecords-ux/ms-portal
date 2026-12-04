@@ -1,6 +1,5 @@
 import { prisma } from '@/lib/db';
 import { uploadGeneratedPdf } from '@/lib/storage';
-import { bezTitulu } from '@/lib/jmena';
 import { licencniListFileName, renderLicencniListPdf, VYCHOZI_PODMINKY } from '@/lib/licencniListPdf';
 
 /**
@@ -69,7 +68,12 @@ export async function vychoziLicencniList(caflouProjectId: string): Promise<Vych
   const herci = [
     ...(meta?.herci ?? []).filter((h) => h.id === meta?.actorUserId),
     ...(meta?.herci ?? []).filter((h) => h.id !== meta?.actorUserId),
-  ].map((h) => ({ id: h.id, jmeno: bezTitulu(h.name) || h.email }));
+    /*
+     * CELE JMENO VCETNE TITULU (zadani 4. 12. 2026: „tituly jen
+     * v dokumentech"). Tahle jmena nejsou jen nabidka k vyberu - to, co se
+     * vybere, se vytiskne na licencni list, a ten je dokument.
+     */
+  ].map((h) => ({ id: h.id, jmeno: h.name || h.email }));
   // Herci napsaní u projektu jen jménem (bez účtu) - navrhnou se taky (22. 9. 2026).
   const rucne = (meta?.narrator ?? '')
     .split(/[,;\n]/)
@@ -80,7 +84,7 @@ export async function vychoziLicencniList(caflouProjectId: string): Promise<Vych
   const firma = meta?.company?.name ?? '';
   return {
     herci: navrzeni,
-    vsichniHerci: vsichni.map((h) => ({ id: h.id, jmeno: bezTitulu(h.name) || h.email })),
+    vsichniHerci: vsichni.map((h) => ({ id: h.id, jmeno: h.name || h.email })),
     nazevSpotu: meta?.spotName || meta?.name || '',
     klient: meta?.rlClientName || firma,
     objednatel: firma,
