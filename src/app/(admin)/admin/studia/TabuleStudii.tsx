@@ -30,6 +30,9 @@ type StavInstagramu = {
   platiDo: string | null;
   chyba: string | null;
   hlaska: string | null;
+  /** Klíč důvodu z routy `instagram/navrat` a číslo do značky `{stav}` (dávka 7am). */
+  hlaskaKlic?: string | null;
+  hlaskaStav?: string | null;
 };
 
 export function TabuleStudii({
@@ -166,7 +169,17 @@ export function TabuleStudii({
           <span className={`text-sm ${instagram.hlaska === 'ok' ? 'text-status-done' : 'text-danger'}`}>
             {instagram.hlaska === 'ok'
               ? t('studia.igPripojeno')
-              : t('studia.igPripojeniSelhalo', { duvod: instagram.hlaska })}
+              : t('studia.igPripojeniSelhalo', {
+                  duvod: hlaskaChyby(
+                    {
+                      error: instagram.hlaska,
+                      klic: instagram.hlaskaKlic ?? undefined,
+                      hodnoty: instagram.hlaskaStav ? { stav: instagram.hlaskaStav } : undefined,
+                    },
+                    t,
+                    instagram.hlaska,
+                  ),
+                })}
           </span>
         )}
         {instagram.chyba && (

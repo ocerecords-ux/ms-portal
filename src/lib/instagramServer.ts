@@ -46,6 +46,21 @@ function appSecret(): string {
   return (process.env.INSTAGRAM_APP_SECRET || '').trim();
 }
 
+/**
+ * DŮVOD, KTERÝ SE DÁ PŘELOŽIT (dávka 7am, 4. 12. 2026).
+ *
+ * `chyba` je česká věta (zdroj pravdy, pravidlo 1) nebo HLÁŠKA OD META - ta
+ * jde ven, jak přišla: je to text cizí služby, tedy data (pravidlo 4).
+ * `klic` nese jen to, co si píše portál sám, a `hodnoty` patří do značek ve
+ * větě - vzor `odpovedChybyS` z dávky 7q.
+ */
+export type ChybaInstagramu = {
+  ok: false;
+  chyba: string;
+  klic?: string;
+  hodnoty?: Record<string, string | number>;
+};
+
 export function instagramNastaven(): boolean {
   return Boolean(appId() && appSecret());
 }
@@ -68,7 +83,7 @@ export function odkazPrihlaseni(state: string): string {
 }
 
 /** Kód z přihlášení → dlouhodobý token, uloží se. */
-export async function pripojUcet(kod: string): Promise<{ ok: true; username: string | null } | { ok: false; chyba: string }> {
+export async function pripojUcet(kod: string): Promise<{ ok: true; username: string | null } | ChybaInstagramu> {
   const telo = new URLSearchParams({
     client_id: appId(),
     client_secret: appSecret(),
@@ -85,7 +100,13 @@ export async function pripojUcet(kod: string): Promise<{ ok: true; username: str
       delkaTajemstvi: appSecret().length,
       delkaKodu: kod.length,
     });
-    return { ok: false, chyba: d1.error_message || `Instagram odmítl přihlášení (${r1.status}).` };
+    if (d1.error_message) return { ok: false, chyba: d1.error_message };
+    return {
+      ok: false,
+      chyba: `Instagram odmítl přihlášení (${r1.status}).`,
+      klic: 'chybaApi.instagramOdmitlPrihlaseniS',
+      hodnoty: { stav: r1.status },
+    };
   }
 
   const p2 = new URLSearchParams({
@@ -95,7 +116,11 @@ export async function pripojUcet(kod: string): Promise<{ ok: true; username: str
   });
   const r2 = await fetch(`${API}/access_token?${p2.toString()}`, { cache: 'no-store' });
   const d2 = (await r2.json().catch(() => ({}))) as { access_token?: string; expires_in?: number; error?: { message?: string } };
-  if (!r2.ok || !d2.access_token) return { ok: false, chyba: d2.error?.message || 'Dlouhodobý token se nepodařilo získat.' };
+  if (!r2.ok || !d2.access_token) {
+    return d2.error?.message
+      ? { ok: false, chyba: d2.error.message }
+      : { ok: false, chyba: 'Dlouhodobý token se nepodařilo získat.', klic: 'chybaApi.instagramTokenNezyskan' };
+  }
 
   const r3 = await fetch(`${API}/${VERZE}/me?fields=user_id,username&access_token=${encodeURIComponent(d2.access_token)}`, {
     cache: 'no-store',
@@ -216,7 +241,7 @@ export async function instagramProTabuli(): Promise<InstagramNaTabuli | null> {
  *
  * NIKDY NEVYHAZUJE - vrací důvod, který se dá ukázat ve frontě.
  */
-export type VysledekVyveseni = { ok: true; id: string } | { ok: false; chyba: string };
+export type VysledekVyveseni = { ok: true; id: string } | ChybaInstagramu;
 
 const CEKANI_NA_VIDEO_MS = 3_000;
 /** 15 x 3 s = 45 s; funkce na Vercelu ma strop 60 s, at zbyde na odpoved. */
@@ -234,7 +259,7 @@ const POKUSU_NA_FOTKU = 8;
 export async function vyvesPribeh(adresaSouboru: string, jeVideo: boolean): Promise<VysledekVyveseni> {
   try {
     const ucet = await prisma.instagramUcet.findUnique({ where: { id: 'hlavni' } });
-    if (!ucet) return { ok: false, chyba: 'Instagram není připojený.' };
+    if (!ucet) return { ok: false, chyba: 'Instagram není připojený.', klic: 'chybaApi.instagramNepripojeny' };
     const token = await platnyToken(ucet);
 
     const zalozeni = new URLSearchParams({
@@ -245,7 +270,13 @@ export async function vyvesPribeh(adresaSouboru: string, jeVideo: boolean): Prom
     const r1 = await fetch(`${API}/${VERZE}/me/media`, { method: 'POST', body: zalozeni, cache: 'no-store' });
     const d1 = (await r1.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
     if (!r1.ok || !d1.id) {
-      return { ok: false, chyba: d1.error?.message || `Instagram odmítl příběh (${r1.status}).` };
+      if (d1.error?.message) return { ok: false, chyba: d1.error.message };
+      return {
+        ok: false,
+        chyba: `Instagram odmítl příběh (${r1.status}).`,
+        klic: 'chybaApi.instagramOdmitlPribehS',
+        hodnoty: { stav: r1.status },
+      };
     }
 
     const hotovo = await pockejNaZpracovani(d1.id, token, jeVideo);
@@ -259,7 +290,7 @@ export async function vyvesPribeh(adresaSouboru: string, jeVideo: boolean): Prom
     return d2;
   } catch (err) {
     console.error('Vyvěšení příběhu selhalo:', err);
-    return { ok: false, chyba: 'Instagram se nepodařilo oslovit.' };
+    return { ok: false, chyba: 'Instagram se nepodařilo oslovit.', klic: 'chybaApi.instagramNeodpovida' };
   }
 }
 
@@ -271,17 +302,24 @@ export async function vyvesPribeh(adresaSouboru: string, jeVideo: boolean): Prom
  * jednu hlášku; cokoli jiného je skutečná chyba a opakováním se nespraví.
  */
 async function potvrd(kontejner: string, token: string): Promise<VysledekVyveseni> {
-  let posledni = '';
+  let posledni: ChybaInstagramu = { ok: false, chyba: 'Instagram příběh nevyvěsil.', klic: 'chybaApi.instagramPribehNevyvesen' };
   for (let pokus = 0; pokus < 2; pokus += 1) {
     const telo = new URLSearchParams({ creation_id: kontejner, access_token: token });
     const r = await fetch(`${API}/${VERZE}/me/media_publish`, { method: 'POST', body: telo, cache: 'no-store' });
     const d = (await r.json().catch(() => ({}))) as { id?: string; error?: { message?: string } };
     if (r.ok && d.id) return { ok: true, id: d.id };
-    posledni = d.error?.message || `Instagram příběh nevyvěsil (${r.status}).`;
-    if (!/media id is not available/i.test(posledni)) break;
+    posledni = d.error?.message
+      ? { ok: false, chyba: d.error.message }
+      : {
+          ok: false,
+          chyba: `Instagram příběh nevyvěsil (${r.status}).`,
+          klic: 'chybaApi.instagramPribehNevyvesenS',
+          hodnoty: { stav: r.status },
+        };
+    if (!/media id is not available/i.test(posledni.chyba)) break;
     await new Promise((h) => setTimeout(h, 4_000));
   }
-  return { ok: false, chyba: posledni };
+  return posledni;
 }
 
 /** Token, který ještě chvíli platí - prodlouží se, když se blíží konec. */
@@ -319,10 +357,16 @@ async function pockejNaZpracovani(
     const d = (await r.json().catch(() => ({}))) as { status_code?: string; status?: string };
     if (d.status_code === 'FINISHED') return { ok: true, id: kontejner };
     if (d.status_code === 'ERROR' || d.status_code === 'EXPIRED') {
-      return { ok: false, chyba: d.status || 'Instagram video nepřijal.' };
+      return d.status
+        ? { ok: false, chyba: d.status }
+        : { ok: false, chyba: 'Instagram video nepřijal.', klic: 'chybaApi.instagramVideoNeprijal' };
     }
   }
-  return { ok: false, chyba: 'Instagram soubor zpracovává moc dlouho. Zkuste to za chvíli znovu.' };
+  return {
+    ok: false,
+    chyba: 'Instagram soubor zpracovává moc dlouho. Zkuste to za chvíli znovu.',
+    klic: 'chybaApi.instagramZpracovavaDlouho',
+  };
 }
 
 /** Umí portál vyvěšovat sám? Jen když je účet připojený. */

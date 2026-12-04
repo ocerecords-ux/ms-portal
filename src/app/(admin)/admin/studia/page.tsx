@@ -16,7 +16,11 @@ import { prelozit } from '@/lib/jazyk';
 // 25. 9. 2026 zapisuji primo v kalendari, tady uz nejsou.
 export const dynamic = 'force-dynamic';
 
-export default async function StudiaPage({ searchParams }: { searchParams?: { instagram?: string } }) {
+export default async function StudiaPage({
+  searchParams,
+}: {
+  searchParams?: { instagram?: string; instagramKlic?: string; instagramStav?: string };
+}) {
   /**
    * Nastavení studií smí i někdo mimo Žůžo-labůžo, když to má zaškrtnuté na
    * kartě (6. 10. 2026) - layout administrace pouští dovnitř podle sekcí
@@ -154,6 +158,9 @@ export default async function StudiaPage({ searchParams }: { searchParams?: { in
         platiDo: igStav ? igStav.tokenDo.toISOString() : null,
         chyba: igStav?.chyba ?? null,
         hlaska: searchParams?.instagram ?? null,
+        /* Klíč a číslo k překladu důvodu (dávka 7am) - věta v `hlaska` je záloha. */
+        hlaskaKlic: searchParams?.instagramKlic ?? null,
+        hlaskaStav: searchParams?.instagramStav ?? null,
       }}
       studia={tabuleStudii.map((t) => ({
         id: t.id,

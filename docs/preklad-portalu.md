@@ -113,6 +113,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7aj | 30. 11. | Hlášky rout ceníku klíčem — `api/admin/pricelist/**` (2 routy, 1 obrazovka) a k tomu popisky sloupce „Bez hudby", které byly napsané rovnou v komponentě v obou jazycích; šestnáctá agenda z `api/admin/**` | [x] |
 | 7ak | 2. 12. | Natáčecí texty — hlášky rout `api/admin/vzory-nataceni` a `api/projects/[id]/nataceni-text` (+ náhled) klíčem, důvody z `lib/nataceniTextServer.ts`, které chodily na obrazovku hotové česky, a popisky velikosti a barvy písma v editoru textu spotu | [x] |
 | 7al | 3. 12. | Hlášky rout dvou číselníků v administraci klíčem — `api/admin/licence/**` (druhy licence) a `api/admin/vzory-zprav/**` (vzory zpráv klientovi, včetně náhledu); sedmnáctá a osmnáctá agenda z `api/admin/**` | [x] |
+| 7am | 4. 12. | Hlášky rout Instagramu klíčem — `api/admin/instagram/**` (3 routy, 2 obrazovky) a k tomu důvody vyvěšení příběhu z `lib/instagramServer.ts` a `lib/pribehyServer.ts`, které chodily na obrazovku hotové česky; devatenáctá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -2963,6 +2964,88 @@ z 24. 11.
 **59 českých hlášek** v `error: '…'` — největší kusy jsou Instagram (6),
 hlavičky sloupců (6), technické parametry (5), doklady (5), složky na Disku
 (4) a vzory smluv (4). Dál po agendách, jedna za večer.
+
+### Dávka 7am je HOTOVÁ (4. 12. 2026)
+
+**Instagram na tabulích a příběhy, které z portálu chodí na Instagram.**
+Vzor pořád z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka čte chybu
+přes `hlaskaChyby(data, t, záloha)`. Rozsah: **3 routy agendy + 2 routy
+Příběhů, které důvod jen podávají dál, 2 obrazovky, 21 přepsaných míst
+a slovník +13 klíčů (6 576 → 6 589)**. `chybaApi.bezOpravneni` (4×),
+`chybaApi.neplatnaData`, `chybaApi.pribehNenalezen`, `chybaApi.pribehVyrizen`
+a `chybaApi.uloznisteNedostupne` už ve slovníku byly z dávek 7o–7al.
+
+**Routy:** `admin/instagram` (DELETE — odpojit účet; PATCH — okno u studia
+zapnout a vypnout), `admin/instagram/pripojit` (GET — začátek přihlášení
+u Mety) a `admin/instagram/navrat` (GET — návrat s kódem). Obrazovky jsou
+`(admin)/admin/studia/TabuleStudii.tsx` (+ `studia/page.tsx`, která důvod
+podává z adresy) a `(portal)/site/pribehy/Editor.tsx`.
+
+**CO PŘIJDE OD META, JDE VEN, JAK DOŠLO.** `error_message`, `error.message`,
+`status` kontejneru a `error_description` v návratové adrese jsou text cizí
+služby, tedy data (pravidlo 4) — klíč u nich nechodí a `hlaskaChyby` je
+propustí beze změny. Klíč dostaly jen věty, které si píše portál sám. Proto
+mají důvody z `lib/instagramServer.ts` nový tvar `ChybaInstagramu`
+(`{ ok: false, chyba, klic?, hodnoty? }`) — stejné rozhodnutí jako
+`{ stav: 'chyba', zprava, klic? }` v `lib/upominkyServer.ts` z dávky 7ah.
+
+**`instagram/navrat` neposílá JSON, ale přesměrování** — důvod jde do adresy
+Studií, ne do odpovědi. Aby se dal přeložit, jsou v adrese tři parametry:
+`instagram` je hotová věta (zdroj pravdy, pravidlo 1, a u hlášek od Mety
+jediné, co máme), `instagramKlic` je klíč a `instagramStav` číslo do značky
+`{stav}`. Obrazovka to pak složí přes `hlaskaChyby` úplně stejně jako chybu
+z fetche.
+
+**Dvě routy na odkaz, tedy jazyk z cookie** (vzor dávky 7r):
+`admin/instagram/pripojit` se otevírá odkazem „Připojit Instagram" a na
+`admin/instagram/navrat` se vrací prohlížeč od Mety — JSON s chybou by
+v obou případech uviděl rovnou člověk, takže věta odchází hotová přes
+`odpovedChybyVJazyce(nactiJazyk(), …)`.
+
+**Příběhy se musely připojit, i když nejsou v `api/admin/**`.** Důvody
+vyvěšení vznikají v `lib/instagramServer.ts` (`vyvesPribeh`, `potvrd`,
+`pockejNaZpracovani`) a v `lib/pribehyServer.ts` (`vyvesPribehNaInstagram`)
+a na obrazovku je podávají routy z dávky 7q: `api/site/pribehy` odpovědí 207
+(příběh JE nahraný, jen ho Instagram nevzal — proto k `chyba` přibylo
+`chybaKlic` a `chybaHodnoty`) a `api/site/pribehy/[id]` chybou 502
+v obvyklém tvaru `{ error, klic, hodnoty }`. Bez toho by klíč skončil v libu
+a na obrazovku by dál šla česká věta.
+
+**Nové klíče chyb:** `chybaApi.instagramChybiNastaveni`,
+`chybaApi.instagramPrihlaseniNevyslo`, `chybaApi.instagramOdmitlPrihlaseniS`,
+`chybaApi.instagramTokenNezyskan`, `chybaApi.instagramNepripojeny`,
+`chybaApi.instagramNeodpovida`, `chybaApi.instagramOdmitlPribehS`,
+`chybaApi.instagramPribehNevyvesen` i `…NevyvesenS`,
+`chybaApi.instagramVideoNeprijal`, `chybaApi.instagramZpracovavaDlouho`,
+`chybaApi.pribehNeniVUlozisti` a `chybaApi.pribehVenkuAleVyrizen`.
+Klíče se značkou `{stav}` mají na konci `S` (zvyk z dávek 7q a 7al); stav je
+číslo odpovědi, tedy jazykově neutrální hodnota.
+
+**Co se NEDĚLALO (schválně):**
+
+1. **`InstagramUcet.chyba` v databázi** — poslední nepovedené načtení pro
+   tabuli (`instagramProTabuli`). Obrazovka ho ukazuje přes
+   `t('studia.igPosledniNacteni', { chyba })`, ale samotný důvod je ULOŽENÝ
+   TEXT, a co je raz v databázi, jazyk už nezmění — stejná třída problému
+   jako oznámení pod zvonkem u dávky 6. Nejde to spravit přeložením kódu:
+   do databáze by musel jít klíč, a starým řádkům by se pak na obrazovce
+   ukázal klíč místo věty. Vlastní úkol, ne vedlejší efekt překladu.
+2. **`vzkaz` u příběhu ve frontě** — píše ho člověk při zamítnutí, jsou to
+   data (pravidlo 4).
+3. **Hlášky, které si Instagram posílá do konzole** (`console.error`) —
+   čte je vývojář, ne klient; komentáře a logy zůstávají české.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`), aby se
+`stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla čistá** (`git status` — poučení z dávky 7aj), jen
+s neverzovaným `_k-smazani/` z 24. 11., jak zůstalo po dávce 7al.
+
+**Co zbývá v `api/admin/**`:** po Instagramu zůstává **53 českých hlášek**
+v `error: '…'` — největší kusy jsou hlavičky sloupců (8), vzory smluv (7),
+složky na Disku (6), doklady (6) a technické parametry (5). Dál po agendách,
+jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

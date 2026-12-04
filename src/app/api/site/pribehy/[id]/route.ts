@@ -84,7 +84,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
 
   if (parsed.data.pres === 'API' && parsed.data.stav === 'VYVESENO') {
     const vysledek = await vyvesPribehNaInstagram(kdo, params.id);
-    if (!vysledek.ok) return NextResponse.json({ error: vysledek.chyba }, { status: 502 });
+    if (!vysledek.ok) {
+      // Tvar `{ error, klic, hodnoty }` z davky 7o a 7q - obrazovka si vetu prelozi.
+      return NextResponse.json(
+        { error: vysledek.chyba, klic: vysledek.klic, hodnoty: vysledek.hodnoty },
+        { status: 502 },
+      );
+    }
     return NextResponse.json({ pribeh: vysledek.pribeh });
   }
 

@@ -13525,6 +13525,68 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Ke stavu „{stav}" se zpráva neposílá.',
     en: 'No message is sent for the “{stav}” status.',
   },
+
+  /* Instagram - routy `api/admin/instagram/**` a duvody vyveseni pribehu
+     z `lib/instagramServer.ts` a `lib/pribehyServer.ts` (davka 7am,
+     4. 12. 2026). Devatenacta agenda z `api/admin/**`. Co prijde OD META
+     (`error_message`, `error.message`, `status`, `error_description`), jde na
+     obrazovku, jak doslo - je to text cizi sluzby, tedy data (pravidlo 4)
+     a klic u toho nechodi. Klice ma jen to, co si pise portal sam. Routa
+     `instagram/navrat` neposila JSON, ale presmerovani, takze duvod jde
+     v adrese vedle sveho klice a cisla do znacky `{stav}`. Terminy:
+     pribeh = story, tabule = board, token = token. */
+  'chybaApi.instagramChybiNastaveni': {
+    cs: 'Na Vercelu chybí INSTAGRAM_APP_ID a INSTAGRAM_APP_SECRET.',
+    en: 'INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET are missing on Vercel.',
+  },
+  'chybaApi.instagramPrihlaseniNevyslo': {
+    cs: 'Přihlášení se nepovedlo nebo vypršelo.',
+    en: 'The sign-in did not work, or it has expired.',
+  },
+  'chybaApi.instagramOdmitlPrihlaseniS': {
+    cs: 'Instagram odmítl přihlášení ({stav}).',
+    en: 'Instagram refused the sign-in ({stav}).',
+  },
+  'chybaApi.instagramTokenNezyskan': {
+    cs: 'Dlouhodobý token se nepodařilo získat.',
+    en: 'The long-lived token could not be obtained.',
+  },
+  'chybaApi.instagramNepripojeny': {
+    cs: 'Instagram není připojený.',
+    en: 'Instagram is not connected.',
+  },
+  'chybaApi.instagramNeodpovida': {
+    cs: 'Instagram se nepodařilo oslovit.',
+    en: 'Instagram could not be reached.',
+  },
+  'chybaApi.instagramOdmitlPribehS': {
+    cs: 'Instagram odmítl příběh ({stav}).',
+    en: 'Instagram refused the story ({stav}).',
+  },
+  'chybaApi.instagramPribehNevyvesen': {
+    cs: 'Instagram příběh nevyvěsil.',
+    en: 'Instagram did not publish the story.',
+  },
+  'chybaApi.instagramPribehNevyvesenS': {
+    cs: 'Instagram příběh nevyvěsil ({stav}).',
+    en: 'Instagram did not publish the story ({stav}).',
+  },
+  'chybaApi.instagramVideoNeprijal': {
+    cs: 'Instagram video nepřijal.',
+    en: 'Instagram did not accept the video.',
+  },
+  'chybaApi.instagramZpracovavaDlouho': {
+    cs: 'Instagram soubor zpracovává moc dlouho. Zkuste to za chvíli znovu.',
+    en: 'Instagram is taking too long to process the file. Please try again shortly.',
+  },
+  'chybaApi.pribehNeniVUlozisti': {
+    cs: 'Soubor není v úložišti, Instagram si ho nemá odkud stáhnout.',
+    en: 'The file is not in storage, so Instagram has nowhere to download it from.',
+  },
+  'chybaApi.pribehVenkuAleVyrizen': {
+    cs: 'Příběh je na Instagramu, ale ve frontě ho mezitím někdo vyřídil.',
+    en: 'The story is on Instagram, but someone has dealt with it in the queue in the meantime.',
+  },
 };
 
 /**

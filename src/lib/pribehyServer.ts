@@ -2,7 +2,7 @@ import { prisma } from '@/lib/db';
 import { notify } from '@/lib/notifications';
 import { maPristup, podlehaPristupum, type KdoPristupy } from '@/lib/pristupy';
 import { jeVideo, zminkyZTextu } from '@/lib/pribehy';
-import { vyvesPribeh } from '@/lib/instagramServer';
+import { vyvesPribeh, type ChybaInstagramu } from '@/lib/instagramServer';
 import { klicZAdresyUloziste, podepsanyOdkazNaPrilohu } from '@/lib/storage';
 
 /**
@@ -285,20 +285,24 @@ export async function vyridPribeh(
 export async function vyvesPribehNaInstagram(
   user: Ucet,
   id: string,
-): Promise<{ ok: true; pribeh: PribehRadek } | { ok: false; chyba: string }> {
+): Promise<{ ok: true; pribeh: PribehRadek } | ChybaInstagramu> {
   const p = (await prisma.socialniPribeh.findUnique({
     where: { id },
     select: { url: true, nazevSouboru: true, typSouboru: true, stav: true },
   })) as { url: string; nazevSouboru: string; typSouboru: string; stav: string } | null;
-  if (!p) return { ok: false, chyba: 'Příběh nenalezen.' };
-  if (p.stav !== 'CEKA') return { ok: false, chyba: 'Tenhle příběh už někdo vyřídil.' };
+  if (!p) return { ok: false, chyba: 'Příběh nenalezen.', klic: 'chybaApi.pribehNenalezen' };
+  if (p.stav !== 'CEKA') return { ok: false, chyba: 'Tenhle příběh už někdo vyřídil.', klic: 'chybaApi.pribehVyrizen' };
 
   const klic = klicZAdresyUloziste(p.url);
   if (!klic) {
-    return { ok: false, chyba: 'Soubor není v úložišti, Instagram si ho nemá odkud stáhnout.' };
+    return {
+      ok: false,
+      chyba: 'Soubor není v úložišti, Instagram si ho nemá odkud stáhnout.',
+      klic: 'chybaApi.pribehNeniVUlozisti',
+    };
   }
   const adresa = await podepsanyOdkazNaPrilohu(klic, p.nazevSouboru, false, 30 * 60);
-  if (!adresa) return { ok: false, chyba: 'Úložiště souborů není dostupné.' };
+  if (!adresa) return { ok: false, chyba: 'Úložiště souborů není dostupné.', klic: 'chybaApi.uloznisteNedostupne' };
 
   const vysledek = await vyvesPribeh(adresa, jeVideo(p.typSouboru));
   if (!vysledek.ok) return vysledek;
@@ -306,7 +310,11 @@ export async function vyvesPribehNaInstagram(
   const radek = await vyridPribeh(user, id, 'VYVESENO', null);
   if (!radek) {
     // Pribeh JE venku, jen se mezitim stav zmenil - nepredstirej neuspech.
-    return { ok: false, chyba: 'Příběh je na Instagramu, ale ve frontě ho mezitím někdo vyřídil.' };
+    return {
+      ok: false,
+      chyba: 'Příběh je na Instagramu, ale ve frontě ho mezitím někdo vyřídil.',
+      klic: 'chybaApi.pribehVenkuAleVyrizen',
+    };
   }
   await prisma.socialniPribeh
     .update({ where: { id }, data: { externiId: vysledek.id } })

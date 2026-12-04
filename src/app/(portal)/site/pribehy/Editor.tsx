@@ -457,7 +457,10 @@ export function Editor({
       const telo = await res.json().catch(() => ({}));
       if (!res.ok && res.status !== 207) throw new Error(hlaskaChyby(telo, t, t('pribehy.neodeslano')));
       // 207: pribeh je ulozeny, jen ho Instagram nevzal - duvod se ukaze ve fronte.
-      if (telo.chyba) setChyba(telo.chyba);
+      // Vetu si prelozi obrazovka podle klice (davka 7am); hlaska od Mety klic nema.
+      if (telo.chyba) {
+        setChyba(hlaskaChyby({ error: telo.chyba, klic: telo.chybaKlic, hodnoty: telo.chybaHodnoty }, t, t('pribehy.neodeslano')));
+      }
       if (zKonceptu) await fetch(`/api/site/pribehy/${zKonceptu.id}`, { method: 'DELETE' });
       zacniZnovu();
       setZKonceptu(null);

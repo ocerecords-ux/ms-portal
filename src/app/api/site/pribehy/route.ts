@@ -105,7 +105,12 @@ export async function POST(req: NextRequest) {
    */
   const vysledek = await vyvesPribehNaInstagram(kdo, pribeh.id);
   if (!vysledek.ok) {
-    return NextResponse.json({ pribeh, chyba: vysledek.chyba }, { status: 207 });
+    // Klic a hodnoty vedle vety (davka 7am): editor si duvod prelozi sam,
+    // u hlasky od Mety klic neprijde a projde text, jak dosel.
+    return NextResponse.json(
+      { pribeh, chyba: vysledek.chyba, chybaKlic: vysledek.klic, chybaHodnoty: vysledek.hodnoty },
+      { status: 207 },
+    );
   }
   return NextResponse.json({ pribeh: vysledek.pribeh });
 }
