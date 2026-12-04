@@ -24,6 +24,8 @@ const schema = z.object({
   kanaly: rezim.optional(),
   tichoOd: hodina.optional(),
   tichoDo: hodina.optional(),
+  // Odznaky se ridi stejnym pravidlem jako upozorneni (4. 12. 2026).
+  odznakJenZminky: z.boolean().optional(),
 });
 
 export async function GET() {
@@ -40,6 +42,7 @@ export async function GET() {
       chatUpozorneniKanaly: true,
       chatTichoOd: true,
       chatTichoDo: true,
+      chatOdznakJenZminky: true,
     },
   });
 
@@ -49,6 +52,7 @@ export async function GET() {
     kanaly: ja?.chatUpozorneniKanaly ?? 'ZMINKY',
     tichoOd: ja?.chatTichoOd ?? null,
     tichoDo: ja?.chatTichoDo ?? null,
+    odznakJenZminky: ja?.chatOdznakJenZminky ?? false,
   });
 }
 
@@ -61,13 +65,14 @@ export async function PUT(req: NextRequest) {
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return odpovedChyby('chybaApi.neplatnaData', 400);
 
-  const { zpravy, skupiny, kanaly, tichoOd, tichoDo } = parsed.data;
+  const { zpravy, skupiny, kanaly, tichoOd, tichoDo, odznakJenZminky } = parsed.data;
   const ulozeno = await prisma.user.update({
     where: { id: session.user.id },
     data: {
       ...(zpravy ? { chatUpozorneniZpravy: zpravy } : {}),
       ...(skupiny ? { chatUpozorneniSkupiny: skupiny } : {}),
       ...(kanaly ? { chatUpozorneniKanaly: kanaly } : {}),
+      ...(odznakJenZminky === undefined ? {} : { chatOdznakJenZminky: odznakJenZminky }),
       ...(tichoOd !== undefined ? { chatTichoOd: tichoOd } : {}),
       ...(tichoDo !== undefined ? { chatTichoDo: tichoDo } : {}),
     },

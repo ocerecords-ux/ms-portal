@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { VyberPole } from '@/components/VyberPole';
-import { usePreklad } from './JazykProvider';
+import { useJazyk, usePreklad } from './JazykProvider';
 
 /**
  * Upozornění na nové zprávy (zadání 9. 9. 2026, rozšířeno 12. 9. 2026:
@@ -34,6 +34,8 @@ type Nastaveni = {
   kanaly: Rezim;
   tichoOd: number | null;
   tichoDo: number | null;
+  /** Odznaky se řídí stejným pravidlem jako upozornění (4. 12. 2026). */
+  odznakJenZminky: boolean;
 };
 
 /**
@@ -86,6 +88,7 @@ export function UpozorneniChatu({
   onZmenaSkupiny?: (id: string, rezim: Rezim | null) => void;
 } = {}) {
   const t = usePreklad();
+  const jazyk = useJazyk();
   const [stav, setStav] = useState<Stav>('nezname');
   const [pracuje, setPracuje] = useState(false);
   const [otevreno, setOtevreno] = useState(false);
@@ -288,6 +291,36 @@ export function UpozorneniChatu({
                   hodnota={nastaveni.kanaly}
                   onZmena={(v) => void uloz({ kanaly: v })}
                 />
+
+                {/* ODZNAKY PODLE UPOZORNĚNÍ (zadání 4. 12. 2026: „ani se tam
+                    neupozorňuje žádné upozornění… nebaví mě odklikávat každé
+                    vlákno, když se mě to netýká").
+
+                    Do teď se číslo u kanálu počítalo ze všech nepřečtených,
+                    i když z něj upozornění nechodila — člověk měl ticho, ale
+                    stejně musel každý kanál otevřít, aby číslo zmizelo.
+                    Skupiny nastavené na „Všechny zprávy" se nemění, takže
+                    důležité skupiny zůstanou nahoře i s číslem. */}
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={nastaveni.odznakJenZminky}
+                    onChange={(e) => void uloz({ odznakJenZminky: e.target.checked })}
+                    className="mt-0.5 accent-brand-purple"
+                  />
+                  <span className="text-xs font-body text-ink">
+                    {/* Text je tady, ne ve slovníku: lib/jazyk.ts si drží
+                        paralelní překladová dávka. Až doběhne, přestěhuje se. */}
+                    {jazyk === 'en'
+                      ? 'Count unread only where it concerns me'
+                      : 'Počítat nepřečtené jen tam, kde se mě to týká'}
+                    <span className="block text-muted">
+                      {jazyk === 'en'
+                        ? 'Conversations set to mentions only stop showing a number for every message.'
+                        : 'U rozhovorů nastavených na zmínky přestane číslo naskakovat u každé zprávy.'}
+                    </span>
+                  </span>
+                </label>
 
                 {/* JEDNOTLIVÉ SKUPINY (zadání 12. 9. 2026). Jedna ukecaná
                     skupina nemá nutit člověka ztlumit všechny - proto si

@@ -535,6 +535,21 @@ model User {
   chatUpozorneniSkupiny ChatUpozorneni @default(VSE)
   /// Kanaly projektu.
   chatUpozorneniKanaly ChatUpozorneni @default(ZMINKY)
+  /// ODZNAKY SE RIDI STEJNYM PRAVIDLEM JAKO UPOZORNENI (zadani 4. 12. 2026:
+  /// „at v tech kanalech, kde nejsem oznaceny, mi nechodi notifikace a ani se
+  /// tam neupozornuje zadne upozorneni. Nebavi me odklikavat kazde vlakno,
+  /// kdyz se me to netyka").
+  ///
+  /// Do ted se cislo u kanalu pocitalo ze VSECH neprectenych, i kdyz z nej
+  /// upozorneni nechodila - clovek tak mel potichu, ale porad musel kazdy
+  /// kanal otevrit, aby cislo zmizelo. Se zapnutym prepinacem se u rozhovoru
+  /// nastavenych na ZMINKY (nebo NIC) pocita jen to, co se cloveka opravdu
+  /// tyka: zminka jmenem a odpoved v jeho vlakne.
+  ///
+  /// Vychozi NE - pro vetsinu lidi je cislo u kanalu to, podle ceho pozna,
+  /// ze se neco deje. Kdo to tak nechce, zapne si to v nastaveni chatu.
+  chatOdznakJenZminky Boolean @default(false)
+
   /// Zacatek a konec hodin, kdy upozorneni nechodi (0-23, cas v Praze).
   /// Kdyz je nekterá prazdna, ticho se neuplatnuje. Rozsah smi prechazet
   /// pres pulnoc (22 -> 7).

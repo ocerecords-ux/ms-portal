@@ -1,6 +1,7 @@
 import type { Role } from '@prisma/client';
 import { prisma } from '@/lib/db';
 import { odkazNaFotku } from '@/lib/fotky';
+import { jeZminen } from '@/lib/chatUpozorneniServer';
 import { isInternalRole, vidiProjektyVPriprave } from '@/lib/roles';
 import { jeVPriprave } from '@/lib/stavyProjektu';
 import type { ChatConversation, ChatReaction } from '@/lib/chat';
@@ -82,6 +83,28 @@ export async function loadConversations(
       .map((m): [string, Date] => [m.conversationId, m.lastReadAt]),
   );
 
+  /**
+   * ODZNAKY PODLE UPOZORNENI (zadani 4. 12. 2026: „ani se tam neupozornuje
+   * zadne upozorneni… nebavi me odklikavat kazde vlakno, kdyz se me to
+   * netyka").
+   *
+   * Kdo ma prepinac zapnuty, pocita se mu u rozhovoru nastavenych na ZMINKY
+   * (nebo NIC) jen to, co se ho tyka. Rozhovor nastaveny na VSE - typicky
+   * dulezita skupina - se nemeni a pocita se dal cely.
+   */
+  const ja = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      name: true,
+      email: true,
+      chatOdznakJenZminky: true,
+      chatUpozorneniZpravy: true,
+      chatUpozorneniSkupiny: true,
+      chatUpozorneniKanaly: true,
+    },
+  });
+  const jenZminky = ja?.chatOdznakJenZminky ?? false;
+
   const counts = await prisma.message.groupBy({
     by: ['conversationId'],
     where: {
@@ -95,7 +118,7 @@ export async function loadConversations(
   // Kazdy clen ma vlastni lastReadAt, coz do jednoho groupBy nedostaneme.
   // Nacteme proto jednim dotazem zpravy novejsi nez NEJSTARSI z tech hranic a
   // dopocitame v pameti - objem je u tymoveho chatu maly.
-  let novejsi: { conversationId: string; createdAt: Date }[] = [];
+  let novejsi: { conversationId: string; createdAt: Date; body?: string; parentId?: string | null }[] = [];
   if (meMembers.size > 0) {
     const nejstarsi = new Date(Math.min(...[...meMembers.values()].map((d) => d.getTime())));
     novejsi = await prisma.message.findMany({
@@ -104,10 +127,35 @@ export async function loadConversations(
         userId: { not: userId },
         createdAt: { gt: nejstarsi },
       },
-      select: { conversationId: true, createdAt: true },
+      // `body` a `parentId` jen kdyz je potreba rozhodnout, co je zminka -
+      // jinak by se seznam rozhovoru zbytecne tahal s texty zprav.
+      select: jenZminky
+        ? { conversationId: true, createdAt: true, body: true, parentId: true }
+        : { conversationId: true, createdAt: true },
       take: 5000,
     });
   }
+
+  /**
+   * Vlakna, ve kterych uz clovek mluvil - odpoved v nich se ho tyka i bez
+   * zminky, stejne jako u upozorneni (viz komuPoslatUpozorneni).
+   */
+  let mojeVlakna = new Set<string>();
+  if (jenZminky && novejsi.length > 0) {
+    const koreny = [...new Set(novejsi.map((m) => m.parentId).filter((id): id is string => Boolean(id)))];
+    if (koreny.length > 0) {
+      const moje = await prisma.message.findMany({
+        where: { userId, OR: [{ id: { in: koreny } }, { parentId: { in: koreny } }] },
+        select: { id: true, parentId: true },
+      });
+      mojeVlakna = new Set(moje.map((m) => m.parentId ?? m.id));
+    }
+  }
+
+  /** Tyka se mě tahle zpráva? Zminka jmenem, nebo odpoved v mem vlakne. */
+  const tykaSeMe = (m: { body?: string; parentId?: string | null }): boolean =>
+    (typeof m.body === 'string' && jeZminen(m.body, ja?.name ?? null, ja?.email ?? '')) ||
+    (m.parentId ? mojeVlakna.has(m.parentId) : false);
 
   /**
    * Kanaly projektu, ktere jsou teprve v pripravě, zvukar nevidi (zadani
@@ -185,9 +233,29 @@ export async function loadConversations(
 
   return videt.map((c) => {
     const lastRead = meMembers.get(c.id);
+    /*
+     * REZIM ROZHOVORU: vlastni nastaveni prebiji obecne podle druhu - stejne
+     * poradi jako u upozorneni, aby cislo a cinkani nerikaly kazde neco
+     * jineho. Ztlumeny rozhovor se chova jako NIC.
+     */
+    const mojeClenstvi = c.members.find((m) => m.userId === userId);
+    const podleDruhu =
+      c.kind === 'SOUKROMA'
+        ? (ja?.chatUpozorneniZpravy ?? 'VSE')
+        : c.kind === 'SKUPINA'
+          ? (ja?.chatUpozorneniSkupiny ?? 'VSE')
+          : (ja?.chatUpozorneniKanaly ?? 'ZMINKY');
+    const rezim = mojeClenstvi?.ztlumeno ? 'NIC' : (mojeClenstvi?.upozorneni ?? podleDruhu);
+    const pocitatJenZminky = jenZminky && rezim !== 'VSE';
+
     const unread = lastRead
-      ? novejsi.filter((m) => m.conversationId === c.id && m.createdAt > lastRead).length
-      : (totalById.get(c.id) ?? 0);
+      ? novejsi.filter(
+          (m) =>
+            m.conversationId === c.id && m.createdAt > lastRead && (!pocitatJenZminky || tykaSeMe(m)),
+        ).length
+      : pocitatJenZminky
+        ? 0
+        : (totalById.get(c.id) ?? 0);
 
     const ostatniClenove = c.members.filter((m) => m.userId !== userId);
     const ostatni = ostatniClenove.map((m) => userLabel(m.user));
