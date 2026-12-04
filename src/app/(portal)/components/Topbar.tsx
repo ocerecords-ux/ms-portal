@@ -333,13 +333,7 @@ export function Topbar({
     // neslo dostat. Zalamuje se schvalne jen v uzkem miste: `flex-wrap` plus
     // `w-full` u odkazu je posle pod znacku a ovladaci prvky, od tabletu vys
     // (`sm:`) zustava lista presne takova, jaka byla - jeden radek.
-    // DRUHÝ ŘÁDEK UŽ OD NOTEBOOKU (oprava 4. 12. 2026). Jeden řádek platil
-    // od tabletu výš (`sm:`), jenže mezi značkou a jménem uživatele zbyl na
-    // odkazy tak úzký sloupec, že se každý zalomil pod ten předchozí a lišta
-    // vypadala rozsypaně. Pod 1024 px (`lg:`) proto odkazy dostanou vlastní
-    // řádek přes celou šířku a vejdou se vedle sebe; na širokém monitoru
-    // zůstává lišta jednořádková přesně jako dřív.
-    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-5 listaHodneSiroka:px-10 py-3 sm:py-4 listaHodneSiroka:py-5 flex flex-wrap listaSiroka:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
+    <header data-lista className="relative sticky top-0 z-50 bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-3 sm:px-10 py-3 sm:py-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-2 gap-y-2 sm:gap-4 shadow-md">
       {/* NAMRZLÁ LIŠTA (upřesnění 27. 11. 2026: „pojďme to udělat namrzle,
           ten vrchní panel", po dvou pokusech zúžené na ledové sklo). Žádný
           sníh, žádný Santa, žádné rampouchy ani blikání - jen studený nádech
@@ -409,10 +403,7 @@ export function Topbar({
           className="no-underline"
           title={t('listou.domuNaProjekty')}
         >
-          {/* Na notebooku se zmenší (4. 12. 2026). V plné velikosti brala
-              značka s logem skoro třetinu lišty a na odkazy nezbylo místo;
-              velká zůstává až na širokém monitoru. */}
-          <span className="font-body text-brand-green font-semibold text-lg sm:text-xl listaHodneSiroka:text-3xl whitespace-nowrap">
+          <span className="font-body text-brand-green font-semibold text-lg sm:text-3xl whitespace-nowrap">
             MS portal
           </span>
         </a>
@@ -425,7 +416,7 @@ export function Topbar({
           className="flex items-center cursor-pointer"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mediaspace-logo.gif" alt="Mediaspace" className="h-8 sm:h-10 listaHodneSiroka:h-16 w-auto" />
+          <img src="/mediaspace-logo.gif" alt="Mediaspace" className="h-8 sm:h-16 w-auto" />
         </button>
         {/* ZKRATKA NA AKCI (zadání 27. 11. 2026: „přístup bude přes nějakou
             zkratku na hlavní liště, dejme tam prozatímně nějakou ikonu vedle
@@ -463,26 +454,11 @@ export function Topbar({
         )}
       </span>
 
-      {/*
-        ODKAZY SE ZALAMUJÍ, NEUJÍŽDĚJÍ DO POSUVU (připomínka 4. 12. 2026:
-        „je to strašně rozhozené, odkazy na horní liště musí být vidět
-        všechny").
-
-        Do teď byl blok odkazů vodorovný posuvný pruh SE SCHOVANÝM
-        POSUVNÍKEM. Co se na šířku nevešlo, prostě nebylo vidět - a protože
-        posuvník nebyl, nic nenaznačilo, že tam ještě něco je. Herec na
-        MacBooku Air tak viděl jen „Projekty" a o Mých termínech a
-        Honorářích se nedozvěděl.
-
-        Teď se řádek odkazů zalomí a lišta se o to zvýší. Zalomit se smí JEN
-        tenhle blok (zpráva uživatele 9. 9. 2026: „chci, ať se to upravuje na
-        tom samém místě") - jméno, zvoneček ani přepínač se nikam nestěhují,
-        o to se stará `sm:flex-nowrap` na celé liště.
-
-        py-3 -my-3 zůstává kvůli křížkům v režimu úprav: čněly nahoru a
-        usekávaly se (9. 9. 2026: „jsou useknuté křížky").
-      */}
-      <nav className="order-3 listaSiroka:order-2 w-full listaSiroka:w-auto flex flex-wrap items-center gap-x-5 sm:gap-x-7 gap-y-2 font-heading text-sm font-medium min-w-0 py-3 -my-3">
+      {/* py-3 -my-3: posuvny pruh oreze vsechno, co z nej cni - a krizky
+          u odkazu cni nahoru, takze se usekavaly (zprava uzivatele
+          9. 9. 2026: "jsou useknute krizky"). Svisle odsazeni jim udela
+          misto uvnitr pruhu, zaporny okraj vrati liste puvodni vysku. */}
+      <nav className="order-3 sm:order-2 w-full sm:w-auto flex items-center gap-5 sm:gap-8 font-heading text-sm font-medium min-w-0 py-3 -my-3 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {editing ? (
           draft.map(vykresli)
         ) : (
@@ -522,7 +498,7 @@ export function Topbar({
           rozbalovaci nabidku i tu sipku") - kliknuti na jmeno vede rovnou na
           Muj ucet, vedle je jen odhlaseni. Do administrace se chodi odkazy
           v liste (Firmy, Uzivatele, Ceniky, Doklady). */}
-      <div className="order-2 listaSiroka:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
+      <div className="order-2 sm:order-3 flex items-center gap-0.5 sm:gap-2 shrink-0">
         {/* NA TELEFONU POD JEDNOU IKONOU (zadání 21. 9. 2026: „zredukoval
             bych jazyk, připomínky a noční režim pod jednu ikonu a dal to
             nahoru na řádek s logem"). Na počítači zůstávají vedle sebe jako
@@ -585,12 +561,7 @@ export function Topbar({
           )}
           {/* Na telefonu zustava jen fotka - cele jmeno chip roztahlo pres
               pravy okraj obrazovky. */}
-          {/* Dlouhé jméno se zkrátí, ne rozšíří (4. 12. 2026). Při zvětšeném
-              písmu by titul plus dvě jména jinak odstrčily zbytek lišty
-              za okraj okna. Celé je pořád v bublině po najetí myší. */}
-          <span className="hidden sm:inline truncate max-w-[14rem]" title={userLabel}>
-            {userLabel}
-          </span>
+          <span className="hidden sm:inline">{userLabel}</span>
         </Link>
         <button
           type="button"

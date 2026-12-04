@@ -24,27 +24,6 @@ const config: Config = {
   darkMode: 'class',
   theme: {
     extend: {
-      /**
-       * ZLOMY, KTERÉ POČÍTAJÍ SE ZVĚTŠENÝM PÍSMEM (zadání 4. 12. 2026: „má
-       * na Macu nějakou přehnanou velikost písma. Musíme ale umět pracovat
-       * i s tím").
-       *
-       * Obyčejné zlomy (`sm:`, `lg:`) se měří v PIXELECH, kdežto písmo
-       * a odsazení v portálu v `rem` - tedy v násobcích základního písma
-       * prohlížeče. Kdo si v Chromu nastaví velké písmo, dostane všechno
-       * o polovinu větší, jenže zlomy se nehnou: prohlížeč pořád hlásí
-       * 1512 px, sáhne po rozvržení pro široký monitor a obsah se do něj
-       * nevejde. Přesně tak se rozsypala horní lišta.
-       *
-       * Tyhle zlomy jsou proto v `em` a se zvětšeným písmem rostou s ním.
-       * Při běžném písmu je `listaSiroka` přesně 1024 px jako dosud; při
-       * písmu o polovinu větším se posune na 1536 px, takže lišta přejde na
-       * dva řádky sama - bez ohledu na to, jak velký monitor kdo má.
-       */
-      screens: {
-        listaSiroka: '76em',
-        listaHodneSiroka: '80em',
-      },
       colors: {
         // Znacka - stejna v obou rezimech.
         brand: {
