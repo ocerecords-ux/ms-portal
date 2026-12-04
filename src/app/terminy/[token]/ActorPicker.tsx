@@ -131,10 +131,21 @@ export function ActorPicker({
    * herec, který dostane nabídku celou z Brna, se pak nikde nedozví, že je to
    * Brno - a ptá se. Výběr tím jednodušší nebyl, jen tišší.
    *
-   * Píše se MĚSTO, ne číslo sálu: do kterého sálu herec půjde, se do
-   * potvrzení stejně může ještě změnit, a na cestu potřebuje město.
+   * PÍŠE SE CELÉ STUDIO, NE JEN MĚSTO (připomínka herce 4. 12. 2026:
+   * „v těch natáčecích termínech nevidím studia. 1 nebo 2?").
+   *
+   * Do teď se z názvu uřezávala římská číslice, takže z „Brno I" i z
+   * „Brno II" vyšlo „Brno". Myšlenka byla, že herec na cestu potřebuje město
+   * a sál se stejně ještě může změnit - jenže brněnská studia jsou od sebe
+   * přes celé město, takže „Brno" není adresa, ale hádanka. Mezi dvěma sály
+   * na jedné adrese se herec přeptá; mezi dvěma konci města ne.
+   *
+   * Co sem přijde, je už upravené pro herce (lib/studioProHerce.ts): ulice,
+   * když ji studio má vyplněnou, jinak název pobočky. Obojí se nechává celé.
+   * Odřezává se jen předřazený název firmy („Mediaspace - Brno I") - ten je
+   * u všech studií stejný a nerozlišuje nic.
    */
-  const mestoZ = (nazev: string) => (nazev.split(' - ').pop() ?? nazev).replace(/\s+[IVX]+$/, '').trim();
+  const kdeSeToci = (nazev: string) => (nazev.split(' - ').pop() ?? nazev).trim();
 
   /** Překrývá se místo s už vybraným? Herec nemůže být ve dvou studiích naráz. */
   function koliduje(slot: Slot): boolean {
@@ -224,7 +235,7 @@ export function ActorPicker({
             <li key={s.id} className="text-sm font-heading text-ink">
               <span className="capitalize">{popisDne(s.start)}</span>
               <span className="text-muted font-body tabular-nums"> · {popisCasu(s)}</span>
-              <span className="text-muted font-body"> · {mestoZ(s.studio)}</span>
+              <span className="text-muted font-body"> · {kdeSeToci(s.studio)}</span>
             </li>
           ))}
         </ul>
@@ -243,7 +254,7 @@ export function ActorPicker({
             <li key={s.id} className="text-sm font-heading text-ink">
               <span className="capitalize">{popisDne(s.start)}</span>
               <span className="text-muted font-body tabular-nums"> · {popisCasu(s)}</span>
-              <span className="text-muted font-body"> · {mestoZ(s.studio)}</span>
+              <span className="text-muted font-body"> · {kdeSeToci(s.studio)}</span>
             </li>
           ))}
         </ul>
@@ -380,7 +391,7 @@ export function ActorPicker({
                           ✓
                         </span>
                         <span className="font-heading font-semibold text-ink tabular-nums">{popisCasu(slot)}</span>
-                        <span className="text-sm font-body text-muted">{mestoZ(slot.studio)}</span>
+                        <span className="text-sm font-body text-muted">{kdeSeToci(slot.studio)}</span>
                         {jeNavrh && (
                           <span className="text-xs font-heading font-semibold rounded-pill px-2 py-0.5 bg-tint text-brand-purple">
                             {t('terminyVyber.vasCas')}
