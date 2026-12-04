@@ -2544,7 +2544,11 @@ export function Preposlech({
      * říct až ve chvíli, kdy to člověk sám zapnul.
      */
     let zdroj: Zdroj;
-    if (zdrojZvuku === 'prehravac') {
+    if (zdrojZvuku === null || zdrojZvuku === 'vystup') {
+      // Výchozí: zvuk, který z počítače jde ven. Chrome na to nabídne výběr
+      // karty - viz proudZVystupu v lib/rozpoznavani.ts.
+      zdroj = { druh: 'vystup' };
+    } else if (zdrojZvuku === 'prehravac') {
       const zvuk = audioRef.current;
       if (!zvuk) {
         setStavSluchu({ druh: 'nejde', duvod: 'Přehrávač není připravený.' });
@@ -3431,11 +3435,12 @@ export function Preposlech({
                     v portálu zůstává jako druhá možnost. */}
                 {sledovat && (
                   <select
-                    value={zdrojZvuku ?? ''}
-                    onChange={(e) => setZdrojZvuku(e.target.value || null)}
-                    title="Odkud se poslouchá. Výstup počítače jde odposlechnout jen přes smyčku (BlackHole, Loopback) nebo přes zvukovku."
-                    className="rounded-pill border border-line bg-surface px-2 py-1 text-[11px] font-heading text-muted max-w-[200px]"
+                    value={zdrojZvuku ?? 'vystup'}
+                    onChange={(e) => setZdrojZvuku(e.target.value)}
+                    title="Odkud se poslouchá. Zvuk celého počítače (Cubase, QuickTime) jde odposlechnout jen přes smyčku — BlackHole, Loopback nebo virtuální kanál na Apollu — a ta se pak vybere jako vstup."
+                    className="rounded-pill border border-line bg-surface px-2 py-1 text-[11px] font-heading text-muted max-w-[220px]"
                   >
+                    <option value="vystup">Výstup — sdílení karty</option>
                     <option value="prehravac">Přehrávač v portálu</option>
                     {vstupy.map((v) => (
                       <option key={v.id} value={v.id}>

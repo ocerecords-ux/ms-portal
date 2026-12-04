@@ -60,7 +60,46 @@ export type Slyseno = { slova: string[]; cas: number };
  */
 export type Zdroj =
   | { druh: 'prehravac'; prvek: HTMLAudioElement }
-  | { druh: 'vstup'; deviceId?: string };
+  | { druh: 'vstup'; deviceId?: string }
+  | { druh: 'vystup' };
+
+/**
+ * VÝSTUP, NE VSTUP (zadání 4. 12. 2026: „já to ale potřebuju poslouchat
+ * z výstupu a ne ze vstupu").
+ *
+ * Tohle je jediná cesta, jak se v prohlížeči dostat k tomu, co z počítače
+ * JDE VEN, bez instalování čehokoliv: sdílení obrazovky se zvukem. Člověk
+ * vybere kartu prohlížeče a zaškrtne „Sdílet zvuk karty" - a portál pak
+ * slyší přesně to, co z té karty zní.
+ *
+ * Má to jednu mez, kterou nejde obejít: macOS zvuk CELÉHO počítače
+ * prohlížeči nevydá, jen zvuk karty. Co hraje v Cubase nebo v QuickTime,
+ * se takhle odposlechnout nedá - na to je potřeba smyčka (BlackHole,
+ * Loopback) nebo virtuální kanál na Apollu, a ty se pak vybírají jako
+ * vstup. Není to libovůle prohlížeče, systém to prostě jinak nenabízí.
+ */
+async function proudZVystupu(): Promise<MediaStream> {
+  const media = navigator.mediaDevices as MediaDevices & {
+    getDisplayMedia?: (o: unknown) => Promise<MediaStream>;
+  };
+  if (!media.getDisplayMedia) {
+    throw new Error('Tenhle prohlížeč sdílení zvuku neumí. Zkus Chrome.');
+  }
+  // `video: true` je nutné - bez obrazu Chrome kartu ke sdílení vůbec
+  // nenabídne. Obraz se hned zahodí, nikam se neposílá.
+  const proud = await media.getDisplayMedia({
+    video: true,
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  });
+  proud.getVideoTracks().forEach((t) => t.stop());
+  if (proud.getAudioTracks().length === 0) {
+    proud.getTracks().forEach((t) => t.stop());
+    throw new Error(
+      'Sdílení se zapnulo, ale bez zvuku — v okně výběru je dole potřeba zaškrtnout „Sdílet zvuk karty".',
+    );
+  }
+  return proud;
+}
 
 /**
  * Zvukové vstupy počítače. Názvy prohlížeč vydá, teprve když člověk jednou
@@ -285,6 +324,13 @@ export class Rozpoznavac {
       // ZVUK MUSÍ DÁL DO REPRODUKTORŮ - odbočka ho z elementu odkloní.
       odbocka.connect(kontext.destination);
       vstup = odbocka;
+    } else if (zdroj.druh === 'vystup') {
+      const proud = await proudZVystupu();
+      this.proud = proud;
+      vstup = kontext.createMediaStreamSource(proud);
+      // Když člověk sdílení zastaví lištou „Přestat sdílet", poslech skončí
+      // taky - jinak by vodítko tiše stálo a vypadalo to jako porucha.
+      proud.getAudioTracks()[0]?.addEventListener('ended', () => this.vypni());
     } else {
       /*
        * Vstup z počítače. Úpravy zvuku se vypínají: potlačení ozvěny a
