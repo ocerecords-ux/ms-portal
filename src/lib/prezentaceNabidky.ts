@@ -78,7 +78,15 @@ export function jmenoZNazvuUkazky(nazev: string): string {
    * konci pořadové číslo - a kdyby přibylo, pozná se to hned v nabídce
    * herců, protože by tam seděla jména dvě pod jedním.
    */
-  return nazev.replace(/[_\s-]+\d+\s*$/, '').trim() || nazev.trim();
+  /*
+   * NORMALIZACE NA NFC. Názvy dem vznikají z názvů souborů z Macu, kde je
+   * diakritika rozložená (NFD: „A" + čárka zvlášť). Dvě nahrávky téhož
+   * herce, jedna z Macu a jedna odjinud, by se jinak rozpadly do dvou
+   * položek v nabídce, které vypadají úplně stejně a nikdo by nepochopil
+   * proč.
+   */
+  const cisty = nazev.normalize('NFC').replace(/[_\s-]+\d+\s*$/, '').trim();
+  return cisty || nazev.normalize('NFC').trim();
 }
 
 /** Ukázky poskládané po hercích, abecedně; uvnitř skupiny podle názvu. */
