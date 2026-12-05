@@ -57,6 +57,18 @@ const pole =
   'rounded-lg border border-line bg-field px-3 py-2 text-ink font-body text-sm outline-none focus:border-brand-purple disabled:opacity-70';
 
 /**
+ * „3 ukázky" místo „(3)" (oprava 5. 12. 2026: „proč tam jsou ta čísla
+ * pořád?"). Holé číslo v závorce za jménem vypadalo jako pořadové číslo
+ * z názvu souboru, ne jako počet - tohle se splést nedá.
+ */
+function pocetUkazek(kolik: number, en: boolean): string {
+  if (en) return kolik === 1 ? '1 sample' : `${kolik} samples`;
+  if (kolik === 1) return '1 ukázka';
+  if (kolik < 5) return `${kolik} ukázky`;
+  return `${kolik} ukázek`;
+}
+
+/**
  * Ze kterého herce jsou ukázky toho hlasu. Nedrží se zvlášť - pozná se to
  * z první ukázky, takže se nemůže rozejít s tím, co je opravdu vybrané.
  */
@@ -324,7 +336,7 @@ export function ObsazeniEditor({
                         <option value="">{en ? 'No samples' : 'Bez ukázek'}</option>
                         {podleHercu.map((x) => (
                           <option key={x.jmeno} value={x.jmeno}>
-                            {x.jmeno} ({x.ukazky.length})
+                            {x.jmeno} — {pocetUkazek(x.ukazky.length, en)}
                           </option>
                         ))}
                       </select>

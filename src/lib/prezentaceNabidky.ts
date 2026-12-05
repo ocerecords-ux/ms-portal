@@ -89,18 +89,67 @@ export function jmenoZNazvuUkazky(nazev: string): string {
   return cisty || nazev.normalize('NFC').trim();
 }
 
+/**
+ * Klíč, pod kterým se ukázky slučují: bez diakritiky a bez velikosti písmen.
+ *
+ * PROČ TAK HRUBĚ (5. 12. 2026): v knihovně leží „ALES PROCHAZKA_1" i
+ * „ALEŠ PROCHÁZKA_1" - tentýž člověk, jen jednou nahraný z názvu souboru bez
+ * diakritiky. V nabídce herců z toho byly dvě položky a tři ukázky se
+ * rozdělily na dvě a jednu.
+ */
+function klicHerce(nazev: string): string {
+  return jmenoZNazvuUkazky(nazev)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('cs')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Kolik písmen jména nese diakritiku - podle toho se vybere lepší zápis. */
+function hacku(text: string): number {
+  return text.normalize('NFD').replace(/[^\u0300-\u036f]/g, '').length;
+}
+
+/**
+ * Jméno, jak se ukáže v nabídce a jak se propíše do obsazení.
+ *
+ * Dema jsou pojmenovaná verzálkami („ADAM JOURA_1"), jenže jméno z nabídky
+ * se propisuje klientovi na nabídku a do PDF, a tam by „ADAM JOURA" křičel.
+ * Z více zápisů téhož jména vyhrává ten s diakritikou.
+ */
+function hezkeJmeno(nazvy: string[]): string {
+  const nejlepsi = nazvy
+    .map(jmenoZNazvuUkazky)
+    .reduce((a, b) => (hacku(b) > hacku(a) ? b : a));
+  return nejlepsi
+    .split(' ')
+    .filter(Boolean)
+    .map((slovo) =>
+      slovo
+        .split('-')
+        .map((cast) =>
+          cast.length <= 1
+            ? cast.toLocaleUpperCase('cs')
+            : cast.charAt(0).toLocaleUpperCase('cs') + cast.slice(1).toLocaleLowerCase('cs'),
+        )
+        .join('-'),
+    )
+    .join(' ');
+}
+
 /** Ukázky poskládané po hercích, abecedně; uvnitř skupiny podle názvu. */
 export function ukazkyPoHercich<T extends { nazev: string }>(ukazky: T[]): { jmeno: string; ukazky: T[] }[] {
   const mapa = new Map<string, T[]>();
   for (const u of ukazky) {
-    const jmeno = jmenoZNazvuUkazky(u.nazev);
-    const sem = mapa.get(jmeno);
+    const klic = klicHerce(u.nazev);
+    const sem = mapa.get(klic);
     if (sem) sem.push(u);
-    else mapa.set(jmeno, [u]);
+    else mapa.set(klic, [u]);
   }
-  return Array.from(mapa.entries())
-    .map(([jmeno, seznam]) => ({
-      jmeno,
+  return Array.from(mapa.values())
+    .map((seznam) => ({
+      jmeno: hezkeJmeno(seznam.map((u) => u.nazev)),
       ukazky: [...seznam].sort((a, b) => a.nazev.localeCompare(b.nazev, 'cs', { numeric: true })),
     }))
     .sort((a, b) => a.jmeno.localeCompare(b.jmeno, 'cs'));
