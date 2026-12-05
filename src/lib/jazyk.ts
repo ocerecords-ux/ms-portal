@@ -13587,6 +13587,49 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Příběh je na Instagramu, ale ve frontě ho mezitím někdo vyřídil.',
     en: 'The story is on Instagram, but someone has dealt with it in the queue in the meantime.',
   },
+
+  /* Nastaveni sloupcu v tabulce - routy `api/admin/column-labels` (spolecne
+     NAZVY sloupcu, meni je jen Zuzo-labuzo) a `api/sloupce` (poradi a skryti,
+     kazdy sam za sebe a zvlast pro pocitac a mobil) (davka 7an, 5. 12. 2026).
+     Dvacata agenda z `api/admin/**`; druha routa k ni patri, protoze obe
+     obsluhuji TENTYZ dialog pod tremi teckami v prehledu projektu - kdyby
+     dostala klic jen jedna, pulka hlasek z jednoho okna by dal chodila cesky.
+     Veta u `tableKey` a u delky nazvu si pise `zod` schema a jde ven bez klice
+     jako dosud (vzor davek 7ai a 7aj). `{zprava}` je text vyjimky, tedy data
+     (pravidlo 4) - jde ven, jak dosel. Terminy: sloupec = column, tabulka
+     = table, zarizeni = device. */
+  'chybaApi.nejstePrihlaseni': {
+    cs: 'Nejste přihlášeni.',
+    en: 'You are not signed in.',
+  },
+  'chybaApi.neznamaTabulka': {
+    cs: 'Neznámá tabulka.',
+    en: 'Unknown table.',
+  },
+  'chybaApi.zadnyZnamySloupec': {
+    cs: 'Žádný známý sloupec.',
+    en: 'No known column.',
+  },
+  'chybaApi.aspoJedenSloupecViditelny': {
+    cs: 'Aspoň jeden sloupec musí zůstat zobrazený.',
+    en: 'At least one column has to stay visible.',
+  },
+  'chybaApi.chybiTabulka': {
+    cs: 'Chybí tabulka.',
+    en: 'The table is missing.',
+  },
+  'chybaApi.chybiTabulkaNeboZarizeni': {
+    cs: 'Chybí tabulka nebo zařízení.',
+    en: 'The table or the device is missing.',
+  },
+  'chybaApi.obnoveniNezdarilo': {
+    cs: 'Obnovení se nezdařilo.',
+    en: 'The restore did not work.',
+  },
+  'chybaApi.obnoveniNezdariloS': {
+    cs: 'Obnovení se nezdařilo ({zprava}).',
+    en: 'The restore did not work ({zprava}).',
+  },
 };
 
 /**

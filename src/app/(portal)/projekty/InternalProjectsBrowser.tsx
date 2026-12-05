@@ -13,6 +13,7 @@ import { projectTypeLabel } from '@/lib/projectTypes';
 import { PROJECTS_TABLE_KEY, visibleColumns, type ColumnSetting } from '@/lib/columnLabels';
 import { useZarizeni } from '@/lib/useZarizeni';
 import { prelozitKolem } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { useJazyk, usePreklad } from '../components/JazykProvider';
 import { PoradiStavu } from './PoradiStavu';
 
@@ -252,7 +253,7 @@ export function InternalProjectsBrowser({
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          setLabelError(data?.error || t('prehledProjektu.chybaNazvy'));
+          setLabelError(hlaskaChyby(data, t, t('prehledProjektu.chybaNazvy')));
           return;
         }
       }
@@ -269,7 +270,7 @@ export function InternalProjectsBrowser({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setLabelError(data?.error || t('listou.chybaUlozeni'));
+        setLabelError(hlaskaChyby(data, t, t('listou.chybaUlozeni')));
         return;
       }
       setEditing(false);
@@ -291,7 +292,7 @@ export function InternalProjectsBrowser({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setLabelError(data?.error || t('listou.chybaObnoveni'));
+        setLabelError(hlaskaChyby(data, t, t('listou.chybaObnoveni')));
         return;
       }
       setEditing(false);

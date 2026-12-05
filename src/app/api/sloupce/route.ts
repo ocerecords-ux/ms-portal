@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { defaultLabelsFor } from '@/lib/columnLabels';
 import { jeZarizeni } from '@/lib/zarizeni';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 /**
  * Vlastní sloupce tabulky - každý sám za sebe, zvlášť pro počítač a mobil
@@ -21,20 +22,25 @@ const schema = z.object({
 export async function PUT(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return NextResponse.json({ error: 'Nejste přihlášeni.' }, { status: 401 });
+    if (!session?.user?.id) return odpovedChyby('chybaApi.nejstePrihlaseni', 401);
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      // Vetu u `tableKey` a u delky nazvu si pise schema vys a jde ven bez
+      // klice jako dosud (vzor davky 7ai a 7aj); bez ni odejde obecna hlaska
+      // klicem.
+      const zod = parsed.error.issues[0]?.message;
+      if (zod) return NextResponse.json({ error: zod }, { status: 400 });
+      return odpovedChyby('chybaApi.neplatnaData', 400);
     }
     const { tableKey, zarizeni, columns } = parsed.data;
 
     const znameKlice = Object.keys(defaultLabelsFor(tableKey));
-    if (znameKlice.length === 0) return NextResponse.json({ error: 'Neznámá tabulka.' }, { status: 400 });
+    if (znameKlice.length === 0) return odpovedChyby('chybaApi.neznamaTabulka', 400);
 
     const znamé = columns.filter((c) => znameKlice.includes(c.key));
     if (!znamé.some((c) => !c.hidden)) {
-      return NextResponse.json({ error: 'Aspoň jeden sloupec musí zůstat zobrazený.' }, { status: 400 });
+      return odpovedChyby('chybaApi.aspoJedenSloupecViditelny', 400);
     }
 
     await prisma.$transaction([
@@ -54,7 +60,7 @@ export async function PUT(req: NextRequest) {
   } catch (err) {
     console.error('PUT /api/sloupce selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    return odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500);
   }
 }
 
@@ -62,17 +68,17 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
-    if (!session?.user?.id) return NextResponse.json({ error: 'Nejste přihlášeni.' }, { status: 401 });
+    if (!session?.user?.id) return odpovedChyby('chybaApi.nejstePrihlaseni', 401);
 
     const tableKey = req.nextUrl.searchParams.get('tableKey');
     const zarizeni = req.nextUrl.searchParams.get('zarizeni');
     if (!tableKey || !jeZarizeni(zarizeni)) {
-      return NextResponse.json({ error: 'Chybí tabulka nebo zařízení.' }, { status: 400 });
+      return odpovedChyby('chybaApi.chybiTabulkaNeboZarizeni', 400);
     }
     await prisma.userColumnSetting.deleteMany({ where: { userId: session.user.id, tableKey, zarizeni } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('DELETE /api/sloupce selhalo:', err);
-    return NextResponse.json({ error: 'Obnovení se nezdařilo.' }, { status: 500 });
+    return odpovedChyby('chybaApi.obnoveniNezdarilo', 500);
   }
 }

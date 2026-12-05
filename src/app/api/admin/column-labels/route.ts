@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { defaultLabelsFor } from '@/lib/columnLabels';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 // Nastaveni sloupcu v tabulkach (zadani 8. 9. 2026, rozsireno 9. 9. 2026 na
 // poradi a skryvani). Meni je jen Zuzo-labuzo, primo v tabulce pres tri tecky
@@ -27,24 +28,29 @@ const schema = z.object({
 export async function PUT(req: NextRequest) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      // Vetu u `tableKey` a u delky nazvu si pise schema vys a jde ven bez
+      // klice jako dosud (vzor davky 7ai a 7aj); bez ni odejde obecna hlaska
+      // klicem.
+      const zod = parsed.error.issues[0]?.message;
+      if (zod) return NextResponse.json({ error: zod }, { status: 400 });
+      return odpovedChyby('chybaApi.neplatnaData', 400);
     }
     const { tableKey, columns } = parsed.data;
 
     const defaults = defaultLabelsFor(tableKey);
     if (Object.keys(defaults).length === 0) {
-      return NextResponse.json({ error: 'Neznámá tabulka.' }, { status: 400 });
+      return odpovedChyby('chybaApi.neznamaTabulka', 400);
     }
 
     // Neznámé klíče ignorujeme a schované sloupce, které chybí v seznamu,
     // doplníme na konec - ať se nastavení nerozbije, když se kód mezitím změní.
     const znamé = columns.filter((c) => c.key in defaults);
     if (znamé.length === 0) {
-      return NextResponse.json({ error: 'Žádný známý sloupec.' }, { status: 400 });
+      return odpovedChyby('chybaApi.zadnyZnamySloupec', 400);
     }
     const chybejici = Object.keys(defaults).filter((key) => !znamé.some((c) => c.key === key));
     const vsechny = [
@@ -54,7 +60,7 @@ export async function PUT(req: NextRequest) {
 
     // Aspoň jeden sloupec musí zůstat vidět - prázdná tabulka nedává smysl.
     if (vsechny.every((c) => c.hidden)) {
-      return NextResponse.json({ error: 'Aspoň jeden sloupec musí zůstat zobrazený.' }, { status: 400 });
+      return odpovedChyby('chybaApi.aspoJedenSloupecViditelny', 400);
     }
 
     await prisma.$transaction([
@@ -75,7 +81,7 @@ export async function PUT(req: NextRequest) {
   } catch (err) {
     console.error('PUT /api/admin/column-labels selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    return odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500);
   }
 }
 
@@ -83,16 +89,16 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const tableKey = req.nextUrl.searchParams.get('tableKey');
-    if (!tableKey) return NextResponse.json({ error: 'Chybí tabulka.' }, { status: 400 });
+    if (!tableKey) return odpovedChyby('chybaApi.chybiTabulka', 400);
 
     await prisma.columnLabel.deleteMany({ where: { tableKey } });
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('DELETE /api/admin/column-labels selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Obnovení se nezdařilo (${message}).` }, { status: 500 });
+    return odpovedChybyS('chybaApi.obnoveniNezdariloS', { zprava: message }, 500);
   }
 }

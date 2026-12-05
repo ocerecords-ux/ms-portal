@@ -114,6 +114,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ak | 2. 12. | Natáčecí texty — hlášky rout `api/admin/vzory-nataceni` a `api/projects/[id]/nataceni-text` (+ náhled) klíčem, důvody z `lib/nataceniTextServer.ts`, které chodily na obrazovku hotové česky, a popisky velikosti a barvy písma v editoru textu spotu | [x] |
 | 7al | 3. 12. | Hlášky rout dvou číselníků v administraci klíčem — `api/admin/licence/**` (druhy licence) a `api/admin/vzory-zprav/**` (vzory zpráv klientovi, včetně náhledu); sedmnáctá a osmnáctá agenda z `api/admin/**` | [x] |
 | 7am | 4. 12. | Hlášky rout Instagramu klíčem — `api/admin/instagram/**` (3 routy, 2 obrazovky) a k tomu důvody vyvěšení příběhu z `lib/instagramServer.ts` a `lib/pribehyServer.ts`, které chodily na obrazovku hotové česky; devatenáctá agenda z `api/admin/**` | [x] |
+| 7an | 5. 12. | Hlášky rout nastavení sloupců klíčem — `api/admin/column-labels` (společné názvy sloupců) a k nim `api/sloupce` (pořadí a skrytí po zařízeních), 2 routy a 1 obrazovka; dvacátá agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3046,6 +3047,74 @@ s neverzovaným `_k-smazani/` z 24. 11., jak zůstalo po dávce 7al.
 v `error: '…'` — největší kusy jsou hlavičky sloupců (8), vzory smluv (7),
 složky na Disku (6), doklady (6) a technické parametry (5). Dál po agendách,
 jedna za večer.
+
+### Dávka 7an je HOTOVÁ (5. 12. 2026)
+
+**Nastavení sloupců v přehledu projektů — obě routy jednoho dialogu.** Vzor
+pořád z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **2 routy, 1 obrazovka, 20 přepsaných
+míst a slovník +8 klíčů (6 611 → 6 619)**. `chybaApi.bezOpravneni` (2×),
+`chybaApi.neplatnaData` (2×) a `chybaApi.ulozeniNezdariloS` (2×) už ve slovníku
+byly z dávek 7o–7am.
+
+**Routy:** `admin/column-labels` (PUT — přejmenování sloupců, DELETE —
+obnovení výchozí podoby; mění je jen Žůžo-labůžo) a `api/sloupce` (PUT a
+DELETE — pořadí a skrytí sloupců, každý sám za sebe a zvlášť pro počítač
+a mobil). Obrazovka je `(portal)/projekty/InternalProjectsBrowser.tsx`, tři
+místa, kde se čte chyba.
+
+**`api/sloupce` NENÍ v `api/admin/**`, a přesto patří do téže dávky.** Oba
+dialogy jsou TOTÉŽ okno pod třemi tečkami v přehledu projektů: jedno uložení
+sahá na obě routy za sebou (nejdřív společné názvy, pak vlastní pořadí).
+Kdyby klíč dostala jen admin routa, polovina hlášek z jednoho okna by
+anglickému uživateli dál svítila česky — stejná úvaha jako u Příběhů v dávce
+7am a u `studio/sprava` v dávce 7z.
+
+**Nové klíče chyb:** `chybaApi.nejstePrihlaseni`, `chybaApi.neznamaTabulka`,
+`chybaApi.zadnyZnamySloupec`, `chybaApi.aspoJedenSloupecViditelny`,
+`chybaApi.chybiTabulka`, `chybaApi.chybiTabulkaNeboZarizeni`,
+`chybaApi.obnoveniNezdarilo` a `chybaApi.obnoveniNezdariloS`.
+`aspoJedenSloupecViditelny` je schválně **nový klíč vedle**
+`prehledProjektu.aspoJeden`, který má tutéž větu: ten druhý si obrazovka píše
+sama, když poslední sloupec nepustí ještě před odesláním, a klíče se jmenují
+podle obrazovky (pravidlo 2). `chybaApi.nejstePrihlaseni` NENÍ totéž co
+`chybaApi.neprihlaseno` („Nepřihlášeno.") — čeština je zdroj pravdy
+(pravidlo 1), takže se větě na obrazovce nemění slovo.
+
+**Co se NEDĚLALO (schválně):**
+
+1. **Hlášky ze `zod` schémat** (`tableKey` prázdný, název sloupce nad 40
+   znaků) — píše je schéma, ne routa, a jdou ven bez klíče jako dosud (vzor
+   dávek 7ai a 7aj). Bez nich odejde obecná hláška klíčem.
+2. **`{zprava}` u pětistovky** — je to text výjimky z Node, tedy data
+   (pravidlo 4): jde na obrazovku, jak došel. Česká záloha „Neznámá chyba."
+   zůstává v routě.
+3. **Samotné NÁZVY sloupců** — a to je NALEZENÁ VĚC, ne hotová: výchozí
+   názvy v `DEFAULT_COLUMN_LABELS` (`lib/columnLabels.ts`) jsou česky
+   a v hlavičce interního přehledu projektů se tak ukazují i v anglické
+   verzi („Název projektu", „Firma", „Stav", „Priorita"). Do žádné dávky
+   nikdy nepadly, protože kontrolní skript mířil na `src/app`, a názvy
+   přitékají do tabulky z `src/lib` propem `label`. **Opravit to dnes
+   v noci by ale bylo horší než to nechat:** tentýž `label` se v dialogu
+   pod třemi tečkami EDITUJE a pak posílá do `column-labels` jako společný
+   název, takže kdyby se do něj dostala angličtina, uložil by anglický
+   řetězec jako nový český zdroj pravdy pro všechny. Správné řešení:
+   přeložit až při vykreslení hlavičky (klíč podle `key` sloupce), zdrojem
+   dialogu nechat českou podobu. Vlastní úkol k dennímu světlu.
+   **Přejmenované** názvy zůstanou české i potom — jsou v databázi, a co je
+   raz v databázi, jazyk už nezmění (stejná třída problému jako oznámení pod
+   zvonkem u dávky 6).
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`), aby se
+`stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla čistá** (`git status`), jen s neverzovaným
+`_k-smazani/` z 24. 11., jak zůstalo po dávkách 7al–7am.
+
+**Co zbývá v `api/admin/**`:** po sloupcích zůstává **49 českých hlášek**
+v `error: '…'` — největší kusy jsou technické parametry (5), doklady (5),
+složky na Disku (4) a vzory smluv (4). Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 
