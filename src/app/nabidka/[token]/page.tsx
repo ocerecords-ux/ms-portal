@@ -81,7 +81,16 @@ export default async function PublicOfferPage({ params }: { params: { token: str
         <img src="/mediaspace-logo.gif" alt="Mediaspace" className="h-12 sm:h-14 w-auto" />
       </header>
 
-      <div className="max-w-3xl mx-auto px-6 sm:px-10 py-8 sm:py-12 flex flex-col gap-6">
+      {/* DVA SLOUPCE, KDYŽ JE CASTING (zadání 5. 12. 2026: „ať je to vše na
+          jedné stránce a jde vidět vše, tzn. vlevo nabídka ceny a vpravo
+          nabídka hlasů"). Bez castingu zůstává nabídka úzká a uprostřed,
+          jak byla - roztahovat samotnou tabulku položek přes celou šířku
+          by se nečetlo. Na telefonu je to pod sebou, cena první. */}
+      <div
+        className={`mx-auto px-6 sm:px-10 py-8 sm:py-12 flex flex-col gap-6 ${
+          obsazeni.length > 0 ? 'max-w-6xl' : 'max-w-3xl'
+        }`}
+      >
         <div>
           <p className="text-xs font-heading text-muted uppercase tracking-wide m-0">
             {prelozitS(jazyk, 'nabidkaVerejna.cislo', { cislo: offer.number })}
@@ -99,6 +108,15 @@ export default async function PublicOfferPage({ params }: { params: { token: str
           </p>
         </div>
 
+        <div
+          className={
+            obsazeni.length > 0
+              ? 'grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-6 items-start'
+              : 'contents'
+          }
+        >
+        {/* Levý sloupec: celá cenová nabídka i s poznámkou pod ní. */}
+        <div className={obsazeni.length > 0 ? 'flex flex-col gap-6 min-w-0' : 'contents'}>
         <div className="bg-surface rounded-card border border-line shadow-sm overflow-hidden">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 p-6 border-b border-line">
             <div>
@@ -297,6 +315,7 @@ export default async function PublicOfferPage({ params }: { params: { token: str
             <p className="text-sm font-body text-ink m-0 mt-2 whitespace-pre-line">{offer.note}</p>
           </div>
         )}
+        </div>
 
         {obsazeni.length > 0 && (
           <Obsazeni
@@ -306,6 +325,7 @@ export default async function PublicOfferPage({ params }: { params: { token: str
             lzeVybirat={offer.status !== 'APPROVED'}
           />
         )}
+        </div>
 
         <OfferApproval
           token={offer.approvalToken}

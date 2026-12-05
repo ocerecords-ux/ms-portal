@@ -49,6 +49,7 @@ type NactenaRole = {
     jmeno: string;
     poznamka: string | null;
     vybrano: boolean;
+    herecId: string | null;
     ukazky: UkazkaData[];
   }[];
 };
@@ -140,6 +141,7 @@ export function ObsazeniEditor({
                 poznamka: h.poznamka,
                 ukazkaIds: h.ukazky.map((u) => u.id),
                 vybrano: h.vybrano,
+                herecId: h.herecId,
               })),
             })),
           );
@@ -242,6 +244,7 @@ export function ObsazeniEditor({
             poznamka: h.poznamka,
             ukazkaIds: h.ukazky.map((u) => u.id),
             vybrano: h.vybrano,
+            herecId: h.herecId,
           })),
         })),
       );
@@ -260,7 +263,9 @@ export function ObsazeniEditor({
         <span className="text-xs font-heading text-muted uppercase tracking-wide">
           {/* Texty jsou tady, ne ve slovníku: lib/jazyk.ts si drží paralelní
               překladová dávka. Až doběhne, přestěhují se. */}
-          {en ? 'Cast and voice choice' : 'Obsazení a výběr hlasů'}
+          {/* Jmenuje se to CASTING (zadání 5. 12. 2026) - pod tím jménem
+              si to představí produkce i klient. */}
+          Casting
         </span>
         {!nova && (
           <span className="flex items-center gap-2">
@@ -285,8 +290,8 @@ export function ObsazeniEditor({
 
       <p className="m-0 text-xs font-body text-muted">
         {en
-          ? 'Usually one voice and nothing else to fill in. Two or more voices and the client picks one on the offer page. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
-          : 'Většinou stačí jeden hlas a nic dalšího. Dva a víc hlasů a klient si na stránce nabídky jeden vybere. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
+          ? 'Usually one voice and nothing else to fill in. With two or more the client ticks the ones they want on the offer page — and what they tick is added to the project’s actors. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
+          : 'Většinou stačí jeden hlas a nic dalšího. Při dvou a víc si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
       </p>
 
       {nova ? (
@@ -385,6 +390,21 @@ export function ObsazeniEditor({
                         ))}
                       </select>
                       <div className="flex items-center gap-2">
+                        {/* Bez účtu herce se vybraný hlas nepropíše mezi herce
+                            projektu - párujeme podle jména, tak ať je vidět,
+                            když se nenašel (zadání 5. 12. 2026). */}
+                        {h.jmeno.trim() && !h.herecId && (
+                          <span
+                            title={
+                              en
+                                ? 'No actor account matches this name — the voice will not be added to the project.'
+                                : 'K tomuhle jménu se nenašel účet herce — do projektu se nepropíše.'
+                            }
+                            className="text-xs font-heading text-muted whitespace-nowrap"
+                          >
+                            {en ? 'no account' : 'bez účtu'}
+                          </span>
+                        )}
                         {h.vybrano && (
                           <span className="text-xs font-heading text-brand-green whitespace-nowrap">
                             {en ? 'Chosen' : 'Vybráno'}

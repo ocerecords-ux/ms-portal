@@ -170,9 +170,9 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     predmet: 'PŘEDMĚT',
     projekt: 'PROJEKT',
     licence: 'LICENCE',
-    obsazeni: 'OBSAZENÍ',
-    hlas: 'HLAS',
-    hlasy: 'HLASY',
+    obsazeni: 'CASTING',
+    hlas: 'CASTING',
+    hlasy: 'CASTING',
     naVyber: 'na výběr',
     popis: 'POPIS',
     mnozstvi: 'MNOŽSTVÍ',
@@ -216,9 +216,9 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     predmet: 'SUBJECT',
     projekt: 'PROJECT',
     licence: 'LICENCE',
-    obsazeni: 'CAST',
-    hlas: 'VOICE',
-    hlasy: 'VOICES',
+    obsazeni: 'CASTING',
+    hlas: 'CASTING',
+    hlasy: 'CASTING',
     naVyber: 'to choose from',
     popis: 'DESCRIPTION',
     mnozstvi: 'QUANTITY',
@@ -513,10 +513,9 @@ function obsazeni(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
    * případů"). Bez rolí se vypíšou holá jména a nadpis mluví o hlasech -
    * „OBSAZENÍ" nad jedním jménem by znělo jako nedodělek.
    */
-  const jsouRole = seznam.some((r) => r.role);
-  const pocetJmen = seznam.reduce((p, r) => p + r.jmena.length, 0);
   let y = vrch + 20;
-  popisek(c, jsouRole ? s.obsazeni : pocetJmen > 1 ? s.hlasy : s.hlas, LEFT, y);
+  // Jeden nadpis na obojí: CASTING (zadání 5. 12. 2026 „nazvěme to casting").
+  popisek(c, s.obsazeni, LEFT, y);
   y += 4;
 
   for (const r of seznam) {

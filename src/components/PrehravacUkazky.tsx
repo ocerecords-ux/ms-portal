@@ -42,6 +42,7 @@ export function Prehravac({
   const [kde, setKde] = useState(0);
   const [delka, setDelka] = useState(ukazka.delka || 0);
   const [bezKrivky, setBezKrivky] = useState(false);
+  const [maKrivku, setMaKrivku] = useState(false);
 
   /** Když se rozjede jiná ukázka, tahle se zastaví. */
   useEffect(() => {
@@ -70,6 +71,7 @@ export function Prehravac({
           normalize: true,
         });
         instance = ws;
+        ws.on('ready', () => setMaKrivku(true));
         ws.on('error', () => setBezKrivky(true));
       } catch (err) {
         console.error('Křivku se nepodařilo vykreslit:', err);
@@ -153,6 +155,15 @@ export function Prehravac({
       {/* Křivka; než se vykreslí (nebo když se nepovede), je tu pruh postupu. */}
       <div className="relative">
         <div ref={kresba} className={bezKrivky ? 'hidden' : 'cursor-pointer'} />
+        {/* Než wavesurfer soubor stáhne a rozkóduje, drží místo tenký pruh -
+            bez něj stránka při dokreslení poskočí a vypadá to rozbitě. */}
+        {!bezKrivky && !maKrivku && (
+          <div className="h-12 flex items-center">
+            <div className="h-1.5 w-full rounded-pill bg-brand-purple/15 overflow-hidden">
+              <div className="h-full bg-brand-green/60 transition-[width]" style={{ width: `${podil}%` }} />
+            </div>
+          </div>
+        )}
         {bezKrivky && (
           <div className="h-1.5 rounded-pill bg-brand-purple/20 overflow-hidden">
             <div className="h-full bg-brand-green transition-[width]" style={{ width: `${podil}%` }} />
@@ -205,8 +216,23 @@ export function UkazkyHerce({
   onHraje?: () => void;
 }) {
   const [kde, setKde] = useState(0);
-  const aktivni = ukazky[Math.min(kde, ukazky.length - 1)];
-  if (!aktivni) return null;
+  /**
+   * KŘIVKA SE KRESLÍ JEN JEDNOU (oprava 5. 12. 2026: „křivky se tady
+   * vykreslují pomalu").
+   *
+   * Do teď byl v DOM vždycky jen aktivní přehrávač a přepnutí ho zahodilo
+   * i s wavesurferem. Návrat na ukázku 1 tedy znamenal stáhnout a znovu
+   * rozkódovat celý soubor - u každého cvaknutí znovu.
+   *
+   * Teď zůstávají navštívené přehrávače v DOM a jen se schovají. Druhé
+   * a každé další přepnutí je okamžité, protože křivka už je hotová.
+   * Nenavštívené se nevytvářejí vůbec: osm dem naráz by znamenalo osm
+   * souběžných stahování, což by první otevření zpomalilo víc, než kolik
+   * se ušetří.
+   */
+  const [navstivene, setNavstivene] = useState<Set<number>>(() => new Set([0]));
+  const aktivni = Math.min(kde, ukazky.length - 1);
+  if (ukazky.length === 0) return null;
 
   return (
     <div className="flex flex-col gap-2">
@@ -216,11 +242,18 @@ export function UkazkyHerce({
             <button
               key={u.id}
               type="button"
-              onClick={() => setKde(i)}
+              onClick={() => {
+                setKde(i);
+                setNavstivene((s) => (s.has(i) ? s : new Set(s).add(i)));
+              }}
+              /* Sousední ukázka se přichystá dřív, než na ni někdo klepne -
+                 najetí myší stačí na to, aby se stihla stáhnout křivka. */
+              onMouseEnter={() => setNavstivene((s) => (s.has(i) ? s : new Set(s).add(i)))}
+              onFocus={() => setNavstivene((s) => (s.has(i) ? s : new Set(s).add(i)))}
               title={u.nazev}
-              aria-pressed={i === kde}
+              aria-pressed={i === aktivni}
               className={`shrink-0 w-7 h-7 rounded-full text-xs font-heading font-bold border transition-colors ${
-                i === kde
+                i === aktivni
                   ? 'bg-brand-green text-onAccent border-transparent'
                   : 'bg-transparent text-muted border-line hover:border-brand-green hover:text-ink'
               }`}
@@ -230,13 +263,19 @@ export function UkazkyHerce({
           ))}
         </div>
       )}
-      <Prehravac
-        key={aktivni.id}
-        ukazka={aktivni}
-        jazyk={jazyk}
-        hraje={hraje ?? true}
-        onHraje={onHraje ?? (() => undefined)}
-      />
+      {ukazky.map((u, i) =>
+        navstivene.has(i) ? (
+          // `hidden` místo odmontování - o to tu jde, viz výš.
+          <div key={u.id} className={i === aktivni ? undefined : 'hidden'}>
+            <Prehravac
+              ukazka={u}
+              jazyk={jazyk}
+              hraje={i === aktivni ? (hraje ?? true) : false}
+              onHraje={onHraje ?? (() => undefined)}
+            />
+          </div>
+        ) : null,
+      )}
     </div>
   );
 }

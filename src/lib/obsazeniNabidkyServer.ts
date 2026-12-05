@@ -21,6 +21,8 @@ export type HlasVNabidce = {
   jmeno: string;
   poznamka: string | null;
   vybrano: boolean;
+  /** Účet herce, když se jméno podařilo spárovat - podle něj se hlas propíše do projektu. */
+  herecId: string | null;
   /**
    * Ukázky toho hlasu, v pořadí. Prázdné, když se posílá jen jméno bez
    * poslechu. Herec jich má běžně víc (JMÉNO_1, JMÉNO_2 …) - viz
@@ -106,6 +108,7 @@ export async function nactiObsazeni(offerId: string): Promise<RoleVNabidce[]> {
       jmeno: h.jmeno,
       poznamka: h.poznamka,
       vybrano: h.vybrano,
+      herecId: h.herecId ?? null,
       // Pořadí drží seznam u hlasu; co se mezitím vyřadilo, vypadne.
       ukazky: (h.ukazkaIds ?? [])
         .map((id: string) => ukazky.get(id))
@@ -138,7 +141,49 @@ export type ZapisRole = {
  * nepřijde se o to, co už si klient vybral. Smazaný hlas svůj výběr
  * pochopitelně bere s sebou.
  */
+/** Jméno na klíč pro porovnání - bez diakritiky, bez velikosti písmen. */
+function klicJmena(jmeno: string): string {
+  return jmeno
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('cs')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Ke jménům hlasů dohledá účty herců (5. 12. 2026: „hlasy se pak propíšou
+ * do projektu"). Bez účtu se hlas do projektu propsat nedá - projekt vede
+ * herce jako uživatele, ne jako text.
+ *
+ * Páruje se podle jména bez diakritiky a velikosti písmen; co se nenajde
+ * nebo najde dvakrát, zůstane bez účtu. Radši nic než špatný herec
+ * v projektu.
+ */
+async function dohledejUcty(jmena: string[]): Promise<Map<string, string>> {
+  const hledana = new Set(jmena.map(klicJmena).filter(Boolean));
+  if (hledana.size === 0) return new Map();
+
+  const herci = await prisma.user
+    .findMany({ where: { role: 'HEREC', active: true }, select: { id: true, name: true } })
+    .catch(() => []);
+
+  const podleKlice = new Map<string, string | null>();
+  for (const h of herci as { id: string; name: string | null }[]) {
+    const klic = klicJmena(h.name ?? '');
+    if (!klic || !hledana.has(klic)) continue;
+    // Dvě shody = nevíme která; takový hlas zůstane bez účtu.
+    podleKlice.set(klic, podleKlice.has(klic) ? null : h.id);
+  }
+
+  const vysledek = new Map<string, string>();
+  for (const [klic, id] of podleKlice) if (id) vysledek.set(klic, id);
+  return vysledek;
+}
+
 export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<void> {
+  const ucty = await dohledejUcty(role.flatMap((r) => r.hlasy.map((h) => h.jmeno)));
+
   await prisma.$transaction(async (tx) => {
     const puvodni = await tx.nabidkaRole.findMany({
       where: { offerId },
@@ -180,7 +225,8 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
       for (const [poradiHlasu, h] of r.hlasy.entries()) {
         const data = {
           jmeno: h.jmeno,
-          herecId: h.herecId || null,
+          // Co přišlo z editoru má přednost; jinak se páruje podle jména.
+          herecId: h.herecId || ucty.get(klicJmena(h.jmeno)) || null,
           ukazkaIds: h.ukazkaIds ?? [],
           poznamka: h.poznamka?.trim() || null,
           poradi: poradiHlasu,
@@ -196,35 +242,90 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
 }
 
 /**
- * Výběr klienta u jedné role. Vrací jméno vybraného hlasu, nebo null, když
- * role nebo hlas k téhle nabídce nepatří.
+ * Klient klepl na hlas: zapne ho, nebo vypne (5. 12. 2026: „a dejme možnost
+ * vybrat hlasy").
+ *
+ * VÍC HLASŮ, NE JEDEN. Do teď se u role dal vybrat právě jeden a klepnutí na
+ * druhý ten první zhaslo. Jenže castingem se často vybírá víc lidí naráz -
+ * dvojhlas, nebo „tyhle dva nám sedí, vyberte z nich vy". Přepínač zvládne
+ * obojí: kdo chce jeden, klepne jednou.
  *
  * Role se hledá přes `offerId`, ne jen podle `roleId` z těla požadavku -
  * s cizím tokenem se tak do cizí nabídky nedá sáhnout.
  */
-export async function vyberHlas(
+export async function prepniHlas(
   offerId: string,
   roleId: string,
   hlasId: string,
-): Promise<{ role: string; jmeno: string } | null> {
+): Promise<{ role: string; jmeno: string; vybrano: boolean } | null> {
   const role = await prisma.nabidkaRole
     .findFirst({
       where: { id: roleId, offerId },
-      select: { id: true, nazev: true, hlasy: { select: { id: true, jmeno: true } } },
+      select: { id: true, nazev: true, hlasy: { select: { id: true, jmeno: true, vybrano: true } } },
     })
     .catch(() => null);
   if (!role) return null;
 
-  const hlas = role.hlasy.find((h) => h.id === hlasId);
+  const hlas = (role.hlasy as { id: string; jmeno: string; vybrano: boolean }[]).find(
+    (h) => h.id === hlasId,
+  );
   if (!hlas) return null;
 
+  const nove = !hlas.vybrano;
   await prisma.$transaction([
-    prisma.nabidkaHlas.updateMany({ where: { roleId: role.id }, data: { vybrano: false } }),
-    prisma.nabidkaHlas.update({ where: { id: hlas.id }, data: { vybrano: true } }),
-    prisma.nabidkaRole.update({ where: { id: role.id }, data: { vybranoAt: new Date() } }),
+    prisma.nabidkaHlas.update({ where: { id: hlas.id }, data: { vybrano: nove } }),
+    prisma.nabidkaRole.update({
+      where: { id: role.id },
+      data: { vybranoAt: nove ? new Date() : null },
+    }),
   ]);
 
-  return { role: role.nazev, jmeno: hlas.jmeno };
+  return { role: role.nazev, jmeno: hlas.jmeno, vybrano: nove };
+}
+
+/**
+ * VYBRANÉ HLASY DO PROJEKTU (5. 12. 2026: „hlasy se pak propíšou do
+ * projektu").
+ *
+ * Co si klient v castingu vybral, se přidá mezi herce projektu - jinak by to
+ * někdo musel přepisovat ručně a při plánování frekvencí by se na to přišlo
+ * pozdě. Přidává se, nikdy neodebírá: herce, který je u projektu z jiného
+ * důvodu, nesmí odkliknutí v nabídce vyhodit.
+ *
+ * Propíšou se jen hlasy se spárovaným účtem - projekt vede herce jako
+ * uživatele, ne jako text. Vrací jména, která se propsat nedala, ať je
+ * o tom v portálu zmínka.
+ */
+export async function propisVybraneDoProjektu(
+  offerId: string,
+  caflouProjectId: string | null,
+): Promise<{ pridano: number; bezUctu: string[] }> {
+  if (!caflouProjectId) return { pridano: 0, bezUctu: [] };
+
+  const role = await prisma.nabidkaRole
+    .findMany({
+      where: { offerId },
+      select: { hlasy: { where: { vybrano: true }, select: { jmeno: true, herecId: true } } },
+    })
+    .catch(() => []);
+
+  const vybrane = role.flatMap((r) => r.hlasy) as { jmeno: string; herecId: string | null }[];
+  const ids = Array.from(new Set(vybrane.map((h) => h.herecId).filter((id): id is string => Boolean(id))));
+  const bezUctu = vybrane.filter((h) => !h.herecId).map((h) => h.jmeno);
+  if (ids.length === 0) return { pridano: 0, bezUctu };
+
+  try {
+    await prisma.projectMeta.update({
+      where: { caflouProjectId },
+      data: { herci: { connect: ids.map((id) => ({ id })) } },
+    });
+  } catch (err) {
+    // Projekt bez karty (ProjectMeta) není chyba klienta - výběr platí dál.
+    console.error('Vybrané hlasy se nepodařilo propsat do projektu:', err);
+    return { pridano: 0, bezUctu };
+  }
+
+  return { pridano: ids.length, bezUctu };
 }
 
 /** Názvy rolí použité dřív - do našeptávače v editoru. */

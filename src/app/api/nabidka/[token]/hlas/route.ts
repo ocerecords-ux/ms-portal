@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { notify } from '@/lib/notifications';
-import { vyberHlas } from '@/lib/obsazeniNabidkyServer';
+import { prepniHlas, propisVybraneDoProjektu } from '@/lib/obsazeniNabidkyServer';
 
 /**
  * VÝBĚR HLASU KLIENTEM (zadání 5. 12. 2026: „dáváme na výběr třeba někdy
@@ -46,21 +46,35 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
       return NextResponse.json({ error: 'Tahle nabídka už je schválená.' }, { status: 409 });
     }
 
-    const vysledek = await vyberHlas(offer.id, parsed.data.roleId, parsed.data.hlasId);
+    const vysledek = await prepniHlas(offer.id, parsed.data.roleId, parsed.data.hlasId);
     if (!vysledek) return NextResponse.json({ error: 'Role nenalezena.' }, { status: 404 });
 
-    void zvonekOVyberu({
-      id: offer.id,
-      nazev: offer.projectName || offer.subject || offer.number,
-      cislo: offer.number,
-      firma: offer.company?.name ?? null,
-      caflouProjectId: offer.caflouProjectId,
-      odeslalUserId: offer.odeslalUserId,
-      role: vysledek.role,
-      jmeno: vysledek.jmeno,
-    }).catch(() => undefined);
+    /*
+     * VYBRANÉ HLASY ROVNOU DO PROJEKTU (5. 12. 2026). Jde to i při
+     * odškrtnutí - propisuje se celý současný výběr, a protože se do
+     * projektu jen přidává, odškrtnutí nikoho nevyhodí.
+     */
+    const doProjektu = await propisVybraneDoProjektu(offer.id, offer.caflouProjectId).catch(() => ({
+      pridano: 0,
+      bezUctu: [] as string[],
+    }));
 
-    return NextResponse.json({ ok: true });
+    // Zvoneček jen při zapnutí - odškrtnutí nikoho budit nemusí.
+    if (vysledek.vybrano) {
+      void zvonekOVyberu({
+        id: offer.id,
+        nazev: offer.projectName || offer.subject || offer.number,
+        cislo: offer.number,
+        firma: offer.company?.name ?? null,
+        caflouProjectId: offer.caflouProjectId,
+        odeslalUserId: offer.odeslalUserId,
+        role: vysledek.role,
+        jmeno: vysledek.jmeno,
+        bezUctu: doProjektu.bezUctu,
+      }).catch(() => undefined);
+    }
+
+    return NextResponse.json({ ok: true, vybrano: vysledek.vybrano });
   } catch (err) {
     console.error('POST /api/nabidka/[token]/hlas selhalo:', err);
     return NextResponse.json({ error: 'Výběr se nepodařilo uložit.' }, { status: 500 });
@@ -85,6 +99,8 @@ async function zvonekOVyberu(n: {
   odeslalUserId: string | null;
   role: string;
   jmeno: string;
+  /** Jména, pro která se nenašel účet herce - do projektu se nepropsala. */
+  bezUctu: string[];
 }): Promise<void> {
   try {
     const meta = n.caflouProjectId
@@ -99,8 +115,17 @@ async function zvonekOVyberu(n: {
     await notify({
       userId: prijemce,
       kind: 'nabidka-vybrany-hlas',
-      title: `Klient vybral hlas: ${n.role} — ${n.jmeno}`,
-      body: [n.nazev, n.firma, n.cislo].filter(Boolean).join(' · '),
+      title: n.role ? `Klient vybral hlas: ${n.role} — ${n.jmeno}` : `Klient vybral hlas: ${n.jmeno}`,
+      body: [
+        n.nazev,
+        n.firma,
+        n.cislo,
+        // Bez účtu se hlas do projektu nepropsal - ať se to nezjistí až při
+        // plánování frekvencí.
+        n.bezUctu.length > 0 ? `do projektu se nepropsalo: ${n.bezUctu.join(', ')}` : null,
+      ]
+        .filter(Boolean)
+        .join(' · '),
       url: `/admin/doklady/nabidky/${n.id}`,
     });
   } catch (err) {
