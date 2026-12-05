@@ -1,0 +1,219 @@
+import { prisma } from '@/lib/db';
+import { naData } from '@/lib/ukazkyServer';
+import type { UkazkaData } from '@/lib/prezentaceNabidky';
+
+/**
+ * OBSAZENÍ A VÝBĚR HLASŮ NA NABÍDCE (zadání 5. 12. 2026: „potřebuju
+ * v některých případech poslat s nabídkou na klienta i výběr hlasů … někdy
+ * je třeba v rádiovém spotu i rozepsat obsazení. Třeba MUŽ 1 - Petr Štěpán,
+ * MUŽ 2 - Ondřej Novák, ŽENA - Katarína Tlapák, Voiceover - Luboš Ondráček").
+ *
+ * JEDEN TVAR NA OBOJÍ - viz model NabidkaRole. Role s jedním hlasem je
+ * rozpis, role s víc hlasy je výběr. Tenhle soubor je jediné místo, kde se
+ * obsazení čte a zapisuje; stránka nabídky i editor dostanou hotová data.
+ *
+ * UKÁZKA JE NEPOVINNÁ. Zadání počítá s tím, že se obsazení posílá i bez
+ * poslechu - jen jména u rolí.
+ */
+
+export type HlasVNabidce = {
+  id: string;
+  jmeno: string;
+  poznamka: string | null;
+  vybrano: boolean;
+  /** Prázdné, když se posílá jen jméno bez poslechu. */
+  ukazka: UkazkaData | null;
+};
+
+export type RoleVNabidce = {
+  id: string;
+  nazev: string;
+  /** Klient si u téhle role vybírá - má z čeho (víc než jeden hlas). */
+  naVyber: boolean;
+  vybranoAt: string | null;
+  hlasy: HlasVNabidce[];
+};
+
+const VYBER = {
+  id: true,
+  nazev: true,
+  vybranoAt: true,
+  hlasy: {
+    orderBy: { poradi: 'asc' },
+    select: {
+      id: true,
+      jmeno: true,
+      poznamka: true,
+      vybrano: true,
+      herecId: true,
+      ukazkaId: true,
+      ukazka: {
+        select: {
+          id: true,
+          druh: true,
+          nazev: true,
+          popis: true,
+          typSouboru: true,
+          delka: true,
+          stitky: true,
+          aktivni: true,
+        },
+      },
+    },
+  },
+} as const;
+
+/** Obsazení jedné nabídky, seřazené tak, jak se má vykreslit. */
+export async function nactiObsazeni(offerId: string): Promise<RoleVNabidce[]> {
+  const role = await prisma.nabidkaRole
+    .findMany({
+      where: { offerId },
+      orderBy: [{ poradi: 'asc' }, { createdAt: 'asc' }],
+      select: VYBER,
+    })
+    .catch(() => []);
+
+  return role.map((r) => ({
+    id: r.id,
+    nazev: r.nazev,
+    naVyber: r.hlasy.length > 1,
+    vybranoAt: r.vybranoAt ? r.vybranoAt.toISOString() : null,
+    hlasy: r.hlasy.map((h) => ({
+      id: h.id,
+      jmeno: h.jmeno,
+      poznamka: h.poznamka,
+      vybrano: h.vybrano,
+      // Vyřazená ukázka se klientovi nepouští - vyřazení je způsob, jak
+      // nahrávku stáhnout z oběhu (stejně to má /api/ukazky/<id>/soubor).
+      ukazka: h.ukazka && h.ukazka.aktivni ? naData(h.ukazka) : null,
+    })),
+  }));
+}
+
+/** Co přijde z editoru. Prázdné `id` = nový řádek. */
+export type ZapisRole = {
+  id?: string | null;
+  nazev: string;
+  hlasy: {
+    id?: string | null;
+    jmeno: string;
+    herecId?: string | null;
+    ukazkaId?: string | null;
+    poznamka?: string | null;
+  }[];
+};
+
+/**
+ * Přepíše obsazení nabídky na to, co je ve formuláři.
+ *
+ * PROČ CELÉ NARÁZ: v editoru se role přidávají, mažou a přetahují; posílat
+ * každou změnu zvlášť by znamenalo držet v prohlížeči rozdíl proti serveru.
+ *
+ * VÝBĚR KLIENTA PŘEŽIJE ÚPRAVU. Role i hlasy, které přijdou s `id`, se
+ * aktualizují, takže když se po odeslání jen opraví překlep v názvu role,
+ * nepřijde se o to, co už si klient vybral. Smazaný hlas svůj výběr
+ * pochopitelně bere s sebou.
+ */
+export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<void> {
+  await prisma.$transaction(async (tx) => {
+    const puvodni = await tx.nabidkaRole.findMany({
+      where: { offerId },
+      select: { id: true, hlasy: { select: { id: true } } },
+    });
+
+    const zustavaji = new Set(role.map((r) => r.id).filter((id): id is string => Boolean(id)));
+    const kSmazani = puvodni.filter((r) => !zustavaji.has(r.id)).map((r) => r.id);
+    if (kSmazani.length > 0) {
+      await tx.nabidkaRole.deleteMany({ where: { id: { in: kSmazani }, offerId } });
+    }
+
+    for (const [poradi, r] of role.entries()) {
+      // `offerId` je v podmínce, ne jen v kontrole nad ní - cizí role se
+      // tudy nedá přepsat ani podvrženým `id`.
+      const existujici = r.id ? puvodni.find((p) => p.id === r.id) : null;
+      const roleId = existujici
+        ? (
+            await tx.nabidkaRole.update({
+              where: { id: existujici.id },
+              data: { nazev: r.nazev, poradi },
+              select: { id: true },
+            })
+          ).id
+        : (
+            await tx.nabidkaRole.create({
+              data: { offerId, nazev: r.nazev, poradi },
+              select: { id: true },
+            })
+          ).id;
+
+      const puvodniHlasy = existujici?.hlasy.map((h) => h.id) ?? [];
+      const zustavajiHlasy = new Set(r.hlasy.map((h) => h.id).filter((id): id is string => Boolean(id)));
+      const hlasyKSmazani = puvodniHlasy.filter((id) => !zustavajiHlasy.has(id));
+      if (hlasyKSmazani.length > 0) {
+        await tx.nabidkaHlas.deleteMany({ where: { id: { in: hlasyKSmazani }, roleId } });
+      }
+
+      for (const [poradiHlasu, h] of r.hlasy.entries()) {
+        const data = {
+          jmeno: h.jmeno,
+          herecId: h.herecId || null,
+          ukazkaId: h.ukazkaId || null,
+          poznamka: h.poznamka?.trim() || null,
+          poradi: poradiHlasu,
+        };
+        if (h.id && puvodniHlasy.includes(h.id)) {
+          await tx.nabidkaHlas.update({ where: { id: h.id }, data });
+        } else {
+          await tx.nabidkaHlas.create({ data: { ...data, roleId } });
+        }
+      }
+    }
+  });
+}
+
+/**
+ * Výběr klienta u jedné role. Vrací jméno vybraného hlasu, nebo null, když
+ * role nebo hlas k téhle nabídce nepatří.
+ *
+ * Role se hledá přes `offerId`, ne jen podle `roleId` z těla požadavku -
+ * s cizím tokenem se tak do cizí nabídky nedá sáhnout.
+ */
+export async function vyberHlas(
+  offerId: string,
+  roleId: string,
+  hlasId: string,
+): Promise<{ role: string; jmeno: string } | null> {
+  const role = await prisma.nabidkaRole
+    .findFirst({
+      where: { id: roleId, offerId },
+      select: { id: true, nazev: true, hlasy: { select: { id: true, jmeno: true } } },
+    })
+    .catch(() => null);
+  if (!role) return null;
+
+  const hlas = role.hlasy.find((h) => h.id === hlasId);
+  if (!hlas) return null;
+
+  await prisma.$transaction([
+    prisma.nabidkaHlas.updateMany({ where: { roleId: role.id }, data: { vybrano: false } }),
+    prisma.nabidkaHlas.update({ where: { id: hlas.id }, data: { vybrano: true } }),
+    prisma.nabidkaRole.update({ where: { id: role.id }, data: { vybranoAt: new Date() } }),
+  ]);
+
+  return { role: role.nazev, jmeno: hlas.jmeno };
+}
+
+/** Názvy rolí použité dřív - do našeptávače v editoru. */
+export async function drivePouziteRole(limit = 40): Promise<string[]> {
+  const radky = await prisma.nabidkaRole
+    .findMany({ distinct: ['nazev'], orderBy: { createdAt: 'desc' }, take: limit, select: { nazev: true } })
+    .catch(() => []);
+  const z = new Set<string>(
+    (radky as { nazev: string }[]).map((r) => r.nazev.trim()).filter(Boolean),
+  );
+  // Pár obvyklých napoprvé, ať našeptávač není prázdný u první nabídky.
+  for (const vychozi of ['MUŽ 1', 'MUŽ 2', 'ŽENA', 'ŽENA 2', 'Voiceover', 'Vypravěč', 'Dítě']) {
+    z.add(vychozi);
+  }
+  return Array.from(z);
+}

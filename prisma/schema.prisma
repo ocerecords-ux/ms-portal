@@ -934,6 +934,7 @@ model User {
   hudbaDoPribehu    PribehHudba[]       @relation("HudbaNahral")
   /// Nabidkove prezentace (11. 10. 2026) - knihovna ukazek a prezentace.
   ukazkyJakoHerec     UkazkaNabidky[]     @relation("UkazkyHerce")
+  hlasyVNabidkach     NabidkaHlas[]       @relation("HlasyVNabidkach")
   nahraneUkazky       UkazkaNabidky[]     @relation("UkazkyNahral")
   vytvorenePrezentace PrezentaceNabidky[] @relation("PrezentaceVytvoril")
 
@@ -2158,6 +2159,9 @@ model Offer {
   items   OfferItem[]
   /// Prezentace, ktere si z teto nabidky berou ceny (11. 10. 2026).
   prezentace PrezentaceNabidky[]
+
+  /// Obsazeni a vyber hlasu na nabidce (5. 12. 2026) - viz model NabidkaRole.
+  obsazeni NabidkaRole[]
   /// Faktury z teto nabidky. VIC NEZ JEDNA (zadani 15. 9. 2026: „kdyz bude
   /// nabidka na nejakou cenu a my to pak castecne vyfakturujeme... jestli to
   /// bude v pohode, kdyz z jedne nabidky udelam dve faktury"). Do 15. 9. 2026
@@ -5883,6 +5887,7 @@ model UkazkaNabidky {
 
   vPrezentacich PrezentaceUkazka[]
   vybranaV      PrezentaceNabidky[] @relation("VybranyHerec")
+  vHlasech      NabidkaHlas[]       @relation("HlasyUkazka")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5921,6 +5926,65 @@ model VzorPrezentace {
 /// CENY SE NEOPISUJI. Berou se z navazane nabidky (offerId) pri kazdem
 /// otevreni; kdyz se doklad opravi, prezentace se opravi s nim a nemuze se
 /// stat, ze klient vidi jine cislo nez faktura.
+/// OBSAZENÍ A VÝBĚR HLASŮ NA NABÍDCE (zadání 5. 12. 2026: „potřebuju
+/// v některých případech poslat s nabídkou na klienta i výběr hlasů. Dáváme
+/// na výběr třeba někdy i tři hlasy a někdy je to i více herců. Někdy je
+/// třeba v rádiovém spotu i rozepsat obsazení. Třeba MUŽ 1 - Petr Štěpán,
+/// MUŽ 2 - Ondřej Novák, ŽENA - Katarína Tlapák, Voiceover - Luboš Ondráček").
+///
+/// JEDEN TVAR NA OBOJÍ. Role s jedním hlasem je rozpis obsazení, role s víc
+/// hlasy je výběr - klient si jeden klikne. Kdyby to byly dvě různé věci,
+/// musel by se člověk u každé nabídky rozhodovat, kterou z nich vyplňuje,
+/// a stejně by je v jednom spotu potřeboval obě naráz.
+///
+/// ŽIJE TO U NABÍDKY, ne u projektu: obsazení se nabízí dřív, než projekt
+/// vůbec vznikne, a dvě varianty nabídky můžou mít obsazení jiné.
+model NabidkaRole {
+  id      String @id @default(cuid())
+  offerId String
+  offer   Offer  @relation(fields: [offerId], references: [id], onDelete: Cascade)
+
+  /// „MUŽ 1", „ŽENA", „Voiceover" - píše se volně, žádný číselník.
+  nazev  String
+  poradi Int    @default(0)
+
+  /// Kdy si klient u téhle role vybral; CO si vybral, drží příznak u hlasu.
+  vybranoAt DateTime?
+
+  hlasy NabidkaHlas[]
+
+  createdAt DateTime @default(now())
+
+  @@index([offerId, poradi])
+}
+
+/// JEDEN HLAS NABÍDNUTÝ K ROLI (5. 12. 2026).
+model NabidkaHlas {
+  id     String      @id @default(cuid())
+  roleId String
+  role   NabidkaRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  /// Jméno jako otisk - účet herce může zmizet nebo se přejmenovat a nabídka,
+  /// kterou klient dostal, musí zůstat čitelná pořád stejně.
+  jmeno   String
+  herecId String?
+  herec   User?   @relation("HlasyVNabidkach", fields: [herecId], references: [id], onDelete: SetNull)
+
+  /// Ukázka z knihovny. Prázdné = jen jméno, bez poslechu - zadání počítá
+  /// s tím, že se obsazení posílá i bez ukázek.
+  ukazkaId String?
+  ukazka   UkazkaNabidky? @relation("HlasyUkazka", fields: [ukazkaId], references: [id], onDelete: SetNull)
+
+  /// Řádek pod jménem - čím se ten hlas hodí, nebo poznámka k obsazení.
+  poznamka String?
+  poradi   Int     @default(0)
+
+  /// Tenhle si klient vybral.
+  vybrano Boolean @default(false)
+
+  @@index([roleId, poradi])
+}
+
 model PrezentaceNabidky {
   id String @id @default(cuid())
 

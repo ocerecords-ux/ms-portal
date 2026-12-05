@@ -1,0 +1,81 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/lib/db';
+import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChyby } from '@/lib/chybyApi';
+import { drivePouziteRole, nactiObsazeni, ulozObsazeni } from '@/lib/obsazeniNabidkyServer';
+
+/**
+ * OBSAZENÍ NABÍDKY (zadání 5. 12. 2026: „potřebuju v některých případech
+ * poslat s nabídkou na klienta i výběr hlasů").
+ *
+ * VLASTNÍ ADRESA, NE SOUČÁST ULOŽENÍ NABÍDKY. Obsazení je vnořený seznam
+ * (role → hlasy) a nabídka se ukládá jedním velkým PATCHem s položkami;
+ * přibalit tam ještě tohle by znamenalo, že překlep v ceně shodí i obsazení.
+ * Takhle se ukládá samo a nabídka o něm nemusí vědět.
+ *
+ * GET vrací i dřív použité názvy rolí - do našeptávače.
+ */
+export const dynamic = 'force-dynamic';
+
+const schema = z.object({
+  role: z
+    .array(
+      z.object({
+        id: z.string().trim().max(64).nullable().optional(),
+        nazev: z.string().trim().min(1, 'Role musí mít název.').max(80),
+        hlasy: z
+          .array(
+            z.object({
+              id: z.string().trim().max(64).nullable().optional(),
+              jmeno: z.string().trim().min(1, 'Hlas musí mít jméno.').max(120),
+              herecId: z.string().trim().max(64).nullable().optional(),
+              ukazkaId: z.string().trim().max(64).nullable().optional(),
+              poznamka: z.string().trim().max(300).nullable().optional(),
+            }),
+          )
+          .max(20),
+      }),
+    )
+    .max(30),
+});
+
+export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  const session = await requireAdmin();
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
+
+  return NextResponse.json({
+    obsazeni: await nactiObsazeni(params.id),
+    nazvyRoli: await drivePouziteRole(),
+  });
+}
+
+export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
+  const session = await requireAdmin();
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
+
+  const nabidka = await prisma.offer
+    .findUnique({ where: { id: params.id }, select: { id: true, status: true } })
+    .catch(() => null);
+  if (!nabidka) return odpovedChyby('chybaApi.dokladNenalezen', 404);
+  // Schválenou nabídkou se už nehýbe - stejně jako s jejími položkami.
+  if (nabidka.status === 'APPROVED') {
+    return NextResponse.json({ error: 'Schválenou nabídku už měnit nejde.' }, { status: 400 });
+  }
+
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return parsed.error.issues[0]?.message
+      ? NextResponse.json({ error: parsed.error.issues[0].message }, { status: 400 })
+      : odpovedChyby('chybaApi.neplatnaData', 400);
+  }
+
+  try {
+    await ulozObsazeni(nabidka.id, parsed.data.role);
+  } catch (err) {
+    console.error('Uložení obsazení nabídky selhalo:', err);
+    return NextResponse.json({ error: 'Obsazení se nepodařilo uložit.' }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true, obsazeni: await nactiObsazeni(nabidka.id) });
+}

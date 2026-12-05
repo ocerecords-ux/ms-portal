@@ -1,0 +1,357 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { useJazyk } from '@/app/(portal)/components/JazykProvider';
+import { SEKCE, type UkazkaData } from '@/lib/prezentaceNabidky';
+
+/**
+ * OBSAZENÍ A VÝBĚR HLASŮ U NABÍDKY (zadání 5. 12. 2026: „potřebuju
+ * v některých případech poslat s nabídkou na klienta i výběr hlasů. Dáváme
+ * na výběr třeba někdy i tři hlasy a někdy je to i více herců. Někdy je
+ * třeba v rádiovém spotu i rozepsat obsazení. Třeba MUŽ 1 - Petr Štěpán,
+ * MUŽ 2 - Ondřej Novák, ŽENA - Katarína Tlapák, Voiceover - Luboš Ondráček").
+ *
+ * JEDEN TVAR NA OBOJÍ: role a pod ní hlasy. Jeden hlas = rozpis obsazení,
+ * víc hlasů = klient si vybere. Nikdo se tedy nemusí rozhodovat, který
+ * z „režimů" zrovna vyplňuje, a v jednom spotu jdou obě věci naráz.
+ *
+ * UKÁZKA JE NEPOVINNÁ - obsazení se posílá i bez poslechu, pak je to jen
+ * jméno u role.
+ *
+ * UKLÁDÁ SE SAMO, vlastní adresou. Nabídka se ukládá jedním velkým PATCHem
+ * s položkami a obsazení je vnořený seznam; kdyby jelo s ním, shodila by ho
+ * každá chyba v cenách.
+ */
+
+type Hlas = {
+  id?: string | null;
+  jmeno: string;
+  herecId?: string | null;
+  ukazkaId?: string | null;
+  poznamka?: string | null;
+  vybrano?: boolean;
+};
+
+type Role = {
+  id?: string | null;
+  nazev: string;
+  vybranoAt?: string | null;
+  hlasy: Hlas[];
+};
+
+type NactenaRole = {
+  id: string;
+  nazev: string;
+  naVyber: boolean;
+  vybranoAt: string | null;
+  hlasy: { id: string; jmeno: string; poznamka: string | null; vybrano: boolean; ukazka: UkazkaData | null }[];
+};
+
+const pole =
+  'rounded-lg border border-line bg-field px-3 py-2 text-ink font-body text-sm outline-none focus:border-brand-purple disabled:opacity-70';
+
+export function ObsazeniEditor({
+  offerId,
+  locked,
+  herci,
+}: {
+  offerId: string;
+  /** Schválená nabídka se nemění. */
+  locked: boolean;
+  /** Jména herců vedených u projektu - do nabídky jmen. */
+  herci: string[];
+}) {
+  const jazyk = useJazyk();
+  const en = jazyk === 'en';
+
+  const [role, setRole] = useState<Role[]>([]);
+  const [nazvyRoli, setNazvyRoli] = useState<string[]>([]);
+  const [knihovna, setKnihovna] = useState<UkazkaData[]>([]);
+  const [nacteno, setNacteno] = useState(false);
+  const [uklada, setUklada] = useState(false);
+  const [hlaska, setHlaska] = useState<string | null>(null);
+  const [chyba, setChyba] = useState<string | null>(null);
+
+  const nova = offerId === 'nova';
+
+  useEffect(() => {
+    if (nova) {
+      setNacteno(true);
+      return;
+    }
+    let zivy = true;
+    void Promise.all([
+      fetch(`/api/admin/offers/${offerId}/obsazeni`).then((r) => (r.ok ? r.json() : null)),
+      // Knihovna ukázek je společná s nabídkovou prezentací - dema herců se
+      // nahrávají jednou a tady se jen vybírají.
+      fetch('/api/admin/ukazky').then((r) => (r.ok ? r.json() : null)),
+    ])
+      .then(([o, u]) => {
+        if (!zivy) return;
+        if (o) {
+          setRole(
+            (o.obsazeni as NactenaRole[]).map((r) => ({
+              id: r.id,
+              nazev: r.nazev,
+              vybranoAt: r.vybranoAt,
+              hlasy: r.hlasy.map((h) => ({
+                id: h.id,
+                jmeno: h.jmeno,
+                poznamka: h.poznamka,
+                ukazkaId: h.ukazka?.id ?? null,
+                vybrano: h.vybrano,
+              })),
+            })),
+          );
+          setNazvyRoli((o.nazvyRoli as string[]) ?? []);
+        }
+        if (u) setKnihovna(((u.ukazky as UkazkaData[]) ?? []).filter((x) => x.druh === SEKCE.herec));
+        setNacteno(true);
+      })
+      .catch(() => setNacteno(true));
+    return () => {
+      zivy = false;
+    };
+  }, [offerId, nova]);
+
+  const zmena = useCallback(() => {
+    setHlaska(null);
+    setChyba(null);
+  }, []);
+
+  function upravRoli(i: number, patch: Partial<Role>) {
+    setRole((r) => r.map((x, j) => (i === j ? { ...x, ...patch } : x)));
+    zmena();
+  }
+
+  function upravHlas(i: number, j: number, patch: Partial<Hlas>) {
+    setRole((r) =>
+      r.map((x, ri) =>
+        ri === i ? { ...x, hlasy: x.hlasy.map((h, hi) => (hi === j ? { ...h, ...patch } : h)) } : x,
+      ),
+    );
+    zmena();
+  }
+
+  async function uloz() {
+    setUklada(true);
+    setChyba(null);
+    try {
+      // Prázdné řádky se neukládají - člověk přidá roli, rozmyslí si to
+      // a nechá ji viset; ukládat prázdnou roli nemá smysl.
+      const telo = {
+        role: role
+          .map((r) => ({
+            id: r.id ?? null,
+            nazev: r.nazev.trim(),
+            hlasy: r.hlasy
+              .filter((h) => h.jmeno.trim())
+              .map((h) => ({
+                id: h.id ?? null,
+                jmeno: h.jmeno.trim(),
+                herecId: h.herecId ?? null,
+                ukazkaId: h.ukazkaId || null,
+                poznamka: h.poznamka?.trim() || null,
+              })),
+          }))
+          .filter((r) => r.nazev && r.hlasy.length > 0),
+      };
+      const res = await fetch(`/api/admin/offers/${offerId}/obsazeni`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(telo),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setChyba(data?.error || (en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.'));
+        return;
+      }
+      setRole(
+        ((data.obsazeni as NactenaRole[]) ?? []).map((r) => ({
+          id: r.id,
+          nazev: r.nazev,
+          vybranoAt: r.vybranoAt,
+          hlasy: r.hlasy.map((h) => ({
+            id: h.id,
+            jmeno: h.jmeno,
+            poznamka: h.poznamka,
+            ukazkaId: h.ukazka?.id ?? null,
+            vybrano: h.vybrano,
+          })),
+        })),
+      );
+      setHlaska(en ? 'Saved.' : 'Uloženo.');
+    } catch {
+      setChyba(en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.');
+    } finally {
+      setUklada(false);
+    }
+  }
+
+  return (
+    <div className="bg-surface rounded-card border border-line shadow-sm p-5 flex flex-col gap-3">
+      <div className="flex items-baseline justify-between gap-3 flex-wrap">
+        <span className="text-xs font-heading text-muted uppercase tracking-wide">
+          {/* Texty jsou tady, ne ve slovníku: lib/jazyk.ts si drží paralelní
+              překladová dávka. Až doběhne, přestěhují se. */}
+          {en ? 'Cast and voice choice' : 'Obsazení a výběr hlasů'}
+        </span>
+        {!nova && (
+          <button
+            type="button"
+            onClick={() => void uloz()}
+            disabled={locked || uklada || !nacteno}
+            className="font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
+          >
+            {uklada ? (en ? 'Saving…' : 'Ukládám…') : en ? 'Save the cast' : 'Uložit obsazení'}
+          </button>
+        )}
+      </div>
+
+      <p className="m-0 text-xs font-body text-muted">
+        {en
+          ? 'One voice under a role is a plain cast line. Two or more and the client picks one on the offer page. A sample is optional — without it only the name is shown.'
+          : 'Jeden hlas pod rolí je rozpis obsazení. Dva a víc a klient si na stránce nabídky jeden vybere. Ukázka je nepovinná — bez ní se ukáže jen jméno.'}
+      </p>
+
+      {nova ? (
+        <p className="m-0 text-sm font-body text-muted">
+          {en ? 'Save the offer first, then the cast can be filled in.' : 'Nejdřív ulož nabídku, pak se dá obsazení vyplnit.'}
+        </p>
+      ) : !nacteno ? (
+        <p className="m-0 text-sm font-body text-muted">{en ? 'Loading…' : 'Načítám…'}</p>
+      ) : (
+        <>
+          {chyba && (
+            <p className="text-sm text-danger bg-dangerTint border border-line rounded-lg px-3 py-2 m-0">
+              {chyba}
+            </p>
+          )}
+          {hlaska && (
+            <p className="text-sm text-ink bg-tint border border-line rounded-lg px-3 py-2 m-0">{hlaska}</p>
+          )}
+
+          {/* Našeptávač názvů rolí - dřív použité plus pár obvyklých.
+              Volné pole, ale samo se tím sjednotí. */}
+          <datalist id="obsazeni-nazvy-roli">
+            {nazvyRoli.map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+
+          <div className="flex flex-col gap-4">
+            {role.map((r, i) => (
+              <div key={r.id ?? `nova-${i}`} className="rounded-card border border-line p-4 flex flex-col gap-3">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    value={r.nazev}
+                    list="obsazeni-nazvy-roli"
+                    disabled={locked}
+                    onChange={(e) => upravRoli(i, { nazev: e.target.value })}
+                    placeholder={en ? 'Role (MAN 1, WOMAN, Voiceover…)' : 'Role (MUŽ 1, ŽENA, Voiceover…)'}
+                    className={`${pole} flex-1 min-w-[180px] font-heading`}
+                  />
+                  {r.vybranoAt && (
+                    <span className="text-xs font-heading text-brand-green">
+                      {en ? 'Client has chosen' : 'Klient vybral'}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => {
+                      setRole((s) => s.filter((_, j) => j !== i));
+                      zmena();
+                    }}
+                    className="text-sm font-heading text-muted hover:text-danger transition-colors disabled:opacity-50"
+                  >
+                    {en ? 'Remove role' : 'Smazat roli'}
+                  </button>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  {r.hlasy.map((h, j) => (
+                    <div key={h.id ?? `h-${j}`} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
+                      <input
+                        value={h.jmeno}
+                        list="obsazeni-herci"
+                        disabled={locked}
+                        onChange={(e) => upravHlas(i, j, { jmeno: e.target.value })}
+                        placeholder={en ? 'Name' : 'Jméno'}
+                        className={pole}
+                      />
+                      <select
+                        value={h.ukazkaId ?? ''}
+                        disabled={locked}
+                        onChange={(e) => upravHlas(i, j, { ukazkaId: e.target.value || null })}
+                        className={pole}
+                      >
+                        <option value="">{en ? 'No sample' : 'Bez ukázky'}</option>
+                        {knihovna.map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.nazev}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center gap-2">
+                        {h.vybrano && (
+                          <span className="text-xs font-heading text-brand-green whitespace-nowrap">
+                            {en ? 'Chosen' : 'Vybráno'}
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          disabled={locked}
+                          onClick={() => {
+                            upravRoli(i, { hlasy: r.hlasy.filter((_, k) => k !== j) });
+                          }}
+                          className="text-sm font-heading text-muted hover:text-danger transition-colors disabled:opacity-50"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                      <input
+                        value={h.poznamka ?? ''}
+                        disabled={locked}
+                        onChange={(e) => upravHlas(i, j, { poznamka: e.target.value })}
+                        placeholder={en ? 'Note under the name (optional)' : 'Řádek pod jménem (nepovinné)'}
+                        className={`${pole} sm:col-span-3`}
+                      />
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={locked}
+                    onClick={() => upravRoli(i, { hlasy: [...r.hlasy, { jmeno: '' }] })}
+                    className="self-start text-sm font-heading text-brand-purple hover:underline disabled:opacity-50"
+                  >
+                    {en ? '+ Add a voice' : '+ Přidat hlas'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Jména herců z projektu - ať se nepřeklepne příjmení. */}
+          <datalist id="obsazeni-herci">
+            {herci.map((h) => (
+              <option key={h} value={h} />
+            ))}
+          </datalist>
+
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => {
+              setRole((s) => [...s, { nazev: '', hlasy: [{ jmeno: '' }] }]);
+              zmena();
+            }}
+            className="self-start font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
+          >
+            {en ? '+ Add a role' : '+ Přidat roli'}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}

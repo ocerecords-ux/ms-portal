@@ -11,6 +11,7 @@ import { VyberZCeniku } from '../../VyberZCeniku';
 import { NahledDokladu } from '../../NahledDokladu';
 import { SlevaPole } from '../../SlevaPole';
 import { KresbaIkony } from '@/lib/ikonyTypu';
+import { ObsazeniEditor } from './ObsazeniEditor';
 import {
   CURRENCIES,
   CURRENCY_LABELS,
@@ -1169,6 +1170,18 @@ export function OfferEditor({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* OBSAZENÍ A VÝBĚR HLASŮ (zadání 5. 12. 2026). Pod položkami, protože
+          se to k nim váže - kdo ty hlasy namluví - a nad poznámkou, která je
+          volný text na konec. Ukládá se vlastním tlačítkem; proč, je
+          v ObsazeniEditor.tsx. */}
+      <div className="grid grid-cols-1 gap-5">
+        <ObsazeniEditor
+          offerId={offer.id}
+          locked={locked}
+          herci={herciProjektu[form.caflouProjectId] ?? []}
+        />
       </div>
 
       {/* Poznámka a účet */}

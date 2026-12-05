@@ -5,6 +5,8 @@ import { OfferApproval } from './OfferApproval';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { KresbaIkony } from '@/lib/ikonyTypu';
 import { nactiLicenceProjektu } from '@/lib/licenceProjektuServer';
+import { nactiObsazeni } from '@/lib/obsazeniNabidkyServer';
+import { Obsazeni } from './Obsazeni';
 import { formatDatum, prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
 
 // Nabidka pro klienta (zadani 6. 9. 2026). Verejna stranka - klient sem prijde
@@ -62,6 +64,13 @@ export default async function PublicOfferPage({ params }: { params: { token: str
   const licence = offer.zobrazitLicence
     ? await nactiLicenceProjektu(offer.caflouProjectId)
     : [];
+
+  /**
+   * OBSAZENÍ A VÝBĚR HLASŮ (zadání 5. 12. 2026). Žádný přepínač: když se
+   * u nabídky role nevyplní, sekce se nevykreslí. Jeden přepínač navíc by
+   * jen přidal způsob, jak omylem poslat prázdnou nabídku s nadpisem.
+   */
+  const obsazeni = await nactiObsazeni(offer.id);
 
   return (
     <main className="min-h-screen bg-paper">
@@ -287,6 +296,15 @@ export default async function PublicOfferPage({ params }: { params: { token: str
             </span>
             <p className="text-sm font-body text-ink m-0 mt-2 whitespace-pre-line">{offer.note}</p>
           </div>
+        )}
+
+        {obsazeni.length > 0 && (
+          <Obsazeni
+            token={offer.approvalToken}
+            role={obsazeni}
+            jazyk={jazyk}
+            lzeVybirat={offer.status !== 'APPROVED'}
+          />
         )}
 
         <OfferApproval
