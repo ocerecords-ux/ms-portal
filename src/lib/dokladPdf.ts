@@ -134,6 +134,12 @@ export type DokladData = {
    * toho, co zaškrtnu u projektu"). Prázdné = na dokladu o licencích nic.
    */
   licence?: { nazev: string; ikona?: string | null }[] | null;
+  /**
+   * OBSAZENÍ (zadání 5. 12. 2026). Role a pod ní jména; u role, kde se
+   * vybírá, jsou jména dvě tři. Do PDF jdou jen jména - ukázky se poslechnou
+   * na stránce nabídky, na papíře by z nich zbyl nesmysl.
+   */
+  obsazeni?: { role: string; jmena: string[] }[] | null;
   platba?: PlatebniUdaje | null;
   rezimDph: RezimDph;
   jazyk: 'cs' | 'en';
@@ -164,6 +170,8 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     predmet: 'PŘEDMĚT',
     projekt: 'PROJEKT',
     licence: 'LICENCE',
+    obsazeni: 'OBSAZENÍ',
+    naVyber: 'na výběr',
     popis: 'POPIS',
     mnozstvi: 'MNOŽSTVÍ',
     cena: 'J. CENA',
@@ -206,6 +214,8 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     predmet: 'SUBJECT',
     projekt: 'PROJECT',
     licence: 'LICENCE',
+    obsazeni: 'CAST',
+    naVyber: 'to choose from',
     popis: 'DESCRIPTION',
     mnozstvi: 'QUANTITY',
     cena: 'UNIT PRICE',
@@ -472,6 +482,49 @@ function licence(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
   }
 
   return y + LICENCE_VYSKA;
+}
+
+/** Řádek obsazení a mezera pod ním. */
+const OBSAZENI_RADEK = 15;
+
+/**
+ * OBSAZENÍ (zadání 5. 12. 2026: „někdy je třeba v rádiovém spotu i rozepsat
+ * obsazení. Třeba MUŽ 1 - Petr Štěpán, MUŽ 2 - Ondřej Novák …").
+ *
+ * Role tučně, za ní jména. Kde jsou jména dvě a víc, je to výběr - připíše
+ * se to za ně, aby z papíru nevypadalo, že ve spotu mluví obě.
+ *
+ * Kreslí se pod licencemi a nad tabulkou položek, ze stejného důvodu:
+ * obsazení patří k tomu, co se nabízí, ne k cenám. Doklad bez obsazení se
+ * nemění ani o bod.
+ */
+function obsazeni(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
+  const seznam = (data.obsazeni ?? [])
+    .map((r) => ({ role: r.role?.trim() ?? '', jmena: (r.jmena ?? []).map((j) => j.trim()).filter(Boolean) }))
+    .filter((r) => r.role && r.jmena.length > 0);
+  if (seznam.length === 0) return vrch;
+
+  let y = vrch + 20;
+  popisek(c, s.obsazeni, LEFT, y);
+  y += 4;
+
+  for (const r of seznam) {
+    y += OBSAZENI_RADEK;
+    const role = `${r.role} — `;
+    c.text(FONT_BOLD, 'FB', role, 10, LEFT, y, INK);
+    const zaRoli = LEFT + textWidth(FONT_BOLD, role, 10);
+    const jmena =
+      r.jmena.length > 1 ? `${r.jmena.join(', ')} (${s.naVyber})` : r.jmena[0];
+    // Dlouhý výčet jmen se zalomí pod roli, ne za okraj stránky.
+    const radky = zalom(jmena, RIGHT - zaRoli, 10);
+    c.text(FONT_REGULAR, 'FR', radky[0] ?? '', 10, zaRoli, y, INK);
+    for (const dalsi of radky.slice(1)) {
+      y += 13;
+      c.text(FONT_REGULAR, 'FR', dalsi, 10, zaRoli, y, INK);
+    }
+  }
+
+  return y + 6;
 }
 
 /** Hlavička tabulky položek. Opakuje se na každé stránce. */
@@ -770,6 +823,7 @@ export function renderDokladPdf(data: DokladData): Buffer {
   }
 
   y = licence(c, data, s, y);
+  y = obsazeni(c, data, s, y);
 
   y = hlavickaTabulky(c, s, y + 20, sDph);
 

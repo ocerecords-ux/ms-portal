@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/db';
 import { nactiLicenceProjektu } from '@/lib/licenceProjektuServer';
+import { nactiObsazeni } from '@/lib/obsazeniNabidkyServer';
 import { cisloUctuSKodem, expandNumberFormat } from '@/lib/doklady';
 import { renderDokladPdf, type DokladData, type PolozkaDokladu, type RezimDph } from '@/lib/dokladPdf';
 import { ibanZTuzemskehoUctu } from '@/lib/pdf/qrPlatba';
@@ -151,6 +152,21 @@ export async function nahledDokladu(
     licence: rozepsane.zobrazitLicence
       ? await nactiLicenceProjektu(rozepsane.caflouProjectId)
       : [],
+    /**
+     * OBSAZENÍ (zadání 5. 12. 2026). Nepřenáší se z formuláře - drží se
+     * u nabídky a ukládá se vlastním tlačítkem, takže se čte z databáze.
+     * Neuložená nabídka („nova") žádné nemá, tam se nedohledává nic.
+     *
+     * Jde to tudy schválně: tahle funkce dělá náhled v editoru i PDF, které
+     * si stahuje klient, takže obsazení je na obou bez druhého zapojení.
+     */
+    obsazeni:
+      rozepsane.druh === 'NABIDKA' && rozepsane.id && rozepsane.id !== 'nova'
+        ? (await nactiObsazeni(rozepsane.id)).map((r) => ({
+            role: r.nazev,
+            jmena: r.hlasy.map((h) => h.jmeno),
+          }))
+        : [],
     platba:
       rozepsane.druh === 'FAKTURA' && ucet
         ? {

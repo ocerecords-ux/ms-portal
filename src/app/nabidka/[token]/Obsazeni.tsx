@@ -26,6 +26,16 @@ import type { Jazyk } from '@/lib/jazyk';
  * VÝBĚR JDE ZMĚNIT, dokud nabídka není schválená; po schválení se jen
  * ukazuje, co je vybrané.
  */
+/**
+ * Jak se ukázka jmenuje KLIENTOVI. V knihovně se demo jmenuje „ANDREA
+ * ELSNEROVÁ_4", jenže hned nad přehrávačem stojí jméno herce - dvakrát
+ * totéž, podruhé navíc verzálkami a s podtržítkem. Klientovi stačí, kolikátá
+ * ukázka to je.
+ */
+function ukazkyProKlienta(ukazky: RoleVNabidce['hlasy'][number]['ukazky'], en: boolean) {
+  return ukazky.map((u, i) => ({ ...u, nazev: en ? `Sample ${i + 1}` : `Ukázka ${i + 1}` }));
+}
+
 export function Obsazeni({
   token,
   role: pocatecni,
@@ -115,7 +125,7 @@ export function Obsazeni({
                 )}
                 {r.hlasy[0].ukazky.length > 0 && (
                   <UkazkyHerce
-                    ukazky={r.hlasy[0].ukazky}
+                    ukazky={ukazkyProKlienta(r.hlasy[0].ukazky, en)}
                     jazyk={jazyk}
                     hraje={hraje === r.hlasy[0].id}
                     onHraje={() => setHraje(r.hlasy[0].id)}
@@ -135,7 +145,7 @@ export function Obsazeni({
                     {h.poznamka && <span className="text-sm font-body text-muted">{h.poznamka}</span>}
                     {h.ukazky.length > 0 && (
                       <UkazkyHerce
-                        ukazky={h.ukazky}
+                        ukazky={ukazkyProKlienta(h.ukazky, en)}
                         jazyk={jazyk}
                         hraje={hraje === h.id}
                         onHraje={() => setHraje(h.id)}
