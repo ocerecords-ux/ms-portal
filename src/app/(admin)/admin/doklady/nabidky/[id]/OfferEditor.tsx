@@ -637,6 +637,26 @@ export function OfferEditor({
             {copied ? t('nabidka.zkopirovano') : t('nabidka.odkazProKlienta')}
           </button>
           )}
+          {/* NÁHLED STRÁNKY PRO KLIENTA (5. 12. 2026: „potřeboval bych vidět
+              někde jak vypadá ta nabídka. Třeba nějaký náhled").
+
+              Náhled vedle je PDF; tohle je ta WEBOVÁ stránka, na kterou vede
+              odkaz z mailu - a jen tam je obsazení s přehrávači. Otevírá se
+              rovnou ta skutečná stránka v novém panelu, ne kopie: kopie by
+              se dřív nebo později rozešla s tím, co klient opravdu vidí.
+
+              Text je tady, ne ve slovníku: lib/jazyk.ts si drží paralelní
+              překladová dávka. Až doběhne, přestěhuje se. */}
+          {!jesteNeulozena && (
+          <a
+            href={`/nabidka/${offer.approvalToken}`}
+            target="_blank"
+            rel="noreferrer"
+            className="border border-line text-ink font-heading font-semibold text-sm rounded-lg px-4 py-2 hover:bg-field transition-colors no-underline"
+          >
+            {jazyk === 'en' ? 'Preview the client page' : 'Náhled stránky pro klienta'}
+          </a>
+          )}
           {/* Fakturu jde vystavit z kazde nabidky, kterou klient neodmitl
               (zadani 8. 9. 2026) - schvaleni pres odkaz je dobrovolne a
               casto se domlouva telefonem.

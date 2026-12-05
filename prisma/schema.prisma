@@ -5887,7 +5887,6 @@ model UkazkaNabidky {
 
   vPrezentacich PrezentaceUkazka[]
   vybranaV      PrezentaceNabidky[] @relation("VybranyHerec")
-  vHlasech      NabidkaHlas[]       @relation("HlasyUkazka")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -5970,10 +5969,17 @@ model NabidkaHlas {
   herecId String?
   herec   User?   @relation("HlasyVNabidkach", fields: [herecId], references: [id], onDelete: SetNull)
 
-  /// Ukázka z knihovny. Prázdné = jen jméno, bez poslechu - zadání počítá
-  /// s tím, že se obsazení posílá i bez ukázek.
-  ukazkaId String?
-  ukazka   UkazkaNabidky? @relation("HlasyUkazka", fields: [ukazkaId], references: [id], onDelete: SetNull)
+  /// Ukázky z knihovny, v pořadí, v jakém se mají pustit. Prázdné = jen
+  /// jméno bez poslechu; zadání počítá s tím, že se obsazení posílá i bez
+  /// ukázek.
+  ///
+  /// SEZNAM, NE JEDNA (5. 12. 2026: „potřebuju dát několik ukázek pod
+  /// jednoho herce"). Dema se v knihovně jmenují JMÉNO_1, JMÉNO_2 …, takže
+  /// herec jich má běžně tři pět a vybírat z nich po jedné nedává smysl.
+  ///
+  /// Jsou to holá ID, ne vazba: vyřazené nebo smazané demo se při vykreslení
+  /// prostě přeskočí a nabídka tím nespadne.
+  ukazkaIds String[]
 
   /// Řádek pod jménem - čím se ten hlas hodí, nebo poznámka k obsazení.
   poznamka String?

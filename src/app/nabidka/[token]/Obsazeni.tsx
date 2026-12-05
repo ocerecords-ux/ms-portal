@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Prehravac } from '@/components/PrehravacUkazky';
+import { UkazkyHerce } from '@/components/PrehravacUkazky';
 import type { RoleVNabidce } from '@/lib/obsazeniNabidkyServer';
 import type { Jazyk } from '@/lib/jazyk';
 
@@ -18,6 +18,10 @@ import type { Jazyk } from '@/lib/jazyk';
  *
  * UKÁZKA JE NEPOVINNÁ. Bez ní zůstane řádek se jménem - obsazení se posílá
  * i bez poslechu.
+ *
+ * UKÁZEK MÁ HEREC VÍC (5. 12. 2026). Přepínají se číslovanými puntíky nad
+ * přehrávačem - UkazkyHerce to umí stejně jako v nabídkové prezentaci, takže
+ * klient zná ovládání odjinud.
  *
  * VÝBĚR JDE ZMĚNIT, dokud nabídka není schválená; po schválení se jen
  * ukazuje, co je vybrané.
@@ -109,9 +113,9 @@ export function Obsazeni({
                 {r.hlasy[0].poznamka && (
                   <span className="text-sm font-body text-muted">{r.hlasy[0].poznamka}</span>
                 )}
-                {r.hlasy[0].ukazka && (
-                  <Prehravac
-                    ukazka={r.hlasy[0].ukazka}
+                {r.hlasy[0].ukazky.length > 0 && (
+                  <UkazkyHerce
+                    ukazky={r.hlasy[0].ukazky}
                     jazyk={jazyk}
                     hraje={hraje === r.hlasy[0].id}
                     onHraje={() => setHraje(r.hlasy[0].id)}
@@ -129,9 +133,9 @@ export function Obsazeni({
                   >
                     <span className="font-heading font-semibold text-ink">{h.jmeno}</span>
                     {h.poznamka && <span className="text-sm font-body text-muted">{h.poznamka}</span>}
-                    {h.ukazka && (
-                      <Prehravac
-                        ukazka={h.ukazka}
+                    {h.ukazky.length > 0 && (
+                      <UkazkyHerce
+                        ukazky={h.ukazky}
                         jazyk={jazyk}
                         hraje={hraje === h.id}
                         onHraje={() => setHraje(h.id)}

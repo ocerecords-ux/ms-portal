@@ -30,7 +30,7 @@ const schema = z.object({
               id: z.string().trim().max(64).nullable().optional(),
               jmeno: z.string().trim().min(1, 'Hlas musí mít jméno.').max(120),
               herecId: z.string().trim().max(64).nullable().optional(),
-              ukazkaId: z.string().trim().max(64).nullable().optional(),
+              ukazkaIds: z.array(z.string().trim().min(1).max(64)).max(30).optional(),
               poznamka: z.string().trim().max(300).nullable().optional(),
             }),
           )

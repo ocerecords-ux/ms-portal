@@ -21,8 +21,12 @@ export type HlasVNabidce = {
   jmeno: string;
   poznamka: string | null;
   vybrano: boolean;
-  /** Prázdné, když se posílá jen jméno bez poslechu. */
-  ukazka: UkazkaData | null;
+  /**
+   * Ukázky toho hlasu, v pořadí. Prázdné, když se posílá jen jméno bez
+   * poslechu. Herec jich má běžně víc (JMÉNO_1, JMÉNO_2 …) - viz
+   * ukazkyPoHercich v lib/prezentaceNabidky.ts.
+   */
+  ukazky: UkazkaData[];
 };
 
 export type RoleVNabidce = {
@@ -46,19 +50,7 @@ const VYBER = {
       poznamka: true,
       vybrano: true,
       herecId: true,
-      ukazkaId: true,
-      ukazka: {
-        select: {
-          id: true,
-          druh: true,
-          nazev: true,
-          popis: true,
-          typSouboru: true,
-          delka: true,
-          stitky: true,
-          aktivni: true,
-        },
-      },
+      ukazkaIds: true,
     },
   },
 } as const;
@@ -73,6 +65,36 @@ export async function nactiObsazeni(offerId: string): Promise<RoleVNabidce[]> {
     })
     .catch(() => []);
 
+  /**
+   * Ukázky jedním dotazem na celou nabídku, ne po hlasech. Rolí bývá pět
+   * a hlasů pod nimi deset, takže by to jinak byla desítka dotazů na
+   * stránku, kterou otevírá klient.
+   *
+   * Vyřazené se nenačítají - vyřazení je způsob, jak demo stáhnout z oběhu
+   * (stejně to dělá /api/ukazky/<id>/soubor).
+   */
+  const vsechnyIds = Array.from(
+    new Set(role.flatMap((r) => r.hlasy.flatMap((h) => h.ukazkaIds ?? []))),
+  );
+  const ukazky = new Map<string, UkazkaData>();
+  if (vsechnyIds.length > 0) {
+    const radky = await prisma.ukazkaNabidky
+      .findMany({
+        where: { id: { in: vsechnyIds }, aktivni: true },
+        select: {
+          id: true,
+          druh: true,
+          nazev: true,
+          popis: true,
+          typSouboru: true,
+          delka: true,
+          stitky: true,
+        },
+      })
+      .catch(() => []);
+    for (const u of radky as Parameters<typeof naData>[0][]) ukazky.set(u.id, naData(u));
+  }
+
   return role.map((r) => ({
     id: r.id,
     nazev: r.nazev,
@@ -83,9 +105,10 @@ export async function nactiObsazeni(offerId: string): Promise<RoleVNabidce[]> {
       jmeno: h.jmeno,
       poznamka: h.poznamka,
       vybrano: h.vybrano,
-      // Vyřazená ukázka se klientovi nepouští - vyřazení je způsob, jak
-      // nahrávku stáhnout z oběhu (stejně to má /api/ukazky/<id>/soubor).
-      ukazka: h.ukazka && h.ukazka.aktivni ? naData(h.ukazka) : null,
+      // Pořadí drží seznam u hlasu; co se mezitím vyřadilo, vypadne.
+      ukazky: (h.ukazkaIds ?? [])
+        .map((id: string) => ukazky.get(id))
+        .filter((u: UkazkaData | undefined): u is UkazkaData => Boolean(u)),
     })),
   }));
 }
@@ -98,7 +121,7 @@ export type ZapisRole = {
     id?: string | null;
     jmeno: string;
     herecId?: string | null;
-    ukazkaId?: string | null;
+    ukazkaIds?: string[] | null;
     poznamka?: string | null;
   }[];
 };
@@ -157,7 +180,7 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
         const data = {
           jmeno: h.jmeno,
           herecId: h.herecId || null,
-          ukazkaId: h.ukazkaId || null,
+          ukazkaIds: h.ukazkaIds ?? [],
           poznamka: h.poznamka?.trim() || null,
           poradi: poradiHlasu,
         };

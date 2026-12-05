@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useJazyk } from '@/app/(portal)/components/JazykProvider';
-import { SEKCE, type UkazkaData } from '@/lib/prezentaceNabidky';
+import { SEKCE, ukazkyPoHercich, type UkazkaData } from '@/lib/prezentaceNabidky';
 
 /**
  * OBSAZENÍ A VÝBĚR HLASŮ U NABÍDKY (zadání 5. 12. 2026: „potřebuju
@@ -27,7 +27,7 @@ type Hlas = {
   id?: string | null;
   jmeno: string;
   herecId?: string | null;
-  ukazkaId?: string | null;
+  ukazkaIds: string[];
   poznamka?: string | null;
   vybrano?: boolean;
 };
@@ -44,11 +44,27 @@ type NactenaRole = {
   nazev: string;
   naVyber: boolean;
   vybranoAt: string | null;
-  hlasy: { id: string; jmeno: string; poznamka: string | null; vybrano: boolean; ukazka: UkazkaData | null }[];
+  hlasy: {
+    id: string;
+    jmeno: string;
+    poznamka: string | null;
+    vybrano: boolean;
+    ukazky: UkazkaData[];
+  }[];
 };
 
 const pole =
   'rounded-lg border border-line bg-field px-3 py-2 text-ink font-body text-sm outline-none focus:border-brand-purple disabled:opacity-70';
+
+/**
+ * Ze kterého herce jsou ukázky toho hlasu. Nedrží se zvlášť - pozná se to
+ * z první ukázky, takže se nemůže rozejít s tím, co je opravdu vybrané.
+ */
+function jmenoHlasu(h: Hlas, skupiny: { jmeno: string; ukazky: UkazkaData[] }[]): string {
+  const prvni = h.ukazkaIds[0];
+  if (!prvni) return '';
+  return skupiny.find((x) => x.ukazky.some((u) => u.id === prvni))?.jmeno ?? '';
+}
 
 export function ObsazeniEditor({
   offerId,
@@ -74,6 +90,13 @@ export function ObsazeniEditor({
 
   const nova = offerId === 'nova';
 
+  /**
+   * Knihovna poskládaná po hercích podle názvů dem (JMÉNO_1, JMÉNO_2 …) -
+   * viz ukazkyPoHercich. Vazba `herecId` na účet je u většiny nahraných dem
+   * prázdná, kdežto název je vyplněný vždycky, takže třídí název.
+   */
+  const podleHercu = useMemo(() => ukazkyPoHercich(knihovna), [knihovna]);
+
   useEffect(() => {
     if (nova) {
       setNacteno(true);
@@ -98,7 +121,7 @@ export function ObsazeniEditor({
                 id: h.id,
                 jmeno: h.jmeno,
                 poznamka: h.poznamka,
-                ukazkaId: h.ukazka?.id ?? null,
+                ukazkaIds: h.ukazky.map((u) => u.id),
                 vybrano: h.vybrano,
               })),
             })),
@@ -150,7 +173,7 @@ export function ObsazeniEditor({
                 id: h.id ?? null,
                 jmeno: h.jmeno.trim(),
                 herecId: h.herecId ?? null,
-                ukazkaId: h.ukazkaId || null,
+                ukazkaIds: h.ukazkaIds ?? [],
                 poznamka: h.poznamka?.trim() || null,
               })),
           }))
@@ -175,7 +198,7 @@ export function ObsazeniEditor({
             id: h.id,
             jmeno: h.jmeno,
             poznamka: h.poznamka,
-            ukazkaId: h.ukazka?.id ?? null,
+            ukazkaIds: h.ukazky.map((u) => u.id),
             vybrano: h.vybrano,
           })),
         })),
@@ -280,16 +303,28 @@ export function ObsazeniEditor({
                         placeholder={en ? 'Name' : 'Jméno'}
                         className={pole}
                       />
+                      {/* HEREC Z KNIHOVNY, NE JEDNA UKÁZKA (5. 12. 2026:
+                          „vyberu jednoho herce a automaticky to dá všechny
+                          ukázky"). Dema se jmenují JMÉNO_1, JMÉNO_2 … a podle
+                          toho se tu seskupují - vybráním herce se k hlasu
+                          přidají všechny jeho ukázky naráz a jméno se vyplní
+                          taky, ať se nepíše dvakrát. */}
                       <select
-                        value={h.ukazkaId ?? ''}
+                        value={jmenoHlasu(h, podleHercu)}
                         disabled={locked}
-                        onChange={(e) => upravHlas(i, j, { ukazkaId: e.target.value || null })}
+                        onChange={(e) => {
+                          const skupina = podleHercu.find((x) => x.jmeno === e.target.value);
+                          upravHlas(i, j, {
+                            ukazkaIds: skupina ? skupina.ukazky.map((u) => u.id) : [],
+                            jmeno: skupina && !h.jmeno.trim() ? skupina.jmeno : h.jmeno,
+                          });
+                        }}
                         className={pole}
                       >
-                        <option value="">{en ? 'No sample' : 'Bez ukázky'}</option>
-                        {knihovna.map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.nazev}
+                        <option value="">{en ? 'No samples' : 'Bez ukázek'}</option>
+                        {podleHercu.map((x) => (
+                          <option key={x.jmeno} value={x.jmeno}>
+                            {x.jmeno} ({x.ukazky.length})
                           </option>
                         ))}
                       </select>
@@ -317,12 +352,47 @@ export function ObsazeniEditor({
                         placeholder={en ? 'Note under the name (optional)' : 'Řádek pod jménem (nepovinné)'}
                         className={`${pole} sm:col-span-3`}
                       />
+                      {/* Které z jeho ukázek poslat. Herec jich má pět
+                          a do nabídky se občas hodí jen dvě - odškrtnutím
+                          se z nabídky vyhodí, v knihovně zůstanou. */}
+                      {h.ukazkaIds.length > 0 && (
+                        <div className="sm:col-span-3 flex flex-wrap items-center gap-2">
+                          {(podleHercu.find((x) => x.jmeno === jmenoHlasu(h, podleHercu))?.ukazky ?? []).map(
+                            (u) => {
+                              const je = h.ukazkaIds.includes(u.id);
+                              return (
+                                <label
+                                  key={u.id}
+                                  className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs font-heading cursor-pointer transition-colors ${
+                                    je ? 'border-brand-purple/40 bg-tint text-brand-purple' : 'border-line bg-field text-muted'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={je}
+                                    disabled={locked}
+                                    onChange={() =>
+                                      upravHlas(i, j, {
+                                        ukazkaIds: je
+                                          ? h.ukazkaIds.filter((x) => x !== u.id)
+                                          : [...h.ukazkaIds, u.id],
+                                      })
+                                    }
+                                    className="accent-brand-purple"
+                                  />
+                                  {u.nazev}
+                                </label>
+                              );
+                            },
+                          )}
+                        </div>
+                      )}
                     </div>
                   ))}
                   <button
                     type="button"
                     disabled={locked}
-                    onClick={() => upravRoli(i, { hlasy: [...r.hlasy, { jmeno: '' }] })}
+                    onClick={() => upravRoli(i, { hlasy: [...r.hlasy, { jmeno: '', ukazkaIds: [] }] })}
                     className="self-start text-sm font-heading text-brand-purple hover:underline disabled:opacity-50"
                   >
                     {en ? '+ Add a voice' : '+ Přidat hlas'}
@@ -343,7 +413,7 @@ export function ObsazeniEditor({
             type="button"
             disabled={locked}
             onClick={() => {
-              setRole((s) => [...s, { nazev: '', hlasy: [{ jmeno: '' }] }]);
+              setRole((s) => [...s, { nazev: '', hlasy: [{ jmeno: '', ukazkaIds: [] }] }]);
               zmena();
             }}
             className="self-start font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"

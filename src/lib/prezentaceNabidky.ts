@@ -55,6 +55,41 @@ export function typUkazky(soubor: { type?: string; name: string }): string | nul
   return podle[pripona] ?? null;
 }
 
+/**
+ * JMÉNO HERCE Z NÁZVU UKÁZKY (5. 12. 2026: „vyberu jednoho herce a automaticky
+ * to dá všechny ukázky … je to pojmenované").
+ *
+ * Dema se v knihovně jmenují „DALIBOR BUŠ_1", „DALIBOR BUŠ_2" … - pořadové
+ * číslo za podtržítkem. Tahle jedna funkce je celé to třídění: uřízne číslo
+ * a zbyde jméno, podle kterého se ukázky seskupí.
+ *
+ * Záměrně se nekouká na vazbu `herecId` v databázi: ta je u většiny nahraných
+ * dem prázdná, kdežto název je vyplněný vždycky. Kde číslo chybí, je skupinou
+ * celý název - jedno demo pod svým jménem.
+ */
+export function jmenoZNazvuUkazky(nazev: string): string {
+  // Jen číslo za podtržítkem nebo pomlčkou. Samotná mezera před číslem by
+  // ukousla i jméno, které tak opravdu zní („MAREK 2" jako druhý Marek).
+  return nazev.replace(/[_-]\s*\d+\s*$/, '').trim() || nazev.trim();
+}
+
+/** Ukázky poskládané po hercích, abecedně; uvnitř skupiny podle názvu. */
+export function ukazkyPoHercich<T extends { nazev: string }>(ukazky: T[]): { jmeno: string; ukazky: T[] }[] {
+  const mapa = new Map<string, T[]>();
+  for (const u of ukazky) {
+    const jmeno = jmenoZNazvuUkazky(u.nazev);
+    const sem = mapa.get(jmeno);
+    if (sem) sem.push(u);
+    else mapa.set(jmeno, [u]);
+  }
+  return Array.from(mapa.entries())
+    .map(([jmeno, seznam]) => ({
+      jmeno,
+      ukazky: [...seznam].sort((a, b) => a.nazev.localeCompare(b.nazev, 'cs', { numeric: true })),
+    }))
+    .sort((a, b) => a.jmeno.localeCompare(b.jmeno, 'cs'));
+}
+
 /** Dvě sekce ukázek. Tatáž nahrávka může sloužit v obou. */
 export const SEKCE = { reference: 'REFERENCE', herec: 'HEREC' } as const;
 export type Sekce = (typeof SEKCE)[keyof typeof SEKCE];
