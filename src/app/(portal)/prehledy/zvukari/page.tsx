@@ -17,13 +17,17 @@ import { nactiJazyk } from '@/lib/jazykServer';
 import { formatDatum, prelozit, prelozitS } from '@/lib/jazyk';
 
 /**
- * CO CHODÍ ZVUKAŘŮM (zadání 21. 9. 2026: „chtěl bych někde vidět přehledy, co
+ * MĚSÍC PO ZVUKAŘÍCH (zadání 21. 9. 2026: „chtěl bych někde vidět přehledy, co
  * chodí zvukařům za minulý měsíc. Abych někde mohl nastavit, kdy jim to
  * chodí a co").
  *
- * Nahoře souhrn za vybraný měsíc po zvukařích - stejná čísla, jaká jim
- * přijdou mailem - a u každého stav rozeslání a náhled jeho mailu. Pod tím
- * nastavení: den rozeslání, co v mailu je a vlastní vzkaz.
+ * Nahoře souhrn za vybraný měsíc po zvukařích, u každého rozpad a náhled.
+ * Pod tím nastavení: den rozeslání, co se ukazuje a vlastní vzkaz.
+ *
+ * ZVUKAŘŮM UŽ VÝPIS NECHODÍ (4. 12. 2026: „zrušme odesílání výpisů zvukařům,
+ * už to nově můžou vkládat přímo do portálu"). Stav rozeslání u každého
+ * člověka proto mluví o podkladu pro MZDOVOU ÚČETNÍ - jediném mailu, který
+ * z téhle měsíční úlohy zbyl. Čísla samotná jsou tu pořád stejná.
  *
  * Jen pro admina - jsou to peníze lidí.
  */
@@ -114,8 +118,13 @@ export default async function ZvukariPage({ searchParams }: { searchParams?: { m
                     text: prelozitS(jazyk, 'zvukari.odeslano', { datum: datum(odeslano.odeslanoAt) }),
                     trida: 'text-status-done',
                   }
-                : !p.email
-                  ? { text: prelozit(jazyk, 'zvukari.nemaEmail'), trida: 'text-danger' }
+                : !p.mzdyEmail
+                  ? {
+                      /* Text je tady, ne ve slovníku: lib/jazyk.ts si drží
+                         paralelní překladová dávka. Až doběhne, přestěhuje se. */
+                      text: jazyk === 'en' ? 'No payroll address' : 'Bez adresy pro mzdy',
+                      trida: 'text-muted',
+                    }
                   : !zapnuto
                     ? { text: prelozit(jazyk, 'zvukari.vypnuto'), trida: 'text-muted' }
                     : uzMelOdejit
@@ -187,12 +196,12 @@ export default async function ZvukariPage({ searchParams }: { searchParams?: { m
         // by zvukaři dostali s neúplnými čísly.
         cekaNaOdeslani={
           Date.UTC(rok, cislo, 1) <= Date.now()
-            ? prehledy.filter((p) => p.email && !odeslanoKomu.has(p.userId)).length
+            ? prehledy.filter((p) => p.mzdyEmail && !odeslanoKomu.has(p.userId)).length
             : 0
         }
-        // Pro „Poslat znovu" - i ti, komu už přehled jednou odešel (12. 10. 2026).
+        // Pro „Poslat znovu" - i ti, za koho už podklad jednou odešel (12. 10. 2026).
         pocetVsech={
-          Date.UTC(rok, cislo, 1) <= Date.now() ? prehledy.filter((p) => p.email).length : 0
+          Date.UTC(rok, cislo, 1) <= Date.now() ? prehledy.filter((p) => p.mzdyEmail).length : 0
         }
       />
       </div>

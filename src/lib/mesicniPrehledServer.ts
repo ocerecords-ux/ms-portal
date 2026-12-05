@@ -8,29 +8,35 @@ import {
   nazevDruhuPrace,
 } from '@/lib/timesheets';
 import { prelozit, type Jazyk } from '@/lib/jazyk';
-import {
-  sendMesicniPrehledEmail,
-  sendMzdovyPodkladEmail,
-  type MesicniPrehledInput,
-} from '@/lib/email';
-import { notify } from '@/lib/notifications';
+import { sendMzdovyPodkladEmail, type MesicniPrehledInput } from '@/lib/email';
 import { jeZapnuto } from '@/lib/oznameniServer';
 
 /**
- * MĚSÍČNÍ PŘEHLED VÝKAZŮ ZVUKAŘI (zadání 15. 9. 2026: „jednou za měsíc přijde
- * notifikace s přehledem výkazů za minulý měsíc zvukaři na mail. Mělo by to
- * chodit vždy 6. den v měsíci za minulý").
+ * MĚSÍČNÍ ROZESLÁNÍ PODKLADU PRO MZDY.
  *
- * PROČ ŠESTÝ A NE PRVNÍ: výkaz se dopisuje i pár dní zpětně. Kdyby přehled
- * odešel prvního, půlka posledního týdne by v něm chyběla a zvukař by dostal
- * číslo, které za chvíli neplatí.
+ * Původně (zadání 15. 9. 2026) tu chodil hlavně VÝPIS ZVUKAŘI na mail -
+ * hodiny, částky a soupis všech výkazů za minulý měsíc.
+ *
+ * ZRUŠENO 4. 12. 2026 („zrušme odesílání výpisů zvukařům, už to nově můžou
+ * vkládat přímo do portálu"): výkazy se píšou v portálu, takže zvukař má
+ * svoje čísla po ruce ve Výkazech kdykoli, ne jen jednou měsíčně v mailu,
+ * a měsíční mail byl jen opis toho, co už vidí. Zvukaři tedy nedostávají
+ * ani mail, ani zvoneček.
+ *
+ * CO ZŮSTALO: podklad pro mzdovou účetní (12. 10. 2026) - jméno, období,
+ * hodiny a částka na adresu z karty uživatele. Ten nemá kam jinam chodit;
+ * účetní do portálu nevidí.
+ *
+ * PROČ ŠESTÝ A NE PRVNÍ: výkaz se dopisuje i pár dní zpětně. Kdyby podklad
+ * odešel prvního, půlka posledního týdne by v něm chyběla a mzdy by počítaly
+ * z čísla, které za chvíli neplatí.
  *
  * ODEŠLE SE JEN JEDNOU. Každé odeslání se zapisuje (model
  * MesicniPrehledOdeslan), takže úloha může běžet klidně vícekrát - druhý mail
- * už neodejde. Bez toho by stačil jeden restart úlohy a lidé mají přehled
+ * už neodejde. Bez toho by stačil jeden restart úlohy a účetní má podklad
  * dvakrát.
  *
- * KDO NIC NEDĚLAL, NIC NEDOSTANE. Prázdný přehled není informace, je to šum.
+ * KDO NIC NEDĚLAL, NIC NEDOSTANE. Prázdný podklad není informace, je to šum.
  */
 
 export type VysledekRozeslani = {
@@ -268,13 +274,17 @@ export async function spoctiPrehledy(mesic: string, jazyk?: Jazyk): Promise<Preh
 }
 
 /**
- * Rozešle přehledy za daný měsíc. Co už odešlo, se přeskočí.
+ * Rozešle podklady pro mzdy za daný měsíc. Co už odešlo, se přeskočí.
+ *
+ * ZVUKAŘŮM UŽ NIC NECHODÍ (4. 12. 2026) - viz hlavička souboru. Zůstal jen
+ * mail mzdové účetní, takže kdo nemá na kartě adresu pro mzdy, se přeskočí;
+ * není co komu poslat.
  *
  * `znovu` tu přeskočení vypne (zadání 12. 10. 2026: „ty maily s výpisem
  * nedošly"). Když pošta mail spolkne, záznam „odesláno" zůstane a další
  * pokus už by se bez toho nekonal. Pouští to VÝHRADNĚ člověk z administrace -
  * úloha z Vercelu musí zůstat idempotentní, jinak by při každém dením běhu
- * poslala týž přehled znovu.
+ * poslala týž podklad znovu.
  */
 export async function rozesliMesicniPrehledy(
   mesic: string,
@@ -286,14 +296,14 @@ export async function rozesliMesicniPrehledy(
   }
   const prehledy = await spoctiPrehledy(mesic);
   const nastaveni = await nactiNastaveniPrehledu();
-  const zaklad = (process.env.NEXTAUTH_URL || 'https://www.msportal.cz').replace(/\/$/, '');
 
   let odeslano = 0;
   let preskoceno = 0;
   let chyby = 0;
 
   for (const p of prehledy) {
-    if (!p.email) {
+    // Bez adresy pro mzdy nemá co odejít - zvukaři samotnému už nic neposíláme.
+    if (!p.mzdyEmail) {
       preskoceno += 1;
       continue;
     }
@@ -308,56 +318,35 @@ export async function rozesliMesicniPrehledy(
     }
 
     try {
-      const vysledek = await sendMesicniPrehledEmail(vstupMailu(p, mesic, nastaveni, `${zaklad}/vykazy`));
-      if (!vysledek.sent) {
-        chyby += 1;
-        console.error(`Měsíční přehled pro ${p.email} neodešel: ${vysledek.reason}`);
-        continue;
-      }
-
       /**
-       * PODKLAD MZDOVÉ ÚČETNÍ (12. 10. 2026). Jde až po zvukařově mailu
-       * a VLASTNÍM zápisem - kdyby se nepovedl, nesmí to shodit přehled,
-       * který už člověku odešel. Jen jméno, období, hodiny a částka.
+       * PODKLAD MZDOVÉ ÚČETNÍ (12. 10. 2026). Jen jméno, období, hodiny
+       * a částka - účetní nepotřebuje rozpad po dnech, ten je v portálu.
        */
-      if (p.mzdyEmail) {
-        try {
-          const mzdy = await sendMzdovyPodkladEmail({
-            to: p.mzdyEmail,
-            jmeno: p.jmeno,
-            mesic: nazevMesice(mesic),
-            hodiny: formatDuration(p.minut),
-            castka: formatCzk(p.castka + p.bonusCelkem),
-            den: nastaveni.den,
-          });
-          if (!mzdy.sent) {
-            console.error(`Podklad pro mzdy (${p.jmeno}) na ${p.mzdyEmail} neodešel: ${mzdy.reason}`);
-          }
-        } catch (err) {
-          console.error(`Podklad pro mzdy (${p.jmeno}) na ${p.mzdyEmail} selhal:`, err);
-        }
+      const mzdy = await sendMzdovyPodkladEmail({
+        to: p.mzdyEmail,
+        jmeno: p.jmeno,
+        mesic: nazevMesice(mesic),
+        hodiny: formatDuration(p.minut),
+        castka: formatCzk(p.castka + p.bonusCelkem),
+        den: nastaveni.den,
+      });
+      if (!mzdy.sent) {
+        chyby += 1;
+        console.error(`Podklad pro mzdy (${p.jmeno}) na ${p.mzdyEmail} neodešel: ${mzdy.reason}`);
+        continue;
       }
 
       // Upsert, ne create: při opakovaném odeslání už záznam existuje a
       // posune se mu jen datum.
       await prisma.mesicniPrehledOdeslan.upsert({
         where: { userId_mesic: { userId: p.userId, mesic } },
-        create: { userId: p.userId, mesic, prijemce: p.email },
-        update: { prijemce: p.email, odeslanoAt: new Date() },
-      });
-      await notify({
-        userId: p.userId,
-        kind: 'MESICNI_PREHLED',
-        title: `Přehled výkazů — ${nazevMesice(mesic)}`,
-        body: nastaveni.castky
-          ? `${formatDuration(p.minut)} · ${formatCzk(p.castka + (nastaveni.bonusy ? p.bonusCelkem : 0))}`
-          : formatDuration(p.minut),
-        url: '/vykazy',
+        create: { userId: p.userId, mesic, prijemce: p.mzdyEmail },
+        update: { prijemce: p.mzdyEmail, odeslanoAt: new Date() },
       });
       odeslano += 1;
     } catch (err) {
       chyby += 1;
-      console.error(`Měsíční přehled pro ${p.email} selhal:`, err);
+      console.error(`Podklad pro mzdy (${p.jmeno}) selhal:`, err);
     }
   }
 

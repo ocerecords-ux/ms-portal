@@ -46,10 +46,12 @@ export const OZNAMENI: PopisOznameni[] = [
   },
   {
     klic: 'MESICNI_PREHLED',
-    nazev: 'Měsíční přehled výkazů',
-    popis: 'Odpracované hodiny a částka, rozpad podle druhu práce, projekty a schválené bonusy.',
+    nazev: 'Měsíční podklad pro mzdy',
+    popis:
+      'Jméno, období, odpracované hodiny a částka včetně bonusů. Zvukařům samotným ' +
+      'výpis od 4. 12. 2026 nechodí — výkazy si píšou v portálu a čísla tam mají pořád.',
     kdy: 'Za měsíc minulý, v den nastavený v Přehledy → Zvukaři (výchozí šestého).',
-    komu: 'Každému zvukaři, který v tom měsíci něco vykázal.',
+    komu: 'Mzdové účetní, na adresu z karty uživatele. Kdo ji vyplněnou nemá, se přeskočí.',
     nahled: '/api/admin/vykazy/nahled-mesicni',
   },
   {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { VyberPole } from '@/components/VyberPole';
 import { zmenNahled } from './NahledMailu';
-import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
 type Nastaveni = {
   den: number;
@@ -38,6 +38,7 @@ export function NastaveniPrehledu({
   pocetVsech: number;
 }) {
   const t = usePreklad();
+  const jazyk = useJazyk();
   const router = useRouter();
   const [n, setN] = useState(nastaveni);
   const [uklada, setUklada] = useState(false);
@@ -143,10 +144,23 @@ export function NastaveniPrehledu({
         {zmena && <span className="text-xs text-muted font-body">{zmena}</span>}
       </div>
 
+      {/* ZVUKAŘŮM UŽ VÝPIS NECHODÍ (zadání 4. 12. 2026) - z měsíční úlohy
+          zbyl jen podklad pro mzdovou účetní. Volby níž proto tvarují už
+          jen náhled a tenhle přehled, ne mail, který by někomu chodil;
+          bez téhle věty by to vypadalo, že se zvukařům pořád něco posílá.
+          Text je tady, ne ve slovníku: lib/jazyk.ts si drží paralelní
+          překladová dávka. Až doběhne, přestěhuje se. */}
       <label className="flex items-center gap-2 text-sm font-heading text-ink">
         <input type="checkbox" checked={n.zapnuto} onChange={(e) => set('zapnuto', e.target.checked)} />
-        {t('zvukari.posilatPrehled')}
+        {jazyk === 'en'
+          ? 'Send the monthly payroll summary'
+          : 'Posílat měsíční podklad pro mzdy'}
       </label>
+      <p className="text-xs font-body text-muted m-0 -mt-2">
+        {jazyk === 'en'
+          ? 'Sound engineers no longer get a statement by e-mail — they keep their timesheets in the portal. Only the payroll accountant gets a mail, to the address on the user card.'
+          : 'Zvukařům výpis mailem nechodí — výkazy si píšou v portálu a čísla tam mají pořád. Mail dostává jen mzdová účetní, na adresu z karty uživatele.'}
+      </p>
 
       <div className="flex items-center gap-2 flex-wrap text-sm font-body text-ink">
         <span>{t('zvukari.chodi')}</span>
