@@ -23,7 +23,12 @@ const schema = z.object({
     .array(
       z.object({
         id: z.string().trim().max(64).nullable().optional(),
-        nazev: z.string().trim().min(1, 'Role musí mít název.').max(80),
+        /**
+         * NÁZEV ROLE JE NEPOVINNÝ (5. 12. 2026: „někdy je to jen jeden hlas,
+         * v 90 % případů"). U jednoho hlasu není co pojmenovávat; role se
+         * vyplňuje, teprve když se rozepisuje obsazení spotu.
+         */
+        nazev: z.string().trim().max(80),
         hlasy: z
           .array(
             z.object({

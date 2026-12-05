@@ -179,21 +179,14 @@ export function ObsazeniEditor({
      * NEDODĚLANÝ ŘÁDEK SE NESMÍ ZTRATIT POTICHU (oprava 5. 12. 2026: „dal
      * jsem tam ukázku a není tam").
      *
-     * Role bez názvu a hlas bez jména se neukládají - na nabídce by z nich
-     * byl prázdný řádek. Jenže do teď se taková role jen tiše zahodila:
-     * člověk vybral herce, dal Uložit obsazení, dostal „Uloženo." a na
-     * nabídce nebylo nic. Teď se řekne, co chybí, a neuloží se nic.
+     * Hlas bez jména se neuloží - na nabídce by z něj byl prázdný řádek.
+     * Do teď se takový řádek tiše zahodil: člověk dal Uložit obsazení,
+     * dostal „Uloženo." a na nabídce nebylo nic. Teď se řekne, co chybí.
+     *
+     * NÁZEV ROLE SE NEVYŽADUJE (5. 12. 2026: „někdy je to jen jeden hlas,
+     * v 90 % případů"). Role se vyplní, teprve když se rozepisuje obsazení
+     * spotu; u jednoho hlasu by to byla otravná povinnost navíc.
      */
-    const rozdelane = role.filter((r) => r.hlasy.some((h) => h.jmeno.trim()) && !r.nazev.trim());
-    if (rozdelane.length > 0) {
-      setHlaska(null);
-      setChyba(
-        en
-          ? 'Every role needs a name (MAN 1, WOMAN, Voiceover…). Fill it in and save again.'
-          : 'Každá role musí mít název (MUŽ 1, ŽENA, Voiceover…). Doplň ho a ulož znovu.',
-      );
-      return;
-    }
     const bezJmena = role.filter((r) => r.nazev.trim() && !r.hlasy.some((h) => h.jmeno.trim()));
     if (bezJmena.length > 0) {
       setHlaska(null);
@@ -225,7 +218,8 @@ export function ObsazeniEditor({
                 poznamka: h.poznamka?.trim() || null,
               })),
           }))
-          .filter((r) => r.nazev && r.hlasy.length > 0),
+          // Role bez názvu projde - jen hlas bez jména nemá co ukládat.
+          .filter((r) => r.hlasy.length > 0),
       };
       const res = await fetch(`/api/admin/offers/${offerId}/obsazeni`, {
         method: 'PUT',
@@ -291,8 +285,8 @@ export function ObsazeniEditor({
 
       <p className="m-0 text-xs font-body text-muted">
         {en
-          ? 'One voice under a role is a plain cast line. Two or more and the client picks one on the offer page. A sample is optional — without it only the name is shown.'
-          : 'Jeden hlas pod rolí je rozpis obsazení. Dva a víc a klient si na stránce nabídky jeden vybere. Ukázka je nepovinná — bez ní se ukáže jen jméno.'}
+          ? 'Usually one voice and nothing else to fill in. Two or more voices and the client picks one on the offer page. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
+          : 'Většinou stačí jeden hlas a nic dalšího. Dva a víc hlasů a klient si na stránce nabídky jeden vybere. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
       </p>
 
       {nova ? (
@@ -329,7 +323,11 @@ export function ObsazeniEditor({
                     list="obsazeni-nazvy-roli"
                     disabled={locked}
                     onChange={(e) => upravRoli(i, { nazev: e.target.value })}
-                    placeholder={en ? 'Role (MAN 1, WOMAN, Voiceover…)' : 'Role (MUŽ 1, ŽENA, Voiceover…)'}
+                    placeholder={
+                      en
+                        ? 'Role — optional (MAN 1, WOMAN, Voiceover…)'
+                        : 'Role — nepovinné (MUŽ 1, ŽENA, Voiceover…)'
+                    }
                     className={`${pole} flex-1 min-w-[180px] font-heading`}
                   />
                   {r.vybranoAt && (
@@ -346,7 +344,7 @@ export function ObsazeniEditor({
                     }}
                     className="text-sm font-heading text-muted hover:text-danger transition-colors disabled:opacity-50"
                   >
-                    {en ? 'Remove role' : 'Smazat roli'}
+                    {en ? 'Remove' : 'Smazat'}
                   </button>
                 </div>
 
@@ -476,7 +474,7 @@ export function ObsazeniEditor({
             }}
             className="self-start font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
           >
-            {en ? '+ Add a role' : '+ Přidat roli'}
+            {en ? '+ Add another voice' : '+ Přidat další hlas'}
           </button>
         </>
       )}

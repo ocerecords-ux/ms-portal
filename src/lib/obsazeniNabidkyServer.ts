@@ -31,6 +31,7 @@ export type HlasVNabidce = {
 
 export type RoleVNabidce = {
   id: string;
+  /** Prázdné u samostatného hlasu - viz pozn. v API; nevypisuje se nadpis. */
   nazev: string;
   /** Klient si u téhle role vybírá - má z čeho (víc než jeden hlas). */
   naVyber: boolean;

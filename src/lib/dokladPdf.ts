@@ -171,6 +171,8 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     projekt: 'PROJEKT',
     licence: 'LICENCE',
     obsazeni: 'OBSAZENÍ',
+    hlas: 'HLAS',
+    hlasy: 'HLASY',
     naVyber: 'na výběr',
     popis: 'POPIS',
     mnozstvi: 'MNOŽSTVÍ',
@@ -215,6 +217,8 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     projekt: 'PROJECT',
     licence: 'LICENCE',
     obsazeni: 'CAST',
+    hlas: 'VOICE',
+    hlasy: 'VOICES',
     naVyber: 'to choose from',
     popis: 'DESCRIPTION',
     mnozstvi: 'QUANTITY',
@@ -501,18 +505,25 @@ const OBSAZENI_RADEK = 15;
 function obsazeni(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
   const seznam = (data.obsazeni ?? [])
     .map((r) => ({ role: r.role?.trim() ?? '', jmena: (r.jmena ?? []).map((j) => j.trim()).filter(Boolean) }))
-    .filter((r) => r.role && r.jmena.length > 0);
+    .filter((r) => r.jmena.length > 0);
   if (seznam.length === 0) return vrch;
 
+  /*
+   * ROLE JE NEPOVINNÁ (5. 12. 2026: „někdy je to jen jeden hlas, v 90 %
+   * případů"). Bez rolí se vypíšou holá jména a nadpis mluví o hlasech -
+   * „OBSAZENÍ" nad jedním jménem by znělo jako nedodělek.
+   */
+  const jsouRole = seznam.some((r) => r.role);
+  const pocetJmen = seznam.reduce((p, r) => p + r.jmena.length, 0);
   let y = vrch + 20;
-  popisek(c, s.obsazeni, LEFT, y);
+  popisek(c, jsouRole ? s.obsazeni : pocetJmen > 1 ? s.hlasy : s.hlas, LEFT, y);
   y += 4;
 
   for (const r of seznam) {
     y += OBSAZENI_RADEK;
-    const role = `${r.role} — `;
-    c.text(FONT_BOLD, 'FB', role, 10, LEFT, y, INK);
-    const zaRoli = LEFT + textWidth(FONT_BOLD, role, 10);
+    const role = r.role ? `${r.role} — ` : '';
+    if (role) c.text(FONT_BOLD, 'FB', role, 10, LEFT, y, INK);
+    const zaRoli = LEFT + (role ? textWidth(FONT_BOLD, role, 10) : 0);
     const jmena =
       r.jmena.length > 1 ? `${r.jmena.join(', ')} (${s.naVyber})` : r.jmena[0];
     // Dlouhý výčet jmen se zalomí pod roli, ne za okraj stránky.

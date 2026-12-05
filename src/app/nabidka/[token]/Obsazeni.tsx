@@ -86,6 +86,24 @@ export function Obsazeni({
   }
 
   const nekdeSeVybira = role.some((r) => r.naVyber);
+  /*
+   * NADPIS PODLE TOHO, CO TAM JE (5. 12. 2026: „někdy je to jen jeden hlas,
+   * v 90 % případů"). Bez vyplněných rolí to není obsazení, ale prostě hlas
+   * k poslechu - a „OBSAZENÍ" nad jedním jménem zní jako nedodělek.
+   */
+  const jsouRole = role.some((r) => r.nazev.trim());
+  const pocetHlasu = role.reduce((s, r) => s + r.hlasy.length, 0);
+  const nadpis = jsouRole
+    ? en
+      ? 'Cast'
+      : 'Obsazení'
+    : pocetHlasu > 1
+      ? en
+        ? 'Voices'
+        : 'Hlasy'
+      : en
+        ? 'Voice'
+        : 'Hlas';
 
   return (
     <div className="bg-surface rounded-card border border-line shadow-sm p-6 flex flex-col gap-4">
@@ -93,7 +111,7 @@ export function Obsazeni({
         <span className="text-xs font-heading text-muted uppercase tracking-wide">
           {/* Texty jsou tady, ne ve slovníku: lib/jazyk.ts si drží paralelní
               překladová dávka. Až doběhne, přestěhují se. */}
-          {en ? 'Cast' : 'Obsazení'}
+          {nadpis}
         </span>
         {lzeVybirat && nekdeSeVybira && (
           <p className="text-sm font-body text-muted m-0 mt-1">
@@ -111,9 +129,12 @@ export function Obsazeni({
       <div className="flex flex-col gap-4">
         {role.map((r) => (
           <div key={r.id} className="flex flex-col gap-2">
-            <span className="text-sm font-heading font-semibold text-brand-purple uppercase tracking-wide">
-              {r.nazev}
-            </span>
+            {/* Role bez názvu nadpis nemá - viz `nadpis` výš. */}
+            {r.nazev.trim() && (
+              <span className="text-sm font-heading font-semibold text-brand-purple uppercase tracking-wide">
+                {r.nazev}
+              </span>
+            )}
 
             {/* ROLE S JEDNÍM HLASEM: jen řádek, žádné tlačítko. Nabízet
                 „vybrat" tam, kde není z čeho, by klienta jen mátlo. */}
