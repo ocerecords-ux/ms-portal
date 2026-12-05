@@ -68,9 +68,17 @@ export function typUkazky(soubor: { type?: string; name: string }): string | nul
  * celý název - jedno demo pod svým jménem.
  */
 export function jmenoZNazvuUkazky(nazev: string): string {
-  // Jen číslo za podtržítkem nebo pomlčkou. Samotná mezera před číslem by
-  // ukousla i jméno, které tak opravdu zní („MAREK 2" jako druhý Marek).
-  return nazev.replace(/[_-]\s*\d+\s*$/, '').trim() || nazev.trim();
+  /*
+   * Oddělovačem je podtržítko, pomlčka NEBO mezera: v knihovně se vyskytují
+   * obě konvence („DANA ČERNÁ_4" i „ADAM JOURA 3"), a kdyby se mezera
+   * neuznávala, rozpadl by se takový herec na tři jednotlivá dema.
+   *
+   * Cenou je, že jméno, které na číslo opravdu končí, by se seskupilo
+   * s ostatními. V knihovně žádné takové není - všech osmdesát dem má na
+   * konci pořadové číslo - a kdyby přibylo, pozná se to hned v nabídce
+   * herců, protože by tam seděla jména dvě pod jedním.
+   */
+  return nazev.replace(/[_\s-]+\d+\s*$/, '').trim() || nazev.trim();
 }
 
 /** Ukázky poskládané po hercích, abecedně; uvnitř skupiny podle názvu. */
