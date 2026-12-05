@@ -99,6 +99,11 @@ export function ObsazeniEditor({
   const [uklada, setUklada] = useState(false);
   const [hlaska, setHlaska] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
+  /**
+   * Je co ukládat? Obsazení se ukládá vlastním tlačítkem, takže se dá
+   * odejít s rozdělanou rolí a nevšimnout si toho - tohle to řekne nahlas.
+   */
+  const [zmeneno, setZmeneno] = useState(false);
 
   const nova = offerId === 'nova';
 
@@ -152,6 +157,7 @@ export function ObsazeniEditor({
   const zmena = useCallback(() => {
     setHlaska(null);
     setChyba(null);
+    setZmeneno(true);
   }, []);
 
   function upravRoli(i: number, patch: Partial<Role>) {
@@ -169,6 +175,36 @@ export function ObsazeniEditor({
   }
 
   async function uloz() {
+    /*
+     * NEDODĚLANÝ ŘÁDEK SE NESMÍ ZTRATIT POTICHU (oprava 5. 12. 2026: „dal
+     * jsem tam ukázku a není tam").
+     *
+     * Role bez názvu a hlas bez jména se neukládají - na nabídce by z nich
+     * byl prázdný řádek. Jenže do teď se taková role jen tiše zahodila:
+     * člověk vybral herce, dal Uložit obsazení, dostal „Uloženo." a na
+     * nabídce nebylo nic. Teď se řekne, co chybí, a neuloží se nic.
+     */
+    const rozdelane = role.filter((r) => r.hlasy.some((h) => h.jmeno.trim()) && !r.nazev.trim());
+    if (rozdelane.length > 0) {
+      setHlaska(null);
+      setChyba(
+        en
+          ? 'Every role needs a name (MAN 1, WOMAN, Voiceover…). Fill it in and save again.'
+          : 'Každá role musí mít název (MUŽ 1, ŽENA, Voiceover…). Doplň ho a ulož znovu.',
+      );
+      return;
+    }
+    const bezJmena = role.filter((r) => r.nazev.trim() && !r.hlasy.some((h) => h.jmeno.trim()));
+    if (bezJmena.length > 0) {
+      setHlaska(null);
+      setChyba(
+        en
+          ? `The role “${bezJmena[0].nazev.trim()}” has no voice with a name.`
+          : `Role „${bezJmena[0].nazev.trim()}" nemá žádný hlas se jménem.`,
+      );
+      return;
+    }
+
     setUklada(true);
     setChyba(null);
     try {
@@ -215,6 +251,7 @@ export function ObsazeniEditor({
           })),
         })),
       );
+      setZmeneno(false);
       setHlaska(en ? 'Saved.' : 'Uloženo.');
     } catch {
       setChyba(en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.');
@@ -232,14 +269,23 @@ export function ObsazeniEditor({
           {en ? 'Cast and voice choice' : 'Obsazení a výběr hlasů'}
         </span>
         {!nova && (
-          <button
-            type="button"
-            onClick={() => void uloz()}
-            disabled={locked || uklada || !nacteno}
-            className="font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
-          >
-            {uklada ? (en ? 'Saving…' : 'Ukládám…') : en ? 'Save the cast' : 'Uložit obsazení'}
-          </button>
+          <span className="flex items-center gap-2">
+            {zmeneno && !uklada && (
+              <span className="text-xs font-heading text-danger">
+                {en ? 'Not saved yet' : 'Neuloženo'}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void uloz()}
+              disabled={locked || uklada || !nacteno}
+              className={`font-heading font-semibold text-sm rounded-lg border px-4 py-2 transition-colors disabled:opacity-60 ${
+                zmeneno ? 'border-brand-purple text-brand-purple' : 'border-line text-ink hover:border-brand-purple'
+              }`}
+            >
+              {uklada ? (en ? 'Saving…' : 'Ukládám…') : en ? 'Save the cast' : 'Uložit obsazení'}
+            </button>
+          </span>
         )}
       </div>
 
