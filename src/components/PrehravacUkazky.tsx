@@ -339,7 +339,13 @@ export function UkazkyHerce({
   if (ukazky.length === 0) return null;
 
   return (
-    <div className={kompaktni ? 'flex items-center gap-2 min-w-0' : 'flex flex-col gap-2'}>
+    /*
+     * V kompaktním režimu se čísla ukázek a přehrávač smí zalomit
+     * (5. 12. 2026). Osm ukázek zabere na číslech přes 200 px a v užším
+     * sloupci by na křivku nezbylo nic - radši ať přehrávač spadne pod ně
+     * a má celou šířku.
+     */
+    <div className={kompaktni ? 'flex flex-wrap items-center gap-2 min-w-0' : 'flex flex-col gap-2'}>
       {ukazky.length > 1 && (
         <div className={`flex items-center gap-1 flex-wrap ${kompaktni ? 'shrink-0' : '-mb-0.5'}`}>
           {ukazky.map((u, i) => (
@@ -383,7 +389,7 @@ export function UkazkyHerce({
           <div
             key={u.id}
             className={
-              i === aktivni ? (kompaktni ? 'flex-1 min-w-0' : undefined) : 'hidden'
+              i === aktivni ? (kompaktni ? 'flex-1 basis-[12rem] min-w-0' : undefined) : 'hidden'
             }
           >
             <Prehravac

@@ -199,70 +199,79 @@ export function Obsazeni({
 
             <div className="flex flex-col divide-y divide-line rounded-card border border-line overflow-hidden">
               {r.hlasy.map((h) => (
+                /*
+                 * DVA ŘÁDKY, NE JEDEN (oprava 5. 12. 2026: „dej tam tu
+                 * waveformu!").
+                 *
+                 * Všechno na jedné lince vypadalo dobře na široké obrazovce,
+                 * jenže vedle ceny má sloupec kolem 420 px - jméno, čísla
+                 * ukázek, přehrát, čas a tlačítko to zaberou celé a na křivku
+                 * zbyla nulová šířka, takže zmizela. Teď je nahoře jméno
+                 * s tlačítkem a pod ním celý přehrávač; pořád je to zhruba
+                 * polovina původní karty a křivka má vždycky kam.
+                 */
                 <div
                   key={h.id}
-                  className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors ${
+                  className={`flex flex-col gap-2 px-3 py-2.5 transition-colors ${
                     h.vybrano ? 'bg-brand-green/10' : ''
                   }`}
                 >
-                  {/* Jméno drží pevnou šířku, aby přehrávače pod sebou
-                      začínaly na jedné svislici; delší se ořízne. */}
-                  <span className="min-w-0 w-36 shrink-0 flex flex-col">
-                    <span className="font-heading font-semibold text-ink text-sm truncate">{h.jmeno}</span>
-                    {h.poznamka && (
-                      <span className="text-xs font-body text-muted truncate">{h.poznamka}</span>
-                    )}
-                  </span>
-
-                  {/* `basis`, ne `min-w`: na úzké kartě se přehrávač smí
-                      zmáčknout, jinak by vytlačil čas a tlačítko mimo řádek. */}
-                  {h.ukazky.length > 0 && (
-                    <span className="flex-1 basis-[11rem] min-w-0">
-                      <UkazkyHerce
-                        ukazky={ukazkyProKlienta(h.ukazky)}
-                        jazyk={jazyk}
-                        hraje={hraje === h.id}
-                        onHraje={() => setHraje(h.id)}
-                        kompaktni
-                        /*
-                         * Křivka se kreslí rovnou (5. 12. 2026: „není na
-                         * první dobrou jasné, že ty nahrávky jdou pustit") -
-                         * až od dvanáctého hlasu níž se čeká na najetí, aby
-                         * dlouhý casting nestahoval desítky souborů naráz.
-                         */
-                        krivkaHned={poradiHlasu(r.id, h.id) < 12}
-                      />
-                    </span>
-                  )}
-
-                  {vybiratelne ? (
-                    <button
-                      type="button"
-                      onClick={() => void vyber(r.id, h.id)}
-                      disabled={pracuje !== null}
-                      title={
-                        h.vybrano
-                          ? en
-                            ? 'Chosen — click to unselect'
-                            : 'Vybráno — klepnutím odeberete'
-                          : en
-                            ? 'Choose this voice'
-                            : 'Vybrat tenhle hlas'
-                      }
-                      className={`shrink-0 ml-auto rounded-pill font-heading font-semibold text-xs px-3 py-1.5 cursor-pointer border transition-colors disabled:opacity-50 ${
-                        h.vybrano
-                          ? 'bg-brand-green text-onAccent border-transparent'
-                          : 'bg-surface text-muted border-line hover:border-brand-purple hover:text-ink'
-                      }`}
-                    >
-                      {h.vybrano ? (en ? '✓ Chosen' : '✓ Vybráno') : en ? 'Choose' : 'Vybrat'}
-                    </button>
-                  ) : (
-                    h.vybrano && (
-                      <span className="shrink-0 ml-auto text-xs font-heading font-semibold text-brand-green">
-                        {en ? '✓ Chosen' : '✓ Vybráno'}
+                  <div className="flex items-center gap-3">
+                    <span className="min-w-0 flex-1 flex flex-col">
+                      <span className="font-heading font-semibold text-ink text-sm truncate">
+                        {h.jmeno}
                       </span>
-                    )
+                      {h.poznamka && (
+                        <span className="text-xs font-body text-muted truncate">{h.poznamka}</span>
+                      )}
+                    </span>
+
+                    {vybiratelne ? (
+                      <button
+                        type="button"
+                        onClick={() => void vyber(r.id, h.id)}
+                        disabled={pracuje !== null}
+                        title={
+                          h.vybrano
+                            ? en
+                              ? 'Chosen — click to unselect'
+                              : 'Vybráno — klepnutím odeberete'
+                            : en
+                              ? 'Choose this voice'
+                              : 'Vybrat tenhle hlas'
+                        }
+                        className={`shrink-0 rounded-pill font-heading font-semibold text-xs px-3 py-1.5 cursor-pointer border transition-colors disabled:opacity-50 ${
+                          h.vybrano
+                            ? 'bg-brand-green text-onAccent border-transparent'
+                            : 'bg-surface text-muted border-line hover:border-brand-purple hover:text-ink'
+                        }`}
+                      >
+                        {h.vybrano ? (en ? '✓ Vybráno' : '✓ Vybráno') : en ? 'Choose' : 'Vybrat'}
+                      </button>
+                    ) : (
+                      h.vybrano && (
+                        <span className="shrink-0 text-xs font-heading font-semibold text-brand-green">
+                          {en ? '✓ Chosen' : '✓ Vybráno'}
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  {h.ukazky.length > 0 && (
+                    <UkazkyHerce
+                      ukazky={ukazkyProKlienta(h.ukazky)}
+                      jazyk={jazyk}
+                      hraje={hraje === h.id}
+                      onHraje={() => setHraje(h.id)}
+                      kompaktni
+                      /*
+                       * Křivka se kreslí rovnou (5. 12. 2026: „není na první
+                       * dobrou jasné, že ty nahrávky jdou pustit") - až od
+                       * dvanáctého hlasu níž se čeká na najetí, aby dlouhý
+                       * casting nestahoval desítky souborů naráz.
+                       */
+                      krivkaHned={poradiHlasu(r.id, h.id) < 12}
+                    />
                   )}
                 </div>
               ))}
