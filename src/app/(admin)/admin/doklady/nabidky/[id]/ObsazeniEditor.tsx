@@ -61,18 +61,6 @@ const pole =
   'rounded-lg border border-line bg-field px-3 py-2 text-ink font-body text-sm outline-none focus:border-brand-purple disabled:opacity-70';
 
 /**
- * „3 ukázky" místo „(3)" (oprava 5. 12. 2026: „proč tam jsou ta čísla
- * pořád?"). Holé číslo v závorce za jménem vypadalo jako pořadové číslo
- * z názvu souboru, ne jako počet - tohle se splést nedá.
- */
-function pocetUkazek(kolik: number, en: boolean): string {
-  if (en) return kolik === 1 ? '1 sample' : `${kolik} samples`;
-  if (kolik === 1) return '1 ukázka';
-  if (kolik < 5) return `${kolik} ukázky`;
-  return `${kolik} ukázek`;
-}
-
-/**
  * Ze kterého herce jsou ukázky toho hlasu. Nedrží se zvlášť - pozná se to
  * z první ukázky, takže se nemůže rozejít s tím, co je opravdu vybrané.
  */
@@ -324,8 +312,8 @@ export function ObsazeniEditor({
 
       <p className="m-0 text-xs font-body text-muted">
         {en
-          ? 'Saves itself a second after the last change. Usually one voice and nothing else to fill in. With two or more the client ticks the ones they want on the offer page — and what they tick is added to the project’s actors. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
-          : 'Ukládá se samo vteřinu po poslední změně. Většinou stačí jeden hlas a nic dalšího. Při dvou a víc si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
+          ? 'Saves itself a second after the last change. Pick a voice and all of that actor’s samples go with it. With two or more voices the client ticks the ones they want on the offer page — and what they tick is added to the project’s actors. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot.'
+          : 'Ukládá se samo vteřinu po poslední změně. Vyber hlas a půjdou s ním všechny ukázky toho herce. Při dvou a víc hlasech si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu.'}
       </p>
 
       {/* ROZHODNUTÍ KLIENTA. „Žádný nesedí" je pokyn připravit jiné hlasy,
@@ -417,12 +405,18 @@ export function ObsazeniEditor({
                         placeholder={en ? 'Name' : 'Jméno'}
                         className={pole}
                       />
-                      {/* HEREC Z KNIHOVNY, NE JEDNA UKÁZKA (5. 12. 2026:
+                      {/* HEREC Z KNIHOVNY, NE JEDNOTLIVÉ UKÁZKY (5. 12. 2026:
                           „vyberu jednoho herce a automaticky to dá všechny
-                          ukázky"). Dema se jmenují JMÉNO_1, JMÉNO_2 … a podle
-                          toho se tu seskupují - vybráním herce se k hlasu
-                          přidají všechny jeho ukázky naráz a jméno se vyplní
-                          taky, ať se nepíše dvakrát. */}
+                          ukázky", zjednodušeno týž den: „nepotřebuju vidět
+                          a vybírat, kolik je tam ukázek a kterou poslat -
+                          tohle bych pevně nastavil na všechny toho daného
+                          hlasu").
+                          
+                          Dema se jmenují JMÉNO_1, JMÉNO_2 … a podle toho se
+                          tu seskupují. Vybráním herce se k hlasu přidají
+                          VŠECHNY jeho ukázky a jméno se vyplní taky; počet
+                          ani seznam se neukazuje, protože se s tím stejně nic
+                          nedělá. */}
                       <select
                         value={jmenoHlasu(h, podleHercu)}
                         disabled={locked}
@@ -438,7 +432,7 @@ export function ObsazeniEditor({
                         <option value="">{en ? 'No samples' : 'Bez ukázek'}</option>
                         {podleHercu.map((x) => (
                           <option key={x.jmeno} value={x.jmeno}>
-                            {x.jmeno} — {pocetUkazek(x.ukazky.length, en)}
+                            {x.jmeno}
                           </option>
                         ))}
                       </select>
@@ -481,51 +475,22 @@ export function ObsazeniEditor({
                         placeholder={en ? 'Note under the name (optional)' : 'Řádek pod jménem (nepovinné)'}
                         className={`${pole} sm:col-span-3`}
                       />
-                      {/* Které z jeho ukázek poslat. Herec jich má pět
-                          a do nabídky se občas hodí jen dvě - odškrtnutím
-                          se z nabídky vyhodí, v knihovně zůstanou. */}
-                      {h.ukazkaIds.length > 0 && (
-                        <div className="sm:col-span-3 flex flex-wrap items-center gap-2">
-                          {(podleHercu.find((x) => x.jmeno === jmenoHlasu(h, podleHercu))?.ukazky ?? []).map(
-                            (u) => {
-                              const je = h.ukazkaIds.includes(u.id);
-                              return (
-                                <label
-                                  key={u.id}
-                                  className={`inline-flex items-center gap-1.5 rounded-pill border px-2.5 py-1 text-xs font-heading cursor-pointer transition-colors ${
-                                    je ? 'border-brand-purple/40 bg-tint text-brand-purple' : 'border-line bg-field text-muted'
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={je}
-                                    disabled={locked}
-                                    onChange={() =>
-                                      upravHlas(i, j, {
-                                        ukazkaIds: je
-                                          ? h.ukazkaIds.filter((x) => x !== u.id)
-                                          : [...h.ukazkaIds, u.id],
-                                      })
-                                    }
-                                    className="accent-brand-purple"
-                                  />
-                                  {u.nazev}
-                                </label>
-                              );
-                            },
-                          )}
-                        </div>
-                      )}
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    disabled={locked}
-                    onClick={() => upravRoli(i, { hlasy: [...r.hlasy, { jmeno: '', ukazkaIds: [] }] })}
-                    className="self-start text-sm font-heading text-brand-purple hover:underline disabled:opacity-50"
-                  >
-                    {en ? '+ Add a voice' : '+ Přidat hlas'}
-                  </button>
+                  {/* Druhý hlas POD TOUTEŽ ROLI má smysl jen tam, kde role
+                      je - jinak se hlasy přidávají tlačítkem dole a každý
+                      stojí sám za sebe. Dvě skoro stejná tlačítka vedle sebe
+                      by se jen pletla. */}
+                  {r.nazev.trim() && (
+                    <button
+                      type="button"
+                      disabled={locked}
+                      onClick={() => upravRoli(i, { hlasy: [...r.hlasy, { jmeno: '', ukazkaIds: [] }] })}
+                      className="self-start text-sm font-heading text-brand-purple hover:underline disabled:opacity-50"
+                    >
+                      {en ? '+ Another voice for this role' : '+ Další hlas k téhle roli'}
+                    </button>
+                  )}
                 </div>
               </div>
             ))}
@@ -548,7 +513,7 @@ export function ObsazeniEditor({
             }}
             className="self-start font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
           >
-            {en ? '+ Add another voice' : '+ Přidat další hlas'}
+            {en ? '+ Add a voice' : '+ Přidat hlas'}
           </button>
         </>
       )}
