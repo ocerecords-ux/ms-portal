@@ -197,6 +197,25 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
   // Jakmile je co poslat dál, ať je připravený i odkaz na to (6. 12. 2026).
   if (role.some((r) => r.hlasy.length > 0)) await zajistiHlasyToken(offerId);
 
+  /*
+   * JEDNA HVĚZDIČKA NA SKUPINU (6. 12. 2026). Skupina je role podle názvu;
+   * všechny role BEZ názvu jsou jedna skupina, protože takhle se zapisují
+   * hlasy na výběr - každý jako vlastní bezejmenný řádek. Editor hlídá
+   * totéž, ale rozhoduje se to tady: druhé okno nebo starý požadavek by
+   * jinak dokázaly poslat doporučení dvě a klient by nevěděl, co z toho
+   * doporučujeme.
+   */
+  const obsazenaSkupina = new Set<string>();
+  const doporucene = new Set<string>();
+  role.forEach((r, ri) => {
+    const skupina = r.nazev.trim().toLocaleLowerCase('cs');
+    r.hlasy.forEach((h, hi) => {
+      if (!h.doporuceny || obsazenaSkupina.has(skupina)) return;
+      obsazenaSkupina.add(skupina);
+      doporucene.add(`${ri}:${hi}`);
+    });
+  });
+
   await prisma.$transaction(async (tx) => {
     const puvodni = await tx.nabidkaRole.findMany({
       where: { offerId },
@@ -235,13 +254,6 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
         await tx.nabidkaHlas.deleteMany({ where: { id: { in: hlasyKSmazani }, roleId } });
       }
 
-      /*
-       * JEDNA HVĚZDIČKA V ROLI (6. 12. 2026). Editor hlídá totéž, ale
-       * rozhoduje se to tady - jinak by druhé okno nebo starý požadavek
-       * dokázaly poslat doporučení dvě a klient by nevěděl, co doporučujeme.
-       */
-      const prvniDoporuceny = r.hlasy.findIndex((h) => h.doporuceny);
-
       for (const [poradiHlasu, h] of r.hlasy.entries()) {
         const data = {
           jmeno: h.jmeno,
@@ -249,7 +261,7 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
           herecId: h.herecId || ucty.get(klicJmena(h.jmeno)) || null,
           ukazkaIds: h.ukazkaIds ?? [],
           poznamka: h.poznamka?.trim() || null,
-          doporuceny: poradiHlasu === prvniDoporuceny,
+          doporuceny: doporucene.has(`${poradi}:${poradiHlasu}`),
           poradi: poradiHlasu,
         };
         if (h.id && puvodniHlasy.includes(h.id)) {

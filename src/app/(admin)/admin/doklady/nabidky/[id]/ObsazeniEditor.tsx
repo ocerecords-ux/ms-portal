@@ -67,6 +67,19 @@ const pole =
  * Ze kterého herce jsou ukázky toho hlasu. Nedrží se zvlášť - pozná se to
  * z první ukázky, takže se nemůže rozejít s tím, co je opravdu vybrané.
  */
+/**
+ * JEDNA HVĚZDIČKA NA SKUPINU, NE NA ŘÁDEK (6. 12. 2026).
+ *
+ * Tři hlasy na výběr se obvykle zapíšou jako tři řádky BEZ role - každý
+ * takový řádek je v datech vlastní „role" s jedním hlasem. Kdyby se
+ * doporučení počítalo po rolích, dala by se hvězdička zapnout u všech tří
+ * a nic by to neznamenalo. Role bez názvu proto patří do jedné skupiny;
+ * pojmenované role (MUŽ 1, ŽENA) mají každá svoji.
+ */
+function klicSkupiny(nazevRole: string): string {
+  return nazevRole.trim().toLocaleLowerCase('cs');
+}
+
 function jmenoHlasu(h: Hlas, skupiny: { jmeno: string; ukazky: UkazkaData[] }[]): string {
   const prvni = h.ukazkaIds[0];
   if (!prvni) return '';
@@ -106,6 +119,12 @@ export function ObsazeniEditor({
   const [zmeneno, setZmeneno] = useState(false);
 
   const nova = offerId === 'nova';
+
+  /** Kolik hlasů je ve skupině té role - viz klicSkupiny. */
+  function pocetVeSkupine(nazevRole: string): number {
+    const klic = klicSkupiny(nazevRole);
+    return role.reduce((p, x) => (klicSkupiny(x.nazev) === klic ? p + x.hlasy.length : p), 0);
+  }
 
   /**
    * Knihovna poskládaná po hercích podle názvů dem (JMÉNO_1, JMÉNO_2 …) -
@@ -409,21 +428,32 @@ export function ObsazeniEditor({
                             to mám u schvalování castingu u audioknih").
 
                             Tatáž hvězdička jako u návrhů herců na projektu:
-                            jedna v roli, zelená, a klient ji na nabídce vidí
-                            jako náš tip. Ukazuje se, až když je z čeho
-                            vybírat - u jediného hlasu není co doporučovat. */}
-                        {r.hlasy.length > 1 && (
+                            zelená, jedna ve skupině (viz klicSkupiny), a
+                            klient ji na nabídce vidí jako náš tip. Ukazuje
+                            se, až když je z čeho vybírat - u jediného hlasu
+                            není co doporučovat. */}
+                        {pocetVeSkupine(r.nazev) > 1 && (
                           <button
                             type="button"
                             disabled={locked}
-                            onClick={() =>
-                              upravRoli(i, {
-                                hlasy: r.hlasy.map((x, k) => ({
-                                  ...x,
-                                  doporuceny: k === j ? !h.doporuceny : false,
-                                })),
-                              })
-                            }
+                            onClick={() => {
+                              /* Zhasne se celá skupina, ne jen tahle role -
+                                 hlasy na výběr bývají každý ve vlastní
+                                 bezejmenné roli. */
+                              const novy = role.map((x, ri) =>
+                                klicSkupiny(x.nazev) === klicSkupiny(r.nazev)
+                                  ? {
+                                      ...x,
+                                      hlasy: x.hlasy.map((y, k) => ({
+                                        ...y,
+                                        doporuceny: ri === i && k === j ? !h.doporuceny : false,
+                                      })),
+                                    }
+                                  : x,
+                              );
+                              setRole(novy);
+                              zmena(novy);
+                            }}
                             title={
                               h.doporuceny
                                 ? en
