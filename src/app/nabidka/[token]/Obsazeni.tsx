@@ -129,82 +129,89 @@ export function Obsazeni({
         <p className="text-sm text-danger bg-dangerTint border border-line rounded-lg px-3 py-2 m-0">{chyba}</p>
       )}
 
-      <div className="flex flex-col gap-4">
+      {/*
+        * JEDEN ŘÁDEK NA HLAS (5. 12. 2026: „když si představím, že je tam na
+        * výběr sto herců, tak se to tam nevejde na jednu stránku. Musíme to
+        * zredukovat").
+        *
+        * Jméno, přepínač ukázek, přehrát, křivka, čas a zaškrtnutí vedle
+        * sebe. Karta na tři řádky vypadala dobře u jednoho hlasu, ale
+        * u dvaceti se z ní stal nekonečný sloupec. Křivka se navíc chystá
+        * až na dotek - viz `kompaktni` v PrehravacUkazky.
+        */}
+      <div className="flex flex-col gap-3">
         {role.map((r) => (
-          <div key={r.id} className="flex flex-col gap-2">
-            {/* Role bez názvu nadpis nemá - viz `nadpis` výš. */}
+          <div key={r.id} className="flex flex-col gap-1.5">
+            {/* Role bez názvu nadpis nemá. */}
             {r.nazev.trim() && (
-              <span className="text-sm font-heading font-semibold text-brand-purple uppercase tracking-wide">
+              <span className="text-xs font-heading font-semibold text-brand-purple uppercase tracking-wide">
                 {r.nazev}
               </span>
             )}
 
-            {/* JEDINÝ HLAS V CELÉM CASTINGU: jen řádek, žádné tlačítko.
-                Nabízet „vybrat" tam, kde není z čeho, by klienta jen mátlo. */}
-            {!vybiratelne && r.hlasy.length === 1 && r.hlasy[0] ? (
-              <div className="rounded-card border border-line p-4 flex flex-col gap-2">
-                <span className="font-heading font-semibold text-ink">{r.hlasy[0].jmeno}</span>
-                {r.hlasy[0].poznamka && (
-                  <span className="text-sm font-body text-muted">{r.hlasy[0].poznamka}</span>
-                )}
-                {r.hlasy[0].ukazky.length > 0 && (
-                  <UkazkyHerce
-                    ukazky={ukazkyProKlienta(r.hlasy[0].ukazky)}
-                    jazyk={jazyk}
-                    hraje={hraje === r.hlasy[0].id}
-                    onHraje={() => setHraje(r.hlasy[0].id)}
-                  />
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {r.hlasy.map((h) => (
-                  <div
-                    key={h.id}
-                    className={`rounded-card border bg-surface p-4 flex flex-col gap-2 transition-colors ${
-                      h.vybrano ? 'border-brand-green' : 'border-line'
-                    }`}
-                  >
-                    <span className="font-heading font-semibold text-ink">{h.jmeno}</span>
-                    {h.poznamka && <span className="text-sm font-body text-muted">{h.poznamka}</span>}
-                    {h.ukazky.length > 0 && (
+            <div className="flex flex-col divide-y divide-line rounded-card border border-line overflow-hidden">
+              {r.hlasy.map((h) => (
+                <div
+                  key={h.id}
+                  className={`flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 transition-colors ${
+                    h.vybrano ? 'bg-brand-green/10' : ''
+                  }`}
+                >
+                  {/* Jméno drží pevnou šířku, aby přehrávače pod sebou
+                      začínaly na jedné svislici; delší se ořízne. */}
+                  <span className="min-w-0 w-36 shrink-0 flex flex-col">
+                    <span className="font-heading font-semibold text-ink text-sm truncate">{h.jmeno}</span>
+                    {h.poznamka && (
+                      <span className="text-xs font-body text-muted truncate">{h.poznamka}</span>
+                    )}
+                  </span>
+
+                  {/* `basis`, ne `min-w`: na úzké kartě se přehrávač smí
+                      zmáčknout, jinak by vytlačil čas a tlačítko mimo řádek. */}
+                  {h.ukazky.length > 0 && (
+                    <span className="flex-1 basis-[11rem] min-w-0">
                       <UkazkyHerce
                         ukazky={ukazkyProKlienta(h.ukazky)}
                         jazyk={jazyk}
                         hraje={hraje === h.id}
                         onHraje={() => setHraje(h.id)}
+                        kompaktni
                       />
-                    )}
-                    {vybiratelne ? (
-                      <button
-                        type="button"
-                        onClick={() => void vyber(r.id, h.id)}
-                        disabled={pracuje !== null}
-                        className={`mt-auto self-start rounded-pill font-heading font-semibold text-xs px-4 py-2 cursor-pointer border transition-colors disabled:opacity-50 ${
-                          h.vybrano
-                            ? 'bg-brand-green text-onAccent border-transparent'
-                            : 'bg-surface text-ink border-line hover:border-brand-purple'
-                        }`}
-                      >
-                        {h.vybrano
+                    </span>
+                  )}
+
+                  {vybiratelne ? (
+                    <button
+                      type="button"
+                      onClick={() => void vyber(r.id, h.id)}
+                      disabled={pracuje !== null}
+                      title={
+                        h.vybrano
                           ? en
-                            ? '✓ Chosen'
-                            : '✓ Vybráno'
+                            ? 'Chosen — click to unselect'
+                            : 'Vybráno — klepnutím odeberete'
                           : en
                             ? 'Choose this voice'
-                            : 'Vybrat tenhle hlas'}
-                      </button>
-                    ) : (
-                      h.vybrano && (
-                        <span className="mt-auto text-xs font-heading font-semibold text-brand-green">
-                          {en ? 'Chosen' : 'Vybráno'}
-                        </span>
-                      )
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+                            : 'Vybrat tenhle hlas'
+                      }
+                      className={`shrink-0 ml-auto rounded-pill font-heading font-semibold text-xs px-3 py-1.5 cursor-pointer border transition-colors disabled:opacity-50 ${
+                        h.vybrano
+                          ? 'bg-brand-green text-onAccent border-transparent'
+                          : 'bg-surface text-muted border-line hover:border-brand-purple hover:text-ink'
+                      }`}
+                    >
+                      {h.vybrano ? (en ? '✓ Chosen' : '✓ Vybráno') : en ? 'Choose' : 'Vybrat'}
+                    </button>
+                  ) : (
+                    h.vybrano && (
+                      <span className="shrink-0 ml-auto text-xs font-heading font-semibold text-brand-green">
+                        {en ? '✓ Chosen' : '✓ Vybráno'}
+                      </span>
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
           </div>
         ))}
       </div>

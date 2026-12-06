@@ -29,12 +29,22 @@ export function Prehravac({
   jazyk,
   hraje,
   onHraje,
+  kompaktni = false,
 }: {
   ukazka: UkazkaData;
   /** Veřejná stránka stojí mimo JazykProvider - jazyk chodí propem. */
   jazyk: Jazyk;
   hraje: boolean;
   onHraje: () => void;
+  /**
+   * JEDEN ŘÁDEK MÍSTO TŘÍ (5. 12. 2026: „když si představím, že je tam na
+   * výběr sto herců, tak se to tam nevejde na jednu stránku. Musíme to
+   * zredukovat. To play může být klidně před waveformou").
+   *
+   * Přehrát, křivka a čas vedle sebe. Křivka se navíc připraví až na dotek -
+   * sto hlasů by jinak znamenalo sto stažených souborů hned při otevření.
+   */
+  kompaktni?: boolean;
 }) {
   const zvuk = useRef<HTMLAudioElement | null>(null);
   const kresba = useRef<HTMLDivElement | null>(null);
@@ -43,6 +53,8 @@ export function Prehravac({
   const [delka, setDelka] = useState(ukazka.delka || 0);
   const [bezKrivky, setBezKrivky] = useState(false);
   const [maKrivku, setMaKrivku] = useState(false);
+  /** V kompaktním režimu se křivka chystá až na dotek - viz prop `kompaktni`. */
+  const [chystat, setChystat] = useState(!kompaktni);
 
   /** Když se rozjede jiná ukázka, tahle se zastaví. */
   useEffect(() => {
@@ -50,6 +62,7 @@ export function Prehravac({
   }, [bezi, hraje]);
 
   useEffect(() => {
+    if (!chystat) return;
     let zahozeno = false;
     let instance: { destroy: () => void } | null = null;
 
@@ -61,7 +74,7 @@ export function Prehravac({
         const ws = WaveSurfer.create({
           container: kresba.current,
           media: zvuk.current,
-          height: 48,
+          height: kompaktni ? 28 : 48,
           waveColor: 'rgba(123, 85, 255, 0.35)',
           progressColor: '#1FDF67',
           cursorColor: 'transparent',
@@ -88,9 +101,11 @@ export function Prehravac({
         /* Zahozená instance už nikoho nezajímá. */
       }
     };
-  }, []);
+  }, [chystat, kompaktni]);
 
   function prepni() {
+    // Klepnutí na přehrát je dotek jako každý jiný - křivka se začne chystat.
+    setChystat(true);
     const a = zvuk.current;
     if (!a) return;
     if (a.paused) {
@@ -122,27 +137,83 @@ export function Prehravac({
 
   const podil = delka > 0 ? Math.min(100, (kde / delka) * 100) : 0;
 
+  const tlacitko = (
+    <button
+      type="button"
+      onClick={prepni}
+      aria-label={
+        bezi ? prelozit(jazyk, 'prezentaceKlient.zastavit') : prelozit(jazyk, 'prezentaceKlient.prehrat')
+      }
+      className={`shrink-0 rounded-full bg-brand-green text-black border-0 cursor-pointer flex items-center justify-center transition-transform hover:scale-105 ${
+        kompaktni ? 'w-8 h-8' : 'w-11 h-11'
+      }`}
+    >
+      {bezi ? (
+        <svg viewBox="0 0 24 24" fill="currentColor" className={kompaktni ? 'w-3.5 h-3.5' : 'w-5 h-5'}>
+          <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
+        </svg>
+      ) : (
+        <svg
+          viewBox="0 0 24 24"
+          fill="currentColor"
+          className={kompaktni ? 'w-3.5 h-3.5 ml-0.5' : 'w-5 h-5 ml-0.5'}
+        >
+          <path d="M7 5v14l11-7z" />
+        </svg>
+      )}
+    </button>
+  );
+
+  /*
+   * KOMPAKTNÍ ŘÁDEK: přehrát, křivka, čas - vedle sebe (zadání 5. 12. 2026).
+   * Název ani popis se nevypisují; v castingu je nad řádkem jméno herce
+   * a víc se tam nevejde, když má být hlasů na obrazovce hodně.
+   */
+  if (kompaktni) {
+    return (
+      <div
+        className="flex items-center gap-2 min-w-0"
+        /* Dotek stačí najetím - než člověk klepne na přehrát, křivka už je. */
+        onMouseEnter={() => setChystat(true)}
+        onTouchStart={() => setChystat(true)}
+      >
+        {tlacitko}
+        <div className="relative flex-1 min-w-0">
+          <div ref={kresba} className={bezKrivky ? 'hidden' : 'cursor-pointer'} />
+          {(bezKrivky || !maKrivku) && (
+            <div className="h-7 flex items-center">
+              <div className="h-1 w-full rounded-pill bg-brand-purple/20 overflow-hidden">
+                <div className="h-full bg-brand-green transition-[width]" style={{ width: `${podil}%` }} />
+              </div>
+            </div>
+          )}
+        </div>
+        <span className="shrink-0 font-body text-xs text-muted tabular-nums">
+          {delkaSlovy(kde > 0 ? kde : delka)}
+        </span>
+        {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
+        <audio
+          ref={zvuk}
+          src={odkazNaUkazku(ukazka.id)}
+          preload="none"
+          onPlay={() => setBezi(true)}
+          onPause={() => setBezi(false)}
+          onEnded={() => setBezi(false)}
+          onTimeUpdate={(e) => setKde(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDelka(d);
+          }}
+          className="hidden"
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-3">
-        <button
-          type="button"
-          onClick={prepni}
-          aria-label={
-            bezi ? prelozit(jazyk, 'prezentaceKlient.zastavit') : prelozit(jazyk, 'prezentaceKlient.prehrat')
-          }
-          className="shrink-0 w-11 h-11 rounded-full bg-brand-green text-black border-0 cursor-pointer flex items-center justify-center transition-transform hover:scale-105"
-        >
-          {bezi ? (
-            <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5">
-              <path d="M7 5h4v14H7zM13 5h4v14h-4z" />
-            </svg>
-          ) : (
-            <svg viewBox="0 0 24 24" fill="currentColor" className="w-5 h-5 ml-0.5">
-              <path d="M7 5v14l11-7z" />
-            </svg>
-          )}
-        </button>
+        {tlacitko}
         {/* Název se dá vynechat (5. 12. 2026: „nemusí tam už být nápis ukázka 1,
             když se přepínají ta čísla u ukázky"). Prázdný `nazev` znamená, že
             o ukázce říká dost už okolí - jméno herce nad přehrávačem a číslo
@@ -215,11 +286,14 @@ export function UkazkyHerce({
   jazyk,
   hraje,
   onHraje,
+  kompaktni = false,
 }: {
   ukazky: UkazkaData[];
   jazyk: Jazyk;
   hraje?: boolean;
   onHraje?: () => void;
+  /** Vše na jednom řádku - viz `kompaktni` u Prehravace. */
+  kompaktni?: boolean;
 }) {
   const [kde, setKde] = useState(0);
   /**
@@ -241,9 +315,9 @@ export function UkazkyHerce({
   if (ukazky.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className={kompaktni ? 'flex items-center gap-2 min-w-0' : 'flex flex-col gap-2'}>
       {ukazky.length > 1 && (
-        <div className="flex items-center gap-1 flex-wrap -mb-0.5">
+        <div className={`flex items-center gap-1 flex-wrap ${kompaktni ? 'shrink-0' : '-mb-0.5'}`}>
           {ukazky.map((u, i) => (
             <button
               key={u.id}
@@ -282,12 +356,18 @@ export function UkazkyHerce({
       {ukazky.map((u, i) =>
         navstivene.has(i) ? (
           // `hidden` místo odmontování - o to tu jde, viz výš.
-          <div key={u.id} className={i === aktivni ? undefined : 'hidden'}>
+          <div
+            key={u.id}
+            className={
+              i === aktivni ? (kompaktni ? 'flex-1 min-w-0' : undefined) : 'hidden'
+            }
+          >
             <Prehravac
               ukazka={u}
               jazyk={jazyk}
               hraje={i === aktivni ? (hraje ?? true) : false}
               onHraje={onHraje ?? (() => undefined)}
+              kompaktni={kompaktni}
             />
           </div>
         ) : null,
