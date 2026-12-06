@@ -132,53 +132,6 @@ export default async function PublicOfferPage({ params }: { params: { token: str
                   ? ` · ${prelozitS(jazyk, 'nabidkaVerejna.dic', { cislo: offer.issuer.dic })}`
                   : ''}
               </p>
-              {manazer && (
-                <div className="mt-4 pt-4 border-t border-line">
-                  <span className="text-xs font-heading text-muted uppercase tracking-wide">
-                    {prelozit(jazyk, 'nabidkaVerejna.pripravil')}
-                  </span>
-                  <div className="flex items-center gap-3 mt-2">
-                    {manazer.maFotku ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={`/api/nabidka/${offer.approvalToken}/fotka`}
-                        alt={manazer.name ?? ''}
-                        className="w-14 h-14 rounded-full object-cover border border-line"
-                      />
-                    ) : (
-                      <span className="w-14 h-14 rounded-full bg-tint text-brand-purpleDark font-heading font-semibold grid place-items-center">
-                        {(manazer.name || manazer.email || '?')
-                          .split(' ')
-                          .map((c) => c[0])
-                          .slice(0, 2)
-                          .join('')
-                          .toUpperCase()}
-                      </span>
-                    )}
-                    <span className="min-w-0">
-                      <span className="block font-heading font-semibold text-ink">
-                        {manazer.name || manazer.email}
-                      </span>
-                      {manazer.email && (
-                        <a
-                          href={`mailto:${manazer.email}`}
-                          className="block text-sm font-body text-brand-purple break-words"
-                        >
-                          {manazer.email}
-                        </a>
-                      )}
-                      {manazer.phone && (
-                        <a
-                          href={`tel:${manazer.phone.replace(/\s+/g, '')}`}
-                          className="block text-sm font-body text-muted"
-                        >
-                          {manazer.phone}
-                        </a>
-                      )}
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
             <div>
               <span className="text-xs font-heading text-muted uppercase tracking-wide">
@@ -195,6 +148,58 @@ export default async function PublicOfferPage({ params }: { params: { token: str
               </p>
             </div>
           </div>
+
+          {/* KDO NABÍDKU PŘIPRAVIL - přes celou šířku, ne v buňce dodavatele
+              (oprava 5. 12. 2026: „ten můj mail je divně rozdělený na řádky").
+              Vedle castingu je levý sloupec užší a v půlce z něj se dlouhá
+              adresa lámala uprostřed slova. Tady má celý řádek. */}
+            {manazer && (
+              <div className="px-6 pt-5 pb-6">
+                <span className="text-xs font-heading text-muted uppercase tracking-wide">
+                  {prelozit(jazyk, 'nabidkaVerejna.pripravil')}
+                </span>
+                <div className="flex items-center gap-3 mt-2">
+                  {manazer.maFotku ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img
+                      src={`/api/nabidka/${offer.approvalToken}/fotka`}
+                      alt={manazer.name ?? ''}
+                      className="w-14 h-14 rounded-full object-cover border border-line"
+                    />
+                  ) : (
+                    <span className="w-14 h-14 rounded-full bg-tint text-brand-purpleDark font-heading font-semibold grid place-items-center">
+                      {(manazer.name || manazer.email || '?')
+                        .split(' ')
+                        .map((c) => c[0])
+                        .slice(0, 2)
+                        .join('')
+                        .toUpperCase()}
+                    </span>
+                  )}
+                  <span className="min-w-0">
+                    <span className="block font-heading font-semibold text-ink">
+                      {manazer.name || manazer.email}
+                    </span>
+                    {manazer.email && (
+                      <a
+                        href={`mailto:${manazer.email}`}
+                        className="block text-sm font-body text-brand-purple break-words"
+                      >
+                        {manazer.email}
+                      </a>
+                    )}
+                    {manazer.phone && (
+                      <a
+                        href={`tel:${manazer.phone.replace(/\s+/g, '')}`}
+                        className="block text-sm font-body text-muted"
+                      >
+                        {manazer.phone}
+                      </a>
+                    )}
+                  </span>
+                </div>
+              </div>
+            )}
 
           {/* LICENCE (4. 12. 2026) - nad cenami, protože patří k tomu, co se
               nabízí, ne k částkám. Když u projektu žádné nejsou nebo se

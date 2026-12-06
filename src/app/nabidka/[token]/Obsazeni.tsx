@@ -32,13 +32,16 @@ import type { Jazyk } from '@/lib/jazyk';
  * ukazuje, co je vybrané.
  */
 /**
- * Jak se ukázka jmenuje KLIENTOVI. V knihovně se demo jmenuje „ANDREA
- * ELSNEROVÁ_4", jenže hned nad přehrávačem stojí jméno herce - dvakrát
- * totéž, podruhé navíc verzálkami a s podtržítkem. Klientovi stačí, kolikátá
- * ukázka to je.
+ * Jak se ukázka jmenuje KLIENTOVI: nijak.
+ *
+ * V knihovně se demo jmenuje „ANDREA ELSNEROVÁ_4", což je nad přehrávačem
+ * podruhé totéž jméno, verzálkami a s podtržítkem. Chvíli tu místo toho
+ * stálo „Ukázka 1", jenže i to je navíc (5. 12. 2026: „nemusí tam už být
+ * nápis ukázka 1, když se přepínají ta čísla u ukázky") - kolikátá ukázka
+ * hraje, říká zelený puntík nad přehrávačem.
  */
-function ukazkyProKlienta(ukazky: RoleVNabidce['hlasy'][number]['ukazky'], en: boolean) {
-  return ukazky.map((u, i) => ({ ...u, nazev: en ? `Sample ${i + 1}` : `Ukázka ${i + 1}` }));
+function ukazkyProKlienta(ukazky: RoleVNabidce['hlasy'][number]['ukazky']) {
+  return ukazky.map((u) => ({ ...u, nazev: '' }));
 }
 
 export function Obsazeni({
@@ -146,7 +149,7 @@ export function Obsazeni({
                 )}
                 {r.hlasy[0].ukazky.length > 0 && (
                   <UkazkyHerce
-                    ukazky={ukazkyProKlienta(r.hlasy[0].ukazky, en)}
+                    ukazky={ukazkyProKlienta(r.hlasy[0].ukazky)}
                     jazyk={jazyk}
                     hraje={hraje === r.hlasy[0].id}
                     onHraje={() => setHraje(r.hlasy[0].id)}
@@ -166,7 +169,7 @@ export function Obsazeni({
                     {h.poznamka && <span className="text-sm font-body text-muted">{h.poznamka}</span>}
                     {h.ukazky.length > 0 && (
                       <UkazkyHerce
-                        ukazky={ukazkyProKlienta(h.ukazky, en)}
+                        ukazky={ukazkyProKlienta(h.ukazky)}
                         jazyk={jazyk}
                         hraje={hraje === h.id}
                         onHraje={() => setHraje(h.id)}

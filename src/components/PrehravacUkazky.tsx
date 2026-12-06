@@ -143,8 +143,14 @@ export function Prehravac({
             </svg>
           )}
         </button>
+        {/* Název se dá vynechat (5. 12. 2026: „nemusí tam už být nápis ukázka 1,
+            když se přepínají ta čísla u ukázky"). Prázdný `nazev` znamená, že
+            o ukázce říká dost už okolí - jméno herce nad přehrávačem a číslo
+            na puntíku. Pak tu zůstane jen pružná mezera, ať čas drží vpravo. */}
         <div className="min-w-0 flex-1">
-          <p className="font-heading font-semibold text-ink text-base m-0">{ukazka.nazev}</p>
+          {ukazka.nazev && (
+            <p className="font-heading font-semibold text-ink text-base m-0">{ukazka.nazev}</p>
+          )}
           {ukazka.popis && <p className="font-body text-sm text-muted m-0 mt-0.5">{ukazka.popis}</p>}
         </div>
         <span className="shrink-0 font-body text-xs text-muted tabular-nums mt-1">
