@@ -86,6 +86,16 @@ export function Prehravac({
         const ws = WaveSurfer.create({
           container: kresba.current,
           media: zvuk.current,
+          /*
+           * ADRESA SE DÁVÁ WAVESURFERU ROVNOU (oprava 6. 12. 2026: „ty
+           * waveformy už musí být načtené, když se dostanu na stránku").
+           *
+           * Bez `url` si wavesurfer bere bajty z `<audio>` - a to
+           * v kompaktním řádku nic nestahuje, dokud se nezmáčkne přehrát.
+           * Křivka tak vznikla až po kliknutí, čili až ve chvíli, kdy už
+           * byla k ničemu. Takhle si soubor stáhne sám a nakreslí hned.
+           */
+          url: odkazNaUkazku(ukazka.id),
           height: kompaktni ? 28 : 48,
           waveColor: 'rgba(123, 85, 255, 0.35)',
           progressColor: '#1FDF67',
@@ -105,6 +115,7 @@ export function Prehravac({
     }
 
     void priprav();
+
     return () => {
       zahozeno = true;
       try {
@@ -113,7 +124,7 @@ export function Prehravac({
         /* Zahozená instance už nikoho nezajímá. */
       }
     };
-  }, [chystat, kompaktni]);
+  }, [chystat, kompaktni, ukazka.id]);
 
   function prepni() {
     // Klepnutí na přehrát je dotek jako každý jiný - křivka se začne chystat.
@@ -207,7 +218,9 @@ export function Prehravac({
         <audio
           ref={zvuk}
           src={odkazNaUkazku(ukazka.id)}
-          preload="none"
+          /* Metadata až ve chvíli, kdy se chystá i křivka - u dlouhého
+             seznamu (krivkaHned=false) ať se při otevření nestahuje nic. */
+          preload={chystat ? 'metadata' : 'none'}
           onPlay={() => setBezi(true)}
           onPause={() => setBezi(false)}
           onEnded={() => setBezi(false)}
