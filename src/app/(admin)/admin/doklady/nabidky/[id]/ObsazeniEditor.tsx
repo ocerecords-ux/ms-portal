@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useJazyk } from '@/app/(portal)/components/JazykProvider';
 import { SEKCE, ukazkyPoHercich, type UkazkaData } from '@/lib/prezentaceNabidky';
 
@@ -18,9 +18,12 @@ import { SEKCE, ukazkyPoHercich, type UkazkaData } from '@/lib/prezentaceNabidky
  * UKÁZKA JE NEPOVINNÁ - obsazení se posílá i bez poslechu, pak je to jen
  * jméno u role.
  *
- * UKLÁDÁ SE SAMO, vlastní adresou. Nabídka se ukládá jedním velkým PATCHem
- * s položkami a obsazení je vnořený seznam; kdyby jelo s ním, shodila by ho
- * každá chyba v cenách.
+ * UKLÁDÁ SE SAMO a vlastní adresou. Vlastní adresou proto, že nabídka jde
+ * jedním velkým PATCHem s položkami a obsazení je vnořený seznam - kdyby
+ * jelo s ním, shodila by ho každá chyba v cenách. Samo proto, že druhé
+ * tlačítko Uložit na jedné obrazovce nikdo nehledá (oprava 5. 12. 2026:
+ * „dal jsem více herců a není to tam") - ukládá se vteřinu po poslední
+ * změně a stav je vidět nahoře.
  */
 
 type Hlas = {
@@ -104,7 +107,6 @@ export function ObsazeniEditor({
     kdo: string | null;
   } | null>(null);
   const [uklada, setUklada] = useState(false);
-  const [hlaska, setHlaska] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
   /**
    * Je co ukládat? Obsazení se ukládá vlastním tlačítkem, takže se dá
@@ -163,42 +165,67 @@ export function ObsazeniEditor({
     };
   }, [offerId, nova]);
 
-  const zmena = useCallback(() => {
-    setHlaska(null);
+  const zmena = useCallback((stav?: Role[]) => {
     setChyba(null);
     setZmeneno(true);
+    if (casovac.current) window.clearTimeout(casovac.current);
+    // Vteřina po poslední změně - psaní jména se tím nerozseká na deset
+    // ukládání za sebou.
+    casovac.current = window.setTimeout(() => ulozRef.current(stav ?? []), 1000);
   }, []);
 
   function upravRoli(i: number, patch: Partial<Role>) {
-    setRole((r) => r.map((x, j) => (i === j ? { ...x, ...patch } : x)));
-    zmena();
+    const novy = role.map((x, j) => (i === j ? { ...x, ...patch } : x));
+    setRole(novy);
+    zmena(novy);
   }
 
   function upravHlas(i: number, j: number, patch: Partial<Hlas>) {
-    setRole((r) =>
-      r.map((x, ri) =>
-        ri === i ? { ...x, hlasy: x.hlasy.map((h, hi) => (hi === j ? { ...h, ...patch } : h)) } : x,
-      ),
+    const novy = role.map((x, ri) =>
+      ri === i ? { ...x, hlasy: x.hlasy.map((h, hi) => (hi === j ? { ...h, ...patch } : h)) } : x,
     );
-    zmena();
+    setRole(novy);
+    zmena(novy);
   }
 
-  async function uloz() {
+  /**
+   * UKLÁDÁ SE SAMO (oprava 5. 12. 2026: „dal jsem více herců a není to tam").
+   *
+   * Obsazení mělo vlastní tlačítko Uložit, protože nejede se zbytkem
+   * nabídky. Jenže tím vzniklo druhé tlačítko na jedné obrazovce a kdo
+   * přidal hlas a odešel, přišel o něj - a nic mu to neřeklo. Teď se vteřinu
+   * po poslední změně uloží samo; stav je vidět nad sekcí.
+   *
+   * Ref proto, že časovač volá tu verzi funkce, která zná současná data.
+   */
+  const ulozRef = useRef<(r: Role[]) => void>(() => undefined);
+  const casovac = useRef<number | null>(null);
+
+  // Časovač musí volat tu verzi, co vidí aktuální data a stav načtení.
+  ulozRef.current = (stav: Role[]) => {
+    if (nova || locked || !nacteno) return;
+    void uloz(stav);
+  };
+
+  useEffect(() => () => {
+    if (casovac.current) window.clearTimeout(casovac.current);
+  }, []);
+
+  async function uloz(stav: Role[] = role) {
     /*
      * NEDODĚLANÝ ŘÁDEK SE NESMÍ ZTRATIT POTICHU (oprava 5. 12. 2026: „dal
      * jsem tam ukázku a není tam").
      *
      * Hlas bez jména se neuloží - na nabídce by z něj byl prázdný řádek.
-     * Do teď se takový řádek tiše zahodil: člověk dal Uložit obsazení,
-     * dostal „Uloženo." a na nabídce nebylo nic. Teď se řekne, co chybí.
+     * Do teď se takový řádek tiše zahodil a na nabídce pak nebylo nic.
+     * Teď se řekne, co chybí.
      *
      * NÁZEV ROLE SE NEVYŽADUJE (5. 12. 2026: „někdy je to jen jeden hlas,
      * v 90 % případů"). Role se vyplní, teprve když se rozepisuje obsazení
      * spotu; u jednoho hlasu by to byla otravná povinnost navíc.
      */
-    const bezJmena = role.filter((r) => r.nazev.trim() && !r.hlasy.some((h) => h.jmeno.trim()));
+    const bezJmena = stav.filter((r) => r.nazev.trim() && !r.hlasy.some((h) => h.jmeno.trim()));
     if (bezJmena.length > 0) {
-      setHlaska(null);
       setChyba(
         en
           ? `The role “${bezJmena[0].nazev.trim()}” has no voice with a name.`
@@ -213,7 +240,7 @@ export function ObsazeniEditor({
       // Prázdné řádky se neukládají - člověk přidá roli, rozmyslí si to
       // a nechá ji viset; ukládat prázdnou roli nemá smysl.
       const telo = {
-        role: role
+        role: stav
           .map((r) => ({
             id: r.id ?? null,
             nazev: r.nazev.trim(),
@@ -256,7 +283,6 @@ export function ObsazeniEditor({
         })),
       );
       setZmeneno(false);
-      setHlaska(en ? 'Saved.' : 'Uloženo.');
     } catch {
       setChyba(en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.');
     } finally {
@@ -274,31 +300,32 @@ export function ObsazeniEditor({
               si to představí produkce i klient. */}
           Casting
         </span>
+        {/* Žádné druhé tlačítko Uložit - ukládá se samo, tady je jen stav. */}
         {!nova && (
-          <span className="flex items-center gap-2">
-            {zmeneno && !uklada && (
-              <span className="text-xs font-heading text-danger">
-                {en ? 'Not saved yet' : 'Neuloženo'}
-              </span>
+          <span className="flex items-center gap-2 text-xs font-heading">
+            {uklada ? (
+              <span className="text-muted">{en ? 'Saving…' : 'Ukládám…'}</span>
+            ) : chyba ? (
+              <button
+                type="button"
+                onClick={() => void uloz()}
+                className="rounded-lg border border-danger px-3 py-1.5 text-danger hover:bg-dangerTint transition-colors"
+              >
+                {en ? 'Try saving again' : 'Zkusit uložit znovu'}
+              </button>
+            ) : zmeneno ? (
+              <span className="text-muted">{en ? 'Not saved yet' : 'Neuloženo'}</span>
+            ) : (
+              nacteno && <span className="text-muted">{en ? 'Saved' : 'Uloženo'}</span>
             )}
-            <button
-              type="button"
-              onClick={() => void uloz()}
-              disabled={locked || uklada || !nacteno}
-              className={`font-heading font-semibold text-sm rounded-lg border px-4 py-2 transition-colors disabled:opacity-60 ${
-                zmeneno ? 'border-brand-purple text-brand-purple' : 'border-line text-ink hover:border-brand-purple'
-              }`}
-            >
-              {uklada ? (en ? 'Saving…' : 'Ukládám…') : en ? 'Save the cast' : 'Uložit obsazení'}
-            </button>
           </span>
         )}
       </div>
 
       <p className="m-0 text-xs font-body text-muted">
         {en
-          ? 'Usually one voice and nothing else to fill in. With two or more the client ticks the ones they want on the offer page — and what they tick is added to the project’s actors. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
-          : 'Většinou stačí jeden hlas a nic dalšího. Při dvou a víc si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
+          ? 'Saves itself a second after the last change. Usually one voice and nothing else to fill in. With two or more the client ticks the ones they want on the offer page — and what they tick is added to the project’s actors. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
+          : 'Ukládá se samo vteřinu po poslední změně. Většinou stačí jeden hlas a nic dalšího. Při dvou a víc si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
       </p>
 
       {/* ROZHODNUTÍ KLIENTA. „Žádný nesedí" je pokyn připravit jiné hlasy,
@@ -335,9 +362,6 @@ export function ObsazeniEditor({
               {chyba}
             </p>
           )}
-          {hlaska && (
-            <p className="text-sm text-ink bg-tint border border-line rounded-lg px-3 py-2 m-0">{hlaska}</p>
-          )}
 
           {/* Našeptávač názvů rolí - dřív použité plus pár obvyklých.
               Volné pole, ale samo se tím sjednotí. */}
@@ -372,8 +396,9 @@ export function ObsazeniEditor({
                     type="button"
                     disabled={locked}
                     onClick={() => {
-                      setRole((s) => s.filter((_, j) => j !== i));
-                      zmena();
+                      const novy = role.filter((_, j) => j !== i);
+                      setRole(novy);
+                      zmena(novy);
                     }}
                     className="text-sm font-heading text-muted hover:text-danger transition-colors disabled:opacity-50"
                   >
@@ -517,8 +542,9 @@ export function ObsazeniEditor({
             type="button"
             disabled={locked}
             onClick={() => {
-              setRole((s) => [...s, { nazev: '', hlasy: [{ jmeno: '', ukazkaIds: [] }] }]);
-              zmena();
+              const novy = [...role, { nazev: '', hlasy: [{ jmeno: '', ukazkaIds: [] }] }];
+              setRole(novy);
+              zmena(novy);
             }}
             className="self-start font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
           >

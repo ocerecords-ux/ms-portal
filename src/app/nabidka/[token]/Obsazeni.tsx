@@ -142,6 +142,18 @@ export function Obsazeni({
   const vybiratelne = lzeVybirat && pocetHlasu > 1 && !rozhodnuto;
   const vybranych = role.reduce((p, r) => p + r.hlasy.filter((h) => h.vybrano).length, 0);
 
+  /** Kolikátý je ten hlas v celém castingu - podle toho se kreslí křivka. */
+  function poradiHlasu(roleId: string, hlasId: string): number {
+    let i = 0;
+    for (const r of role) {
+      for (const h of r.hlasy) {
+        if (r.id === roleId && h.id === hlasId) return i;
+        i += 1;
+      }
+    }
+    return i;
+  }
+
   return (
     <div className="bg-surface rounded-card border border-line shadow-sm p-6 flex flex-col gap-4">
       <div>
@@ -212,6 +224,13 @@ export function Obsazeni({
                         hraje={hraje === h.id}
                         onHraje={() => setHraje(h.id)}
                         kompaktni
+                        /*
+                         * Křivka se kreslí rovnou (5. 12. 2026: „není na
+                         * první dobrou jasné, že ty nahrávky jdou pustit") -
+                         * až od dvanáctého hlasu níž se čeká na najetí, aby
+                         * dlouhý casting nestahoval desítky souborů naráz.
+                         */
+                        krivkaHned={poradiHlasu(r.id, h.id) < 12}
                       />
                     </span>
                   )}

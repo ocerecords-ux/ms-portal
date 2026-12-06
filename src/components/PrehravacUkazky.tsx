@@ -30,6 +30,7 @@ export function Prehravac({
   hraje,
   onHraje,
   kompaktni = false,
+  krivkaHned = true,
 }: {
   ukazka: UkazkaData;
   /** Veřejná stránka stojí mimo JazykProvider - jazyk chodí propem. */
@@ -45,6 +46,17 @@ export function Prehravac({
    * sto hlasů by jinak znamenalo sto stažených souborů hned při otevření.
    */
   kompaktni?: boolean;
+  /**
+   * Nakreslit křivku rovnou, nebo až na dotek.
+   *
+   * ROVNOU JE VÝCHOZÍ (oprava 5. 12. 2026: „navíc zmizela ta waveforma, není
+   * na první dobrou jasné, že ty nahrávky jdou pustit. Vraťme to"). Křivka
+   * není ozdoba - je to to, podle čeho klient pozná, že se dá poslouchat.
+   *
+   * Na `false` se přepne až u dlouhého seznamu, kde by desítky křivek naráz
+   * znamenaly desítky stahovaných souborů; tam se kreslí po najetí.
+   */
+  krivkaHned?: boolean;
 }) {
   const zvuk = useRef<HTMLAudioElement | null>(null);
   const kresba = useRef<HTMLDivElement | null>(null);
@@ -54,7 +66,7 @@ export function Prehravac({
   const [bezKrivky, setBezKrivky] = useState(false);
   const [maKrivku, setMaKrivku] = useState(false);
   /** V kompaktním režimu se křivka chystá až na dotek - viz prop `kompaktni`. */
-  const [chystat, setChystat] = useState(!kompaktni);
+  const [chystat, setChystat] = useState(!kompaktni || krivkaHned);
 
   /** Když se rozjede jiná ukázka, tahle se zastaví. */
   useEffect(() => {
@@ -287,6 +299,7 @@ export function UkazkyHerce({
   hraje,
   onHraje,
   kompaktni = false,
+  krivkaHned = true,
 }: {
   ukazky: UkazkaData[];
   jazyk: Jazyk;
@@ -294,6 +307,17 @@ export function UkazkyHerce({
   onHraje?: () => void;
   /** Vše na jednom řádku - viz `kompaktni` u Prehravace. */
   kompaktni?: boolean;
+  /**
+   * Nakreslit křivku rovnou, nebo až na dotek.
+   *
+   * ROVNOU JE VÝCHOZÍ (oprava 5. 12. 2026: „navíc zmizela ta waveforma, není
+   * na první dobrou jasné, že ty nahrávky jdou pustit. Vraťme to"). Křivka
+   * není ozdoba - je to to, podle čeho klient pozná, že se dá poslouchat.
+   *
+   * Na `false` se přepne až u dlouhého seznamu, kde by desítky křivek naráz
+   * znamenaly desítky stahovaných souborů; tam se kreslí po najetí.
+   */
+  krivkaHned?: boolean;
 }) {
   const [kde, setKde] = useState(0);
   /**
@@ -368,6 +392,7 @@ export function UkazkyHerce({
               hraje={i === aktivni ? (hraje ?? true) : false}
               onHraje={onHraje ?? (() => undefined)}
               kompaktni={kompaktni}
+              krivkaHned={krivkaHned}
             />
           </div>
         ) : null,
