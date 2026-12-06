@@ -139,7 +139,16 @@ export type DokladData = {
    * vybírá, jsou jména dvě tři. Do PDF jdou jen jména - ukázky se poslechnou
    * na stránce nabídky, na papíře by z nich zbyl nesmysl.
    */
-  obsazeni?: { role: string; jmena: string[] }[] | null;
+  obsazeni?: {
+    role: string;
+    jmena: string[];
+    /**
+     * Jméno, které doporučujeme (6. 12. 2026: „hvězdičku jako moje
+     * doporučení"). Na stránce je u něj zelená hvězdička; v PDF se místo ní
+     * připíše „(náš tip)" - vložený font hvězdičku nemá.
+     */
+    doporuceny?: string | null;
+  }[] | null;
   platba?: PlatebniUdaje | null;
   rezimDph: RezimDph;
   jazyk: 'cs' | 'en';
@@ -174,6 +183,7 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     hlas: 'CASTING',
     hlasy: 'CASTING',
     naVyber: 'na výběr',
+    nasTip: '(náš tip)',
     popis: 'POPIS',
     mnozstvi: 'MNOŽSTVÍ',
     cena: 'J. CENA',
@@ -220,6 +230,7 @@ const SLOVNIK: Record<'cs' | 'en', Slova> = {
     hlas: 'CASTING',
     hlasy: 'CASTING',
     naVyber: 'to choose from',
+    nasTip: '(our pick)',
     popis: 'DESCRIPTION',
     mnozstvi: 'QUANTITY',
     cena: 'UNIT PRICE',
@@ -504,7 +515,11 @@ const OBSAZENI_RADEK = 15;
  */
 function obsazeni(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
   const seznam = (data.obsazeni ?? [])
-    .map((r) => ({ role: r.role?.trim() ?? '', jmena: (r.jmena ?? []).map((j) => j.trim()).filter(Boolean) }))
+    .map((r) => ({
+      role: r.role?.trim() ?? '',
+      jmena: (r.jmena ?? []).map((j) => j.trim()).filter(Boolean),
+      doporuceny: r.doporuceny?.trim() || null,
+    }))
     .filter((r) => r.jmena.length > 0);
   if (seznam.length === 0) return vrch;
 
@@ -523,8 +538,13 @@ function obsazeni(c: Kresba, data: DokladData, s: Slova, vrch: number): number {
     const role = r.role ? `${r.role} — ` : '';
     if (role) c.text(FONT_BOLD, 'FB', role, 10, LEFT, y, INK);
     const zaRoli = LEFT + (role ? textWidth(FONT_BOLD, role, 10) : 0);
-    const jmena =
-      r.jmena.length > 1 ? `${r.jmena.join(', ')} (${s.naVyber})` : r.jmena[0];
+    /*
+     * NAŠE DOPORUČENÍ I NA PAPÍŘE (6. 12. 2026). Na stránce je u jména
+     * zelená hvězdička; vložený font ji nemá, tak se připíše slovem - papír
+     * se často posílá dál a tip by se po cestě ztratil.
+     */
+    const vypis = r.jmena.map((j) => (r.doporuceny && j === r.doporuceny ? `${j} ${s.nasTip}` : j));
+    const jmena = vypis.length > 1 ? `${vypis.join(', ')} (${s.naVyber})` : vypis[0];
     // Dlouhý výčet jmen se zalomí pod roli, ne za okraj stránky.
     const radky = zalom(jmena, RIGHT - zaRoli, 10);
     c.text(FONT_REGULAR, 'FR', radky[0] ?? '', 10, zaRoli, y, INK);

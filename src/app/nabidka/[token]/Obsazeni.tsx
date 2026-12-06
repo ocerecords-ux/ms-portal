@@ -219,8 +219,28 @@ export function Obsazeni({
                   <div className="flex items-center gap-3">
                     <span className="min-w-0 flex-1 flex flex-col">
                       <span className="font-heading font-semibold text-ink text-sm truncate">
+                        {/* NÁŠ TIP (6. 12. 2026: „ještě tam potřebuju dát
+                            nějakou hvězdičku jako moje doporučení, tak jak to
+                            mám u schvalování castingu u audioknih"). Tatáž
+                            zelená hvězdička jako na stránce s návrhy herců -
+                            u jednoho jména v roli. */}
+                        {h.doporuceny && (
+                          <span
+                            className="text-brand-green mr-1"
+                            title={en ? 'Our pick' : 'Náš tip'}
+                            aria-label={en ? 'Our pick' : 'Náš tip'}
+                          >
+                            ★
+                          </span>
+                        )}
                         {h.jmeno}
                       </span>
+                      {/* Proč hvězdička svítí - ať se nemusí hádat z barvy. */}
+                      {h.doporuceny && !h.poznamka && (
+                        <span className="text-xs font-body text-brand-green">
+                          {en ? 'our pick' : 'náš tip'}
+                        </span>
+                      )}
                       {h.poznamka && (
                         <span className="text-xs font-body text-muted truncate">{h.poznamka}</span>
                       )}

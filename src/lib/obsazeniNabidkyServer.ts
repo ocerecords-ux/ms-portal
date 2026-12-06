@@ -21,6 +21,11 @@ export type HlasVNabidce = {
   jmeno: string;
   poznamka: string | null;
   vybrano: boolean;
+  /**
+   * NAŠE DOPORUČENÍ - zelená hvězdička (6. 12. 2026). Nanejvýš jeden hlas
+   * v roli; stejná věc jako `preferovany` u návrhů herců na projektu.
+   */
+  doporuceny: boolean;
   /** Účet herce, když se jméno podařilo spárovat - podle něj se hlas propíše do projektu. */
   herecId: string | null;
   /**
@@ -52,6 +57,7 @@ const VYBER = {
       jmeno: true,
       poznamka: true,
       vybrano: true,
+      doporuceny: true,
       herecId: true,
       ukazkaIds: true,
     },
@@ -108,6 +114,7 @@ export async function nactiObsazeni(offerId: string): Promise<RoleVNabidce[]> {
       jmeno: h.jmeno,
       poznamka: h.poznamka,
       vybrano: h.vybrano,
+      doporuceny: Boolean(h.doporuceny),
       herecId: h.herecId ?? null,
       // Pořadí drží seznam u hlasu; co se mezitím vyřadilo, vypadne.
       ukazky: (h.ukazkaIds ?? [])
@@ -127,6 +134,8 @@ export type ZapisRole = {
     herecId?: string | null;
     ukazkaIds?: string[] | null;
     poznamka?: string | null;
+    /** Naše hvězdička. Víc než jedna v roli se při ukládání ořízne na první. */
+    doporuceny?: boolean | null;
   }[];
 };
 
@@ -222,6 +231,13 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
         await tx.nabidkaHlas.deleteMany({ where: { id: { in: hlasyKSmazani }, roleId } });
       }
 
+      /*
+       * JEDNA HVĚZDIČKA V ROLI (6. 12. 2026). Editor hlídá totéž, ale
+       * rozhoduje se to tady - jinak by druhé okno nebo starý požadavek
+       * dokázaly poslat doporučení dvě a klient by nevěděl, co doporučujeme.
+       */
+      const prvniDoporuceny = r.hlasy.findIndex((h) => h.doporuceny);
+
       for (const [poradiHlasu, h] of r.hlasy.entries()) {
         const data = {
           jmeno: h.jmeno,
@@ -229,6 +245,7 @@ export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<
           herecId: h.herecId || ucty.get(klicJmena(h.jmeno)) || null,
           ukazkaIds: h.ukazkaIds ?? [],
           poznamka: h.poznamka?.trim() || null,
+          doporuceny: poradiHlasu === prvniDoporuceny,
           poradi: poradiHlasu,
         };
         if (h.id && puvodniHlasy.includes(h.id)) {

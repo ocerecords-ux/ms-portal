@@ -37,6 +37,8 @@ const schema = z.object({
               herecId: z.string().trim().max(64).nullable().optional(),
               ukazkaIds: z.array(z.string().trim().min(1).max(64)).max(30).optional(),
               poznamka: z.string().trim().max(300).nullable().optional(),
+              /** Naše hvězdička; víc než jedna v roli se ořízne při ukládání. */
+              doporuceny: z.boolean().nullable().optional(),
             }),
           )
           .max(20),

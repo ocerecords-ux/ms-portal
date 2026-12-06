@@ -6002,6 +6002,14 @@ model NabidkaHlas {
   /// Tenhle si klient vybral.
   vybrano Boolean @default(false)
 
+  /// NAŠE DOPORUČENÍ - zelená hvězdička u jednoho jména (6. 12. 2026: „ještě
+  /// tam potřebuju dát nějakou hvězdičku jako moje doporučení, tak jak to mám
+  /// u schvalování castingu u audioknih"). Je to táž věc jako `preferovany`
+  /// u NavrhHerce, jen na nabídce.
+  ///
+  /// Nanejvýš jedna v roli - doporučení, kterých je víc, není doporučení.
+  doporuceny Boolean @default(false)
+
   @@index([roleId, poradi])
 }
 

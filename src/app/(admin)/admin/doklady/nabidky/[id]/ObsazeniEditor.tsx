@@ -33,6 +33,8 @@ type Hlas = {
   ukazkaIds: string[];
   poznamka?: string | null;
   vybrano?: boolean;
+  /** Naše hvězdička - viz tlačítko u jména. */
+  doporuceny?: boolean;
 };
 
 type Role = {
@@ -52,6 +54,7 @@ type NactenaRole = {
     jmeno: string;
     poznamka: string | null;
     vybrano: boolean;
+    doporuceny: boolean;
     herecId: string | null;
     ukazky: UkazkaData[];
   }[];
@@ -137,6 +140,7 @@ export function ObsazeniEditor({
                 poznamka: h.poznamka,
                 ukazkaIds: h.ukazky.map((u) => u.id),
                 vybrano: h.vybrano,
+                doporuceny: h.doporuceny,
                 herecId: h.herecId,
               })),
             })),
@@ -240,6 +244,7 @@ export function ObsazeniEditor({
                 herecId: h.herecId ?? null,
                 ukazkaIds: h.ukazkaIds ?? [],
                 poznamka: h.poznamka?.trim() || null,
+                doporuceny: Boolean(h.doporuceny),
               })),
           }))
           // Role bez názvu projde - jen hlas bez jména nemá co ukládat.
@@ -266,6 +271,7 @@ export function ObsazeniEditor({
             poznamka: h.poznamka,
             ukazkaIds: h.ukazky.map((u) => u.id),
             vybrano: h.vybrano,
+            doporuceny: h.doporuceny,
             herecId: h.herecId,
           })),
         })),
@@ -397,14 +403,62 @@ export function ObsazeniEditor({
                 <div className="flex flex-col gap-2">
                   {r.hlasy.map((h, j) => (
                     <div key={h.id ?? `h-${j}`} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-2">
-                      <input
-                        value={h.jmeno}
-                        list="obsazeni-herci"
-                        disabled={locked}
-                        onChange={(e) => upravHlas(i, j, { jmeno: e.target.value })}
-                        placeholder={en ? 'Name' : 'Jméno'}
-                        className={pole}
-                      />
+                      <div className="flex items-center gap-2 min-w-0">
+                        {/* NAŠE DOPORUČENÍ (6. 12. 2026: „ještě tam potřebuju
+                            dát nějakou hvězdičku jako moje doporučení, tak jak
+                            to mám u schvalování castingu u audioknih").
+
+                            Tatáž hvězdička jako u návrhů herců na projektu:
+                            jedna v roli, zelená, a klient ji na nabídce vidí
+                            jako náš tip. Ukazuje se, až když je z čeho
+                            vybírat - u jediného hlasu není co doporučovat. */}
+                        {r.hlasy.length > 1 && (
+                          <button
+                            type="button"
+                            disabled={locked}
+                            onClick={() =>
+                              upravRoli(i, {
+                                hlasy: r.hlasy.map((x, k) => ({
+                                  ...x,
+                                  doporuceny: k === j ? !h.doporuceny : false,
+                                })),
+                              })
+                            }
+                            title={
+                              h.doporuceny
+                                ? en
+                                  ? 'Remove the recommendation'
+                                  : 'Zrušit doporučení'
+                                : en
+                                  ? 'Recommend to the client'
+                                  : 'Doporučit klientovi'
+                            }
+                            aria-label={
+                              h.doporuceny
+                                ? en
+                                  ? 'Remove the recommendation'
+                                  : 'Zrušit doporučení'
+                                : en
+                                  ? 'Recommend to the client'
+                                  : 'Doporučit klientovi'
+                            }
+                            aria-pressed={Boolean(h.doporuceny)}
+                            className={`shrink-0 text-base leading-none transition-colors disabled:opacity-50 ${
+                              h.doporuceny ? 'text-brand-green' : 'text-muted/50 hover:text-muted'
+                            }`}
+                          >
+                            ★
+                          </button>
+                        )}
+                        <input
+                          value={h.jmeno}
+                          list="obsazeni-herci"
+                          disabled={locked}
+                          onChange={(e) => upravHlas(i, j, { jmeno: e.target.value })}
+                          placeholder={en ? 'Name' : 'Jméno'}
+                          className={`${pole} flex-1 min-w-0`}
+                        />
+                      </div>
                       {/* HEREC Z KNIHOVNY, NE JEDNOTLIVÉ UKÁZKY (5. 12. 2026:
                           „vyberu jednoho herce a automaticky to dá všechny
                           ukázky", zjednodušeno týž den: „nepotřebuju vidět

@@ -165,6 +165,9 @@ export async function nahledDokladu(
         ? (await nactiObsazeni(rozepsane.id)).map((r) => ({
             role: r.nazev,
             jmena: r.hlasy.map((h) => h.jmeno),
+            // Naše hvězdička (6. 12. 2026) - v PDF z ní je „(náš tip)",
+            // protože vložený font znak ★ nemá.
+            doporuceny: r.hlasy.find((h) => h.doporuceny)?.jmeno ?? null,
           }))
         : [],
     platba:
