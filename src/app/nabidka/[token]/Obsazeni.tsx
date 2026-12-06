@@ -49,18 +49,30 @@ export function Obsazeni({
   role: pocatecni,
   jazyk,
   lzeVybirat,
+  rozhodnutoAt,
+  bezVyberu,
 }: {
   token: string;
   role: RoleVNabidce[];
   jazyk: Jazyk;
   /** Schválená nabídka se už nemění - pak je to jen k přečtení. */
   lzeVybirat: boolean;
+  /** Kdy klient casting odklepl; prázdné = ještě nerozhodl. */
+  rozhodnutoAt: string | null;
+  /** Odklepl, že mu žádný z nabídnutých hlasů nesedí. */
+  bezVyberu: boolean;
 }) {
   const en = jazyk === 'en';
   const [role, setRole] = useState(pocatecni);
   const [hraje, setHraje] = useState<string | null>(null);
   const [pracuje, setPracuje] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
+  /**
+   * ROZHODNUTÍ O CASTINGU, ODDĚLENÉ OD CENY (zadání 5. 12. 2026). Drží se
+   * tady, aby se stránka po odklepnutí nemusela načítat znovu.
+   */
+  const [rozhodnuto, setRozhodnuto] = useState<string | null>(rozhodnutoAt);
+  const [zadny, setZadny] = useState(bezVyberu);
 
   if (role.length === 0) return null;
 
@@ -97,6 +109,28 @@ export function Obsazeni({
     }
   }
 
+  async function rozhodni(akce: 'POTVRDIT' | 'ZADNY' | 'ZPET') {
+    setPracuje(akce);
+    setChyba(null);
+    try {
+      const res = await fetch(`/api/nabidka/${token}/casting`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ akce }),
+      });
+      if (!res.ok) {
+        setChyba(en ? 'It could not be saved.' : 'Nepodařilo se to uložit.');
+        return;
+      }
+      setRozhodnuto(akce === 'ZPET' ? null : new Date().toISOString());
+      setZadny(akce === 'ZADNY');
+    } catch {
+      setChyba(en ? 'It could not be saved.' : 'Nepodařilo se to uložit.');
+    } finally {
+      setPracuje(null);
+    }
+  }
+
   /*
    * JE Z ČEHO VYBÍRAT? Rozhoduje počet hlasů v celém castingu, ne v jedné
    * roli (oprava 5. 12. 2026). Tři hlasy na výběr se často zapíšou jako tři
@@ -104,7 +138,9 @@ export function Obsazeni({
    * U jediného hlasu není co vybírat, tam zůstává prostý řádek.
    */
   const pocetHlasu = role.reduce((p, r) => p + r.hlasy.length, 0);
-  const vybiratelne = lzeVybirat && pocetHlasu > 1;
+  // Po odklepnutí se výběr zamkne; „Změnit" ho zase odemkne.
+  const vybiratelne = lzeVybirat && pocetHlasu > 1 && !rozhodnuto;
+  const vybranych = role.reduce((p, r) => p + r.hlasy.filter((h) => h.vybrano).length, 0);
 
   return (
     <div className="bg-surface rounded-card border border-line shadow-sm p-6 flex flex-col gap-4">
@@ -215,6 +251,74 @@ export function Obsazeni({
           </div>
         ))}
       </div>
+
+      {/*
+        * ROZHODNUTÍ O CASTINGU (zadání 5. 12. 2026: „může nastat varianta, že
+        * klient odsouhlasí cenu a nevybere hlas a naopak. Měla by tam být
+        * možnost schválit hlas a nebo i žádný jsem nevybral").
+        *
+        * Vlastní tlačítka, oddělená od schválení ceny dole pod nabídkou.
+        * „Žádný mi nesedí" není totéž jako mlčet - je to pokyn poslat jiné
+        * hlasy, a proto má vlastní tlačítko.
+        */}
+      {lzeVybirat && pocetHlasu > 0 && (
+        <div className="border-t border-line pt-4 flex flex-wrap items-center gap-2">
+          {rozhodnuto ? (
+            <>
+              <span className="text-sm font-heading font-semibold text-ink">
+                {zadny
+                  ? en
+                    ? 'You said none of these voices fits. We will send others.'
+                    : 'Dali jste vědět, že vám žádný z hlasů nesedí. Pošleme jiné.'
+                  : en
+                    ? `Casting confirmed — ${vybranych} ${vybranych === 1 ? 'voice' : 'voices'}.`
+                    : `Casting potvrzen — ${vybranych} ${
+                        vybranych === 1 ? 'hlas' : vybranych < 5 ? 'hlasy' : 'hlasů'
+                      }.`}
+              </span>
+              <button
+                type="button"
+                onClick={() => void rozhodni('ZPET')}
+                disabled={pracuje !== null}
+                className="ml-auto rounded-pill font-heading font-semibold text-xs px-3 py-1.5 cursor-pointer border border-line text-muted hover:text-ink hover:border-brand-purple transition-colors disabled:opacity-50"
+              >
+                {en ? 'Change' : 'Změnit'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => void rozhodni('POTVRDIT')}
+                disabled={pracuje !== null || vybranych === 0}
+                title={
+                  vybranych === 0
+                    ? en
+                      ? 'Tick at least one voice first.'
+                      : 'Nejdřív zaškrtněte aspoň jeden hlas.'
+                    : undefined
+                }
+                className="rounded-pill font-heading font-semibold text-sm px-4 py-2 cursor-pointer bg-brand-green text-onAccent border border-transparent transition-opacity disabled:opacity-40"
+              >
+                {en ? 'Confirm the casting' : 'Potvrdit casting'}
+              </button>
+              <button
+                type="button"
+                onClick={() => void rozhodni('ZADNY')}
+                disabled={pracuje !== null}
+                className="rounded-pill font-heading font-semibold text-sm px-4 py-2 cursor-pointer border border-line text-muted hover:text-ink hover:border-brand-purple transition-colors disabled:opacity-50"
+              >
+                {en ? 'None of these fits' : 'Žádný mi nesedí'}
+              </button>
+              <span className="basis-full text-xs font-body text-muted">
+                {en
+                  ? 'The price is approved separately, below the offer — one does not wait for the other.'
+                  : 'Cenu schvalujete zvlášť, dole pod nabídkou — jedno na druhé nečeká.'}
+              </span>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

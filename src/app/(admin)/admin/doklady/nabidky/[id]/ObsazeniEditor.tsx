@@ -97,6 +97,12 @@ export function ObsazeniEditor({
   const [nazvyRoli, setNazvyRoli] = useState<string[]>([]);
   const [knihovna, setKnihovna] = useState<UkazkaData[]>([]);
   const [nacteno, setNacteno] = useState(false);
+  /** Co klient odklepl u castingu (5. 12. 2026) - chodí s obsazením. */
+  const [rozhodnuti, setRozhodnuti] = useState<{
+    at: string | null;
+    bezVyberu: boolean;
+    kdo: string | null;
+  } | null>(null);
   const [uklada, setUklada] = useState(false);
   const [hlaska, setHlaska] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
@@ -146,6 +152,7 @@ export function ObsazeniEditor({
             })),
           );
           setNazvyRoli((o.nazvyRoli as string[]) ?? []);
+          setRozhodnuti(o.rozhodnuti ?? null);
         }
         if (u) setKnihovna(((u.ukazky as UkazkaData[]) ?? []).filter((x) => x.druh === SEKCE.herec));
         setNacteno(true);
@@ -293,6 +300,27 @@ export function ObsazeniEditor({
           ? 'Usually one voice and nothing else to fill in. With two or more the client ticks the ones they want on the offer page — and what they tick is added to the project’s actors. The role (MAN 1, WOMAN…) is only needed when you are writing out the cast of a spot; samples are optional too.'
           : 'Většinou stačí jeden hlas a nic dalšího. Při dvou a víc si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu; ukázky jsou taky nepovinné.'}
       </p>
+
+      {/* ROZHODNUTÍ KLIENTA. „Žádný nesedí" je pokyn připravit jiné hlasy,
+          tak ať to není schované mezi řádky (zadání 5. 12. 2026). */}
+      {rozhodnuti?.at && (
+        <p
+          className={`text-sm font-heading m-0 rounded-lg border px-3 py-2 ${
+            rozhodnuti.bezVyberu
+              ? 'text-danger bg-dangerTint border-line'
+              : 'text-ink bg-tint border-line'
+          }`}
+        >
+          {rozhodnuti.bezVyberu
+            ? en
+              ? 'The client says none of these voices fits — send different ones.'
+              : 'Klientovi nesedí žádný z nabídnutých hlasů — pošli jiné.'
+            : en
+              ? 'The client confirmed the casting.'
+              : 'Klient casting potvrdil.'}
+          {rozhodnuti.kdo ? ` (${rozhodnuti.kdo})` : ''}
+        </p>
+      )}
 
       {nova ? (
         <p className="m-0 text-sm font-body text-muted">

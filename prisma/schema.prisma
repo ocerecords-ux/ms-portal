@@ -2162,6 +2162,20 @@ model Offer {
 
   /// Obsazeni a vyber hlasu na nabidce (5. 12. 2026) - viz model NabidkaRole.
   obsazeni NabidkaRole[]
+
+  /// ROZHODNUTI O CASTINGU, ODDELENE OD CENY (zadani 5. 12. 2026: „jeste muze
+  /// nastat varianta, ze klient odsouhlasi cenu a nevybere hlas a naopak.
+  /// Mela by tam byt moznost schvalit hlas a nebo i zadny jsem nevybral").
+  ///
+  /// Cena se schvaluje tlacitkem u nabidky (status/approvedAt), casting tady.
+  /// Jsou to dve ruzna rozhodnuti: klient casto rekne „cena ok, hlasy jeste
+  /// probereme" i naopak, a jedno cekani nesmi blokovat druhe.
+  castingRozhodnutoAt DateTime?
+  /// Klient prosel hlasy a zadny mu nesedi - neni to tytez jako „jeste
+  /// nerozhodl", protoze je to pokyn poslat jine.
+  castingBezVyberu    Boolean   @default(false)
+  /// Kdo casting odklepl, jak se podepsal.
+  castingKdo          String?
   /// Faktury z teto nabidky. VIC NEZ JEDNA (zadani 15. 9. 2026: „kdyz bude
   /// nabidka na nejakou cenu a my to pak castecne vyfakturujeme... jestli to
   /// bude v pohode, kdyz z jedne nabidky udelam dve faktury"). Do 15. 9. 2026

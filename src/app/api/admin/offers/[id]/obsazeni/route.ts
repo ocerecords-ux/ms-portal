@@ -49,9 +49,28 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const session = await requireAdmin();
   if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
+  /*
+   * Rozhodnutí klienta chodí s obsazením (5. 12. 2026). Je to to první, co
+   * u castingu někdo hledá - jestli už klient odklepl, nebo mu nesedí nic -
+   * a nemá smysl na to druhý dotaz.
+   */
+  const nabidka = await prisma.offer
+    .findUnique({
+      where: { id: params.id },
+      select: { castingRozhodnutoAt: true, castingBezVyberu: true, castingKdo: true },
+    })
+    .catch(() => null);
+
   return NextResponse.json({
     obsazeni: await nactiObsazeni(params.id),
     nazvyRoli: await drivePouziteRole(),
+    rozhodnuti: nabidka
+      ? {
+          at: nabidka.castingRozhodnutoAt ? nabidka.castingRozhodnutoAt.toISOString() : null,
+          bezVyberu: nabidka.castingBezVyberu,
+          kdo: nabidka.castingKdo,
+        }
+      : null,
   });
 }
 

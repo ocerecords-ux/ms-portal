@@ -328,6 +328,8 @@ export default async function PublicOfferPage({ params }: { params: { token: str
             role={obsazeni}
             jazyk={jazyk}
             lzeVybirat={offer.status !== 'APPROVED'}
+            rozhodnutoAt={offer.castingRozhodnutoAt ? offer.castingRozhodnutoAt.toISOString() : null}
+            bezVyberu={offer.castingBezVyberu}
           />
         )}
         </div>
