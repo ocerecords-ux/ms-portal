@@ -5,8 +5,9 @@ import { OfferApproval } from './OfferApproval';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { KresbaIkony } from '@/lib/ikonyTypu';
 import { nactiLicenceProjektu } from '@/lib/licenceProjektuServer';
-import { nactiObsazeni } from '@/lib/obsazeniNabidkyServer';
+import { nactiObsazeni, zajistiHlasyToken } from '@/lib/obsazeniNabidkyServer';
 import { Obsazeni } from './Obsazeni';
+import { OdkazNaHlasy } from './OdkazNaHlasy';
 import { formatDatum, prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
 
 // Nabidka pro klienta (zadani 6. 9. 2026). Verejna stranka - klient sem prijde
@@ -71,6 +72,16 @@ export default async function PublicOfferPage({ params }: { params: { token: str
    * jen přidal způsob, jak omylem poslat prázdnou nabídku s nadpisem.
    */
   const obsazeni = await nactiObsazeni(offer.id);
+
+  /**
+   * ODKAZ JEN NA HLASY (6. 12. 2026: „když to pošlu na klienta (agentura),
+   * tak on to může zkopírovat a poslat přímo na klienta").
+   *
+   * Zakládá se při ukládání castingu; tohle je pojistka pro nabídky, které
+   * vznikly dřív, než tahle věc existovala - jinak by u nich odkaz chyběl
+   * až do další úpravy obsazení.
+   */
+  const hlasyToken = obsazeni.length > 0 ? await zajistiHlasyToken(offer.id) : null;
 
   return (
     <main className="min-h-screen bg-paper">
@@ -323,14 +334,20 @@ export default async function PublicOfferPage({ params }: { params: { token: str
         </div>
 
         {obsazeni.length > 0 && (
-          <Obsazeni
-            token={offer.approvalToken}
-            role={obsazeni}
-            jazyk={jazyk}
-            lzeVybirat={offer.status !== 'APPROVED'}
-            rozhodnutoAt={offer.castingRozhodnutoAt ? offer.castingRozhodnutoAt.toISOString() : null}
-            bezVyberu={offer.castingBezVyberu}
-          />
+          <div className="flex flex-col gap-6 min-w-0">
+            <Obsazeni
+              token={offer.approvalToken}
+              role={obsazeni}
+              jazyk={jazyk}
+              lzeVybirat={offer.status !== 'APPROVED'}
+              rozhodnutoAt={offer.castingRozhodnutoAt ? offer.castingRozhodnutoAt.toISOString() : null}
+              bezVyberu={offer.castingBezVyberu}
+            />
+            {/* Pro agentury, které nabídku posílají dál svému klientovi
+                (6. 12. 2026). Pod castingem, ne nad ním - je to krok, který
+                přijde na řadu, až si hlasy poslechnou. */}
+            {hlasyToken && <OdkazNaHlasy token={hlasyToken} jazyk={jazyk} />}
+          </div>
         )}
         </div>
 

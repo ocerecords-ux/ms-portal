@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import { prisma } from '@/lib/db';
 import { naData } from '@/lib/ukazkyServer';
 import type { UkazkaData } from '@/lib/prezentaceNabidky';
@@ -193,6 +194,9 @@ async function dohledejUcty(jmena: string[]): Promise<Map<string, string>> {
 export async function ulozObsazeni(offerId: string, role: ZapisRole[]): Promise<void> {
   const ucty = await dohledejUcty(role.flatMap((r) => r.hlasy.map((h) => h.jmeno)));
 
+  // Jakmile je co poslat dál, ať je připravený i odkaz na to (6. 12. 2026).
+  if (role.some((r) => r.hlasy.length > 0)) await zajistiHlasyToken(offerId);
+
   await prisma.$transaction(async (tx) => {
     const puvodni = await tx.nabidkaRole.findMany({
       where: { offerId },
@@ -343,6 +347,40 @@ export async function propisVybraneDoProjektu(
   }
 
   return { pridano: ids.length, bezUctu };
+}
+
+/**
+ * ODKAZ JEN NA HLASY (6. 12. 2026: „měla by tam být možnost to poslat na
+ * klienta - když to pošlu na agenturu, tak on to může zkopírovat a poslat
+ * přímo na klienta, jde mi o ty hlasy jen").
+ *
+ * Agentura dostane nabídku s cenami; svému klientovi ale potřebuje poslat
+ * jen hlasy. Tenhle token otevírá stránku /hlasy/<token>, kde není ani cena,
+ * ani údaje z dokladu, ani nic ke schválení.
+ *
+ * ZAKLÁDÁ SE SÁM, jakmile nabídka nějaký casting má - aby odkaz na stránce
+ * nabídky prostě byl a nemuselo se na něj klikat „vygenerovat". Jednou
+ * vzniklý se nemění: odkaz, který už někomu odešel, musí platit dál.
+ */
+export async function zajistiHlasyToken(offerId: string): Promise<string | null> {
+  const offer = await prisma.offer
+    .findUnique({ where: { id: offerId }, select: { hlasyToken: true } })
+    .catch(() => null);
+  if (!offer) return null;
+  if (offer.hlasyToken) return offer.hlasyToken;
+
+  const token = randomBytes(24).toString('base64url');
+  try {
+    await prisma.offer.update({ where: { id: offerId }, data: { hlasyToken: token } });
+    return token;
+  } catch (err) {
+    // Souběh dvou uložení: ten druhý token už tam je, tak ho vrátíme.
+    console.error('Token na hlasy se nepodařilo založit:', err);
+    const znovu = await prisma.offer
+      .findUnique({ where: { id: offerId }, select: { hlasyToken: true } })
+      .catch(() => null);
+    return znovu?.hlasyToken ?? null;
+  }
 }
 
 /** Názvy rolí použité dřív - do našeptávače v editoru. */

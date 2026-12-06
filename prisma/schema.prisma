@@ -2144,6 +2144,16 @@ model Offer {
 
   status         OfferStatus @default(DRAFT)
   approvalToken  String      @unique // odkaz pro klienta ke schvaleni
+
+  /// ODKAZ JEN NA HLASY (6. 12. 2026: „měla by tam být možnost to poslat na
+  /// klienta - když to pošlu na agenturu, tak on to může zkopírovat a poslat
+  /// přímo na klienta, jde mi o ty hlasy jen").
+  ///
+  /// VLASTNÍ TOKEN, NE `approvalToken`. Tím se nabídka schvaluje a jsou za
+  /// ním ceny - agentura ho dál poslat nemůže. Tenhle otevírá stránku, kde
+  /// jsou jen hlasy k poslechu: žádné ceny, žádné údaje z dokladu, nic ke
+  /// schválení. Zakládá se sám, jakmile nabídka nějaký casting má.
+  hlasyToken     String?     @unique
   sentAt         DateTime?
   /// KDO NABIDKU ODESLAL (zadani 13. 9. 2026: „melo by se to menit podle toho,
   /// kdo je manazer projektu a kdo je prihlaseny"). Zapise se pri odeslani:

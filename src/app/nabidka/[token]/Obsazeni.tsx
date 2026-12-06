@@ -51,6 +51,7 @@ export function Obsazeni({
   lzeVybirat,
   rozhodnutoAt,
   bezVyberu,
+  jenPoslech = false,
 }: {
   token: string;
   role: RoleVNabidce[];
@@ -61,6 +62,15 @@ export function Obsazeni({
   rozhodnutoAt: string | null;
   /** Odklepl, že mu žádný z nabídnutých hlasů nesedí. */
   bezVyberu: boolean;
+  /**
+   * STRÁNKA JEN S HLASY (6. 12. 2026: „když to pošlu na agenturu, tak on to
+   * může zkopírovat a poslat přímo na klienta, jde mi o ty hlasy jen").
+   *
+   * Tohle je ta přeposlaná podoba: jen poslech. Nic se nevybírá a není vidět
+   * ani to, co si zatím vybrala agentura - to je její věc, ne jejího
+   * klienta.
+   */
+  jenPoslech?: boolean;
 }) {
   const en = jazyk === 'en';
   const [role, setRole] = useState(pocatecni);
@@ -139,7 +149,7 @@ export function Obsazeni({
    */
   const pocetHlasu = role.reduce((p, r) => p + r.hlasy.length, 0);
   // Po odklepnutí se výběr zamkne; „Změnit" ho zase odemkne.
-  const vybiratelne = lzeVybirat && pocetHlasu > 1 && !rozhodnuto;
+  const vybiratelne = lzeVybirat && !jenPoslech && pocetHlasu > 1 && !rozhodnuto;
   const vybranych = role.reduce((p, r) => p + r.hlasy.filter((h) => h.vybrano).length, 0);
 
   /** Kolikátý je ten hlas v celém castingu - podle toho se kreslí křivka. */
@@ -169,6 +179,13 @@ export function Obsazeni({
             {en
               ? 'Listen and tick the voices you want — you can pick more than one. We will plan with them.'
               : 'Poslechněte si hlasy a zaškrtněte, které chcete — klidně víc než jeden. S nimi pak budeme plánovat.'}
+          </p>
+        )}
+        {jenPoslech && (
+          <p className="text-sm font-body text-muted m-0 mt-1">
+            {en
+              ? 'Listen to the voices and let us know which one you like.'
+              : 'Poslechněte si hlasy a dejte vědět, který se vám líbí.'}
           </p>
         )}
       </div>
@@ -213,7 +230,7 @@ export function Obsazeni({
                 <div
                   key={h.id}
                   className={`flex flex-col gap-2 px-3 py-2.5 transition-colors ${
-                    h.vybrano ? 'bg-brand-green/10' : ''
+                    h.vybrano && !jenPoslech ? 'bg-brand-green/10' : ''
                   }`}
                 >
                   <div className="flex items-center gap-3">
@@ -269,7 +286,9 @@ export function Obsazeni({
                         {h.vybrano ? (en ? '✓ Vybráno' : '✓ Vybráno') : en ? 'Choose' : 'Vybrat'}
                       </button>
                     ) : (
-                      h.vybrano && (
+                      // Na přeposlané stránce se výběr agentury neukazuje.
+                      h.vybrano &&
+                      !jenPoslech && (
                         <span className="shrink-0 text-xs font-heading font-semibold text-brand-green">
                           {en ? '✓ Chosen' : '✓ Vybráno'}
                         </span>
@@ -309,7 +328,7 @@ export function Obsazeni({
         * „Žádný mi nesedí" není totéž jako mlčet - je to pokyn poslat jiné
         * hlasy, a proto má vlastní tlačítko.
         */}
-      {lzeVybirat && pocetHlasu > 0 && (
+      {lzeVybirat && !jenPoslech && pocetHlasu > 0 && (
         <div className="border-t border-line pt-4 flex flex-wrap items-center gap-2">
           {rozhodnuto ? (
             <>
