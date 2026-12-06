@@ -243,7 +243,7 @@ export function UkazkyHerce({
   return (
     <div className="flex flex-col gap-2">
       {ukazky.length > 1 && (
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1 flex-wrap -mb-0.5">
           {ukazky.map((u, i) => (
             <button
               key={u.id}
@@ -258,10 +258,20 @@ export function UkazkyHerce({
               onFocus={() => setNavstivene((s) => (s.has(i) ? s : new Set(s).add(i)))}
               title={u.nazev}
               aria-pressed={i === aktivni}
-              className={`shrink-0 w-7 h-7 rounded-full text-xs font-heading font-bold border transition-colors ${
+              /*
+               * ZÁLOŽKY, NE PUNTÍKY (5. 12. 2026: „ta kolečka s číslem ukázky
+               * jsou moc výrazná oproti tomu play, pojďme to udělat jemnější
+               * nebo jako záložky").
+               *
+               * Zelené kolečko mělo stejnou barvu i váhu jako tlačítko
+               * přehrát, takže si oko nevybralo, co je tu hlavní. Teď je to
+               * řádek čísel s podtržením u toho, co hraje - přepínač má být
+               * po ruce, ne na očích.
+               */
+              className={`shrink-0 min-w-[26px] px-1.5 pb-1 text-xs font-heading border-b-2 transition-colors ${
                 i === aktivni
-                  ? 'bg-brand-green text-onAccent border-transparent'
-                  : 'bg-transparent text-muted border-line hover:border-brand-green hover:text-ink'
+                  ? 'text-ink font-semibold border-brand-green'
+                  : 'text-muted font-medium border-transparent hover:text-ink hover:border-line'
               }`}
             >
               {i + 1}
