@@ -4118,8 +4118,26 @@ async function sloucStopyPreposlechuPodleNazvu() {
       },
     });
 
-    const skupiny = new Map();
-    for (const radek of vsechny) {
+    /*
+     * Tvar radku se pise rucne. Pri buildu je k dispozici vygenerovany klient
+     * a typy by se odvodily, jenze v repozitari je jen zastupny `stubs` -
+     * bez teto anotace by `npm run build` spadl na implicitnim `any`.
+     */
+    type RadekStopy = {
+      id: string;
+      caflouProjectId: string;
+      trackName: string;
+      trackIndex: number;
+      poslechnutoAt: Date;
+      kdo: string | null;
+      hotovoAt: Date | null;
+      hotovoKdo: string | null;
+      hotovoInterniAt: Date | null;
+      hotovoInterniKdo: string | null;
+    };
+
+    const skupiny = new Map<string, RadekStopy[]>();
+    for (const radek of vsechny as RadekStopy[]) {
       const klic = `${radek.caflouProjectId}\u0000${radek.trackName}`;
       const dosud = skupiny.get(klic);
       if (dosud) dosud.push(radek);
@@ -4132,25 +4150,42 @@ async function sloucStopyPreposlechuPodleNazvu() {
       if (radky.length < 2) continue;
       // Prvni je nejnovejsi (razeno sestupne) - ten zustava.
       const [zustava, ...ostatni] = radky;
-      const data = {};
+      // Tvar se pise rucne, at sedi i pri vygenerovanem klientovi.
+      const data: {
+        hotovoAt?: Date | null;
+        hotovoKdo?: string | null;
+        hotovoInterniAt?: Date | null;
+        hotovoInterniKdo?: string | null;
+        poslechnutoAt?: Date;
+        kdo?: string | null;
+      } = {};
       if (!zustava.hotovoAt) {
-        const s = ostatni.find((r) => r.hotovoAt);
-        if (s) Object.assign(data, { hotovoAt: s.hotovoAt, hotovoKdo: s.hotovoKdo });
+        const s = ostatni.find((r: RadekStopy) => Boolean(r.hotovoAt));
+        if (s) {
+          data.hotovoAt = s.hotovoAt;
+          data.hotovoKdo = s.hotovoKdo;
+        }
       }
       if (!zustava.hotovoInterniAt) {
-        const s = ostatni.find((r) => r.hotovoInterniAt);
-        if (s) Object.assign(data, { hotovoInterniAt: s.hotovoInterniAt, hotovoInterniKdo: s.hotovoInterniKdo });
+        const s = ostatni.find((r: RadekStopy) => Boolean(r.hotovoInterniAt));
+        if (s) {
+          data.hotovoInterniAt = s.hotovoInterniAt;
+          data.hotovoInterniKdo = s.hotovoInterniKdo;
+        }
       }
       // Zajima nas, kdy se stopa poslechla POPRVE.
-      const nejstarsi = radky.reduce((a, b) => (a.poslechnutoAt <= b.poslechnutoAt ? a : b));
+      const nejstarsi = radky.reduce((a: RadekStopy, b: RadekStopy) =>
+        a.poslechnutoAt <= b.poslechnutoAt ? a : b,
+      );
       if (nejstarsi.id !== zustava.id) {
-        Object.assign(data, { poslechnutoAt: nejstarsi.poslechnutoAt, kdo: nejstarsi.kdo ?? zustava.kdo });
+        data.poslechnutoAt = nejstarsi.poslechnutoAt;
+        data.kdo = nejstarsi.kdo ?? zustava.kdo;
       }
       if (Object.keys(data).length > 0) {
         await prisma.preposlechStopa.update({ where: { id: zustava.id }, data });
       }
       const vysledek = await prisma.preposlechStopa.deleteMany({
-        where: { id: { in: ostatni.map((r) => r.id) } },
+        where: { id: { in: ostatni.map((r: RadekStopy) => r.id) } },
       });
       sloucenych += 1;
       smazanych += vysledek.count;
