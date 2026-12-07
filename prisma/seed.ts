@@ -261,6 +261,7 @@ async function main() {
   await vystupyJaecooRadio();
   await vystupyJaecooDorovnaniNazvu();
   await vystupyJaecooZbytek();
+  await brunoRazitkoNaStareZpravy();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -4045,6 +4046,38 @@ async function srovnejJmenaHercuVKalendari() {
     );
   } catch (err) {
     console.warn('  jmena v kalendari se nepodarilo srovnat:', err);
+  }
+}
+
+/**
+ * RAZITKO NA ZPRAVY, KTERE UZ JSOU ZA NAMI (oprava 7. 12. 2026: „Bruno nam
+ * nejak spi").
+ *
+ * Bruno nove dobira zpravy bez razitka `Message.brunoAt` - viz
+ * lib/brunoZmeskaneServer.ts. Pri nasazeni je prazdne u CELE historie chatu
+ * a bez tohohle by se Bruno probral nad zpravami starymi tydny a zacal na ne
+ * odpovidat.
+ *
+ * Uloha sice bere jen poslednich par hodin, ale i to je pri nasazeni cely
+ * dnesni provoz znovu. Razitko se proto jednorazove da vsemu, co uz existuje;
+ * od tohoto okamziku ho dostavaji jen nove zpravy, a to az kdyz je Bruno
+ * opravdu videl.
+ */
+async function brunoRazitkoNaStareZpravy() {
+  const ZNAMKA = 'bruno-razitko-na-stare-zpravy-2026-12-07';
+  try {
+    const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+    if (uz) return;
+
+    const vysledek = await prisma.message.updateMany({
+      where: { brunoAt: null },
+      data: { brunoAt: new Date() },
+    });
+
+    await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+    console.log(`  Bruno: razitko dostalo ${vysledek.count} starych zprav`);
+  } catch (err) {
+    console.warn('  razitko na stare zpravy se nepodarilo dat:', err);
   }
 }
 

@@ -369,6 +369,43 @@ async function brunoUcet() {
 }
 
 /**
+ * PŘEVZETÍ ZPRÁVY (oprava 7. 12. 2026: „Bruno nám nějak spí").
+ *
+ * Od chvíle, kdy Bruna kromě prohlížeče dobírá i úloha `bruno-zmeskane`,
+ * můžou po téže zprávě sáhnout dva běhy naráz — a dvakrát zapsaná strana
+ * nebo dvakrát položený dotaz v kanálu vypadají jako porucha.
+ *
+ * Razítko je proto zároveň zámek: `updateMany` s podmínkou `brunoAt: null`
+ * projde jen jednou, druhý běh dostane nulu a mlčí. Jedno kolo v databázi,
+ * žádná další tabulka.
+ */
+async function prevezmiZpravu(messageId: string): Promise<boolean> {
+  try {
+    const { count } = await prisma.message.updateMany({
+      where: { id: messageId, brunoAt: null },
+      data: { brunoAt: new Date() },
+    });
+    return count > 0;
+  } catch (err) {
+    // Když razítko nejde zapsat, ať to Bruna nezastaví - zpráva je důležitější
+    // než evidence. Nejhorší následek je, že ji úloha zkusí znovu.
+    console.error('Bruno: razítko o převzetí se nepodařilo zapsat:', err);
+    return true;
+  }
+}
+
+/**
+ * VRÁCENÍ ZPRÁVY DO HRY. Když Bruno spadl na chybě (model mimo provoz,
+ * vypršený čas), razítko se sundá a úloha to za pár minut zkusí znovu.
+ * Rozhodnutí, které doběhlo - i když vyšlo „nic" -, se nikdy neopakuje.
+ */
+async function vratZpravu(messageId: string): Promise<void> {
+  await prisma.message
+    .updateMany({ where: { id: messageId }, data: { brunoAt: null } })
+    .catch(() => undefined);
+}
+
+/**
  * Posoudí novou zprávu v kanálu projektu a případně zapíše nebo se zeptá.
  *
  * Volá se PO uložení zprávy a nikdy nevyhazuje.
@@ -376,6 +413,11 @@ async function brunoUcet() {
 export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBruna> {
   try {
     if (!jeBrunoNastaveny()) return { stav: 'vypnuto', duvod: 'chybí ANTHROPIC_API_KEY' };
+
+    // Zámek, ať tutéž zprávu nezpracuje prohlížeč i úloha naráz.
+    if (!(await prevezmiZpravu(messageId))) {
+      return { stav: 'preskoceno', duvod: 'zprávu už někdo zpracoval' };
+    }
 
     const zprava = await prisma.message.findUnique({
       where: { id: messageId },
@@ -399,7 +441,12 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
     if (!zprava.body?.trim()) return { stav: 'preskoceno', duvod: 'prázdná zpráva' };
 
     const bruno = await brunoUcet();
-    if (!bruno) return { stav: 'chyba', duvod: 'Bruno nemá účet (bruno@mediaspace.cz)' };
+    if (!bruno) {
+      // Chybejici ucet je porucha nastaveni, ne vyrizena zprava - at ji uloha
+      // zkusi znovu, az se ucet objevi.
+      await vratZpravu(messageId);
+      return { stav: 'chyba', duvod: 'Bruno nemá účet (bruno@mediaspace.cz)' };
+    }
     // Na vlastní zprávu nereaguje - jinak by si odpovídal donekonečna.
     if (zprava.userId === bruno.id) return { stav: 'preskoceno', duvod: 'vlastní zpráva' };
 
@@ -622,7 +669,11 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
     };
 
     const rozhodnuti = await zeptejSeModelu(sestavDotaz(kontext));
-    if (!rozhodnuti) return { stav: 'chyba', duvod: posledniPotiz ?? 'model neodpověděl' };
+    if (!rozhodnuti) {
+      // Model mimo provoz nebo vyprsel cas - zprava se vraci do hry.
+      await vratZpravu(messageId);
+      return { stav: 'chyba', duvod: posledniPotiz ?? 'model neodpověděl' };
+    }
 
     if (rozhodnuti.poznamka) {
       await prisma.brunoPamet
@@ -804,6 +855,8 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
   } catch (err) {
     const hlaska = err instanceof Error ? err.message : 'neznámá chyba';
     console.error('Bruno spadl:', hlaska);
+    // Spadlou zprávu vrátíme do hry - úloha ji za pár minut zkusí znovu.
+    await vratZpravu(messageId);
     return { stav: 'chyba', duvod: hlaska };
   }
 }

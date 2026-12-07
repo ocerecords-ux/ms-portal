@@ -1860,8 +1860,23 @@ model Message {
   reactions      MessageReaction[]
   attachments    MessageAttachment[]
 
+  /// KDY SI JI PREVZAL BRUNO (oprava 7. 12. 2026: „Bruno nám nějak spí").
+  ///
+  /// Bruna budil VYHRADNE prohlizec odesilatele hned po odeslani zpravy.
+  /// Kdyz ten dotaz nedobehl - zavrene viko, prepnuta aplikace na telefonu,
+  /// vypadek site, ukoncena funkce po odpojeni klienta -, Bruno tu zpravu uz
+  /// nikdy nevidel a nikdo se to nedozvedel. Odtud „Bruno nezapsal dotoceno,
+  /// i kdyz to tam Richard napsal".
+  ///
+  /// Ted se cas prevzeti zapisuje sem a uloha bruno-zmeskane po petiminutach
+  /// dobira vsechno, co zustalo prazdne. Prohlizec je tim padem jen zrychleni,
+  /// ne jedina cesta. Prazdno u stare zpravy mimo okno ulohy uz nic neznamena.
+  brunoAt        DateTime?
+
   @@index([conversationId, createdAt])
   @@index([parentId])
+  /// Pro dobirani zmeskanych - hleda se podle prazdneho brunoAt a stari.
+  @@index([brunoAt, createdAt])
 }
 
 // Odber upozorneni na nove zpravy (zadani 9. 9. 2026 k aplikaci MS Chat).

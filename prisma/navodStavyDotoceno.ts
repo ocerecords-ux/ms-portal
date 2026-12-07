@@ -78,7 +78,7 @@ Po přehození stavu portál chvíli počká (výchozí **10 sekund**) a teprve 
 
 ## Bruno umí totéž
 
-Když někdo napíše do kanálu projektu **„dotočeno"**, Bruno udělá přesně to samé co ten klik — zapíše fajfku, přehodí stav, když mají dotočeno všichni, a pošle zprávu. U záznamu je pak vidět, jestli fajfku kliknul člověk, nebo ji vyčetl Bruno z chatu. Napsat „dotočeno" dvakrát nevadí: kdo fajfku už má, tomu se nic nepřepíše a nikomu znovu nic nechodí.
+Když někdo napíše do kanálu projektu **„dotočeno"**, Bruno udělá přesně to samé co ten klik — zapíše fajfku, přehodí stav, když mají dotočeno všichni, a pošle zprávu. U záznamu je pak vidět, jestli fajfku kliknul člověk, nebo ji vyčetl Bruno z chatu. Napsat „dotočeno" dvakrát nevadí: kdo fajfku už má, tomu se nic nepřepíše a nikomu znovu nic nechodí. **Ozve se, i když odešlete a hned zavřete okno** (oprava 7. 12. 2026): do té doby Bruna budil jen prohlížeč odesílatele, takže zpráva poslaná z telefonu na cestě nebo z notebooku, který se vzápětí zaklapl, mu nikdy nepřišla pod ruku — a jeho mlčení se nedalo odlišit od rozhodnutí mlčet. Teď každou zprávu, kterou si vezme, orazítkuje a úloha po pěti minutách dobere všechny, které razítko nemají. Když tedy Bruno neodpoví hned, ozve se do pěti minut.
 
 ## U reklam to Bruno doplní sám
 
