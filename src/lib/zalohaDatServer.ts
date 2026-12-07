@@ -55,8 +55,20 @@ const DNI_ZPET = Number(process.env.ZALOHA_DAT_DNI || 30);
  * (150 MB na volání) je to s velkou rezervou a do paměti funkce taky.
  */
 const DAVKA = 2000;
-/** Kolik času si běh dá, než to vzdá (nechává rezervu proti stropu funkce). */
-const STROP_MS = 3.5 * 60 * 1000;
+/**
+ * Kolik času si JEDEN běh dá.
+ *
+ * ZÁLOHA SE NESTIHNE NAJEDNOU (ověřeno 7. 12. 2026: běh dvakrát narazil do
+ * stropu funkce, 300 vteřin). Databáze je na jedno spuštění velká a dál
+ * roste, takže „zkusíme to stihnout" není řešení, které by vydrželo.
+ *
+ * Běh proto udělá, co stihne, a zapíše si, kde skončil (Counter
+ * `zaloha:<datum>`). Úloha se pouští každých deset minut v noční hodině
+ * a navazuje; jakmile je hotovo, další běhy toho dne nedělají nic. Dvě
+ * minuty na běh je proti stropu funkce bezpečná rezerva i pro tabulku,
+ * která se zrovna čte pomalu.
+ */
+const STROP_MS = 2 * 60 * 1000;
 
 /**
  * Pole, která se do zálohy nedostanou.
@@ -79,8 +91,10 @@ export type VysledekZalohy = {
   tabulek: number;
   radku: number;
   souboru: number;
-  /** Tabulky, na které nedošlo nebo se nepovedly. */
+  /** Tabulky, které se v tomhle běhu nepovedly. */
   nedokonceno: string[];
+  /** Kolikátá tabulka je na řadě příště; `hotovo`, když už žádná. */
+  pokracuje?: number | 'hotovo';
   duvod?: string;
 };
 
@@ -140,17 +154,33 @@ export async function zalohujData(): Promise<VysledekZalohy> {
     vysledek.duvod = 'Nepodařilo se zjistit seznam tabulek ze schématu - záloha nevznikla.';
     return vysledek;
   }
+
+  /*
+   * KDE SE SKONČILO MINULE. Pořadí tabulek je dané (seřazené podle názvu),
+   * takže stačí index. Značka má v názvu datum, takže se každý den začíná
+   * od začátku - a zároveň se nemůže stát, že se dnešní záloha „dokončí"
+   * včerejší značkou.
+   */
+  const znamka = `zaloha:${dnes}`;
+  const ulozeny = await prisma.counter.findUnique({ where: { name: znamka } }).catch(() => null);
+  let odkud = Math.max(0, Number(ulozeny?.value ?? 0));
+  if (odkud >= modely.length) {
+    vysledek.ok = true;
+    vysledek.pokracuje = 'hotovo';
+    vysledek.duvod = 'Dnešní záloha už je hotová.';
+    return vysledek;
+  }
   const klient = prisma as unknown as Record<string, { findMany: (a: unknown) => Promise<unknown[]> }>;
 
-  for (const model of modely) {
-    if (Date.now() > konec) {
-      vysledek.nedokonceno.push(model);
-      continue;
-    }
+  for (let i = odkud; i < modely.length; i += 1) {
+    const model = modely[i];
+    if (Date.now() > konec) break;
+    odkud = i;
 
     const tabulka = klient[naKlienta(model)];
     if (!tabulka?.findMany) {
       vysledek.nedokonceno.push(model);
+      odkud = i + 1;
       continue;
     }
 
@@ -159,8 +189,13 @@ export async function zalohujData(): Promise<VysledekZalohy> {
     let radku = 0;
     try {
       for (;;) {
-        if (Date.now() > konec) {
-          vysledek.nedokonceno.push(model);
+        /*
+         * Čas se hlídá i uvnitř tabulky, ale tabulka se vždycky dokončí celá
+         * (jinak by další běh začal od jejího začátku a dávky by se rozešly).
+         * Rozdělená tabulka by znamenala neúplný soubor, o kterém nikdo neví.
+         */
+        if (Date.now() > konec + 30_000) {
+          vysledek.nedokonceno.push(`${model} (nedočteno)`);
           break;
         }
         /*
@@ -198,11 +233,43 @@ export async function zalohujData(): Promise<VysledekZalohy> {
     } catch (err) {
       console.error(`Záloha tabulky ${model} selhala:`, err);
       vysledek.nedokonceno.push(model);
+      /*
+       * JDE SE DÁL, ale stopa po tom zůstane PŘÍMO V ZÁLOZE. Kdyby se
+       * u téhle tabulky čekalo na úspěch, zastavila by jedna rozbitá tabulka
+       * zálohu všech ostatních; a kdyby se neúspěch zapsal jen do logu,
+       * vypadala by složka jako úplná záloha.
+       */
+      await nahrajSoubor(
+        `${SLOZKA}/${dnes}/_chyba.${model}.json`,
+        Buffer.from(
+          JSON.stringify(
+            { tabulka: model, kdy: new Date().toISOString(), chyba: err instanceof Error ? err.message : String(err) },
+            null,
+            2,
+          ),
+          'utf8',
+        ),
+      );
+      odkud = i + 1;
       continue;
     }
 
     vysledek.tabulek += 1;
     vysledek.radku += radku;
+    odkud = i + 1;
+  }
+
+  await prisma.counter
+    .upsert({ where: { name: znamka }, create: { name: znamka, value: odkud }, update: { value: odkud } })
+    .catch((err: unknown) => console.error('Značku o postupu zálohy se nepodařilo uložit:', err));
+
+  const hotovo = odkud >= modely.length;
+  vysledek.pokracuje = hotovo ? 'hotovo' : odkud;
+  if (!hotovo) {
+    // Soupis a úklid patří až na konec - teď jen řekneme, kam to došlo.
+    vysledek.ok = vysledek.nedokonceno.length === 0;
+    if (!vysledek.ok) vysledek.duvod = `nepovedlo se: ${vysledek.nedokonceno.slice(0, 5).join(', ')}`;
+    return vysledek;
   }
 
   // Soupis, ať je v záloze vidět, z čeho se skládá a jestli je celá.
@@ -218,8 +285,10 @@ export async function zalohujData(): Promise<VysledekZalohy> {
           souboru: vysledek.souboru,
           nedokonceno: vysledek.nedokonceno,
           poznamka:
-            'Otisky hesel se nezálohují - po obnově si lidé nastaví heslo znovu. ' +
-            'Jeden soubor = jedna dávka 1000 řádků jedné tabulky, gzip + JSON.',
+            'Otisky hesel ani spočítané zvukové křivky se nezálohují - hesla si lidé po ' +
+            'obnově nastaví znovu, křivky se dopočítají z nahrávek. Jeden soubor = jedna ' +
+            'dávka 2000 řádků jedné tabulky, gzip + JSON. Záloha vzniká po částech ve více ' +
+            'bězích; soubor _chyba.<tabulka>.json znamená, že se ta tabulka nepovedla.',
         },
         null,
         2,

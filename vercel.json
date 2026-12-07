@@ -86,7 +86,7 @@
     },
     {
       "path": "/api/cron/zaloha-dat",
-      "schedule": "40 1 * * *"
+      "schedule": "*/10 1-2 * * *"
     }
   ]
 }
