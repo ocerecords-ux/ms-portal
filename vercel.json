@@ -83,6 +83,10 @@
     {
       "path": "/api/cron/bruno-zmeskane",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/zaloha-dat",
+      "schedule": "40 1 * * *"
     }
   ]
 }

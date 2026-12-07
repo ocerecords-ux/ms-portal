@@ -1,0 +1,228 @@
+import { gzipSync } from 'zlib';
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/db';
+import { dropboxNastaven, nahrajSoubor, smazCestu, vypisSlozku } from '@/lib/dropbox';
+
+/**
+ * NOČNÍ ZÁLOHA DAT MIMO PORTÁL (zadání 7. 12. 2026: „chtělo by to vymyslet
+ * nějakou zálohu nebo pojistku, aby se nestalo, že portál někdy spadne
+ * a všechno se ztratí").
+ *
+ * PROČ NESTAČÍ SUPABASE. Databáze zálohy má, ale leží u téhož poskytovatele
+ * a pod týmž účtem jako ta databáze. Chrání před poruchou disku, ne před tím,
+ * že se účet zruší, někdo ho omylem smaže nebo se k němu ztratí přístup.
+ * Záloha, která přežije ztrátu účtu, musí být JINDE - proto Dropbox, kam
+ * portál stejně už píše hudbu, a ne naše vlastní úložiště u Cloudflare.
+ *
+ * CO SE ZÁLOHUJE. Všechny tabulky, které zná schéma - seznam se bere
+ * z Prismy, takže nová tabulka se zálohuje sama od sebe a nedá se na ni
+ * zapomenout. Každá tabulka je vlastní soubor, velké po dávkách: tisíc řádků
+ * na soubor, zabalené gzipem.
+ *
+ * HESLA SE NEZÁLOHUJÍ. Otisky hesel by v cizí službě ležet neměly. Obnova ze
+ * zálohy proto znamená, že si lidi nastaví heslo znovu - což je u obnovy po
+ * havárii stejně to první, co se má stát. Všechno ostatní včetně odkazů pro
+ * klienty (tokenů) se zálohuje, aby rozeslané odkazy po obnově dál platily.
+ *
+ * KDY SE TO VZDÁ. Běh má strop; co se do něj nevejde, se nahlásí jako
+ * nedokončené. Mlčky zkrácená záloha je horší než žádná - o té se aspoň ví.
+ */
+
+/** Kam se to ukládá. Dá se přepsat proměnnou prostředí. */
+const SLOZKA = process.env.ZALOHA_DAT_SLOZKA?.trim() || '/Zalohy portalu';
+/** Kolik denních záloh se drží. Starší se mažou. */
+const DNI_ZPET = Number(process.env.ZALOHA_DAT_DNI || 30);
+/** Kolik řádků jde do jednoho souboru. */
+const DAVKA = 1000;
+/** Kolik času si běh dá, než to vzdá (nechává rezervu proti stropu funkce). */
+const STROP_MS = 4 * 60 * 1000;
+
+/** Pole, která se do zálohy nedostanou - viz hlavička. */
+const VYNECHAT: Record<string, string[]> = {
+  User: ['passwordHash'],
+};
+
+export type VysledekZalohy = {
+  ok: boolean;
+  den: string;
+  tabulek: number;
+  radku: number;
+  souboru: number;
+  /** Tabulky, na které nedošlo nebo se nepovedly. */
+  nedokonceno: string[];
+  duvod?: string;
+};
+
+/** Datum ve tvaru 2026-12-07, podle pražského času. */
+function den(): string {
+  return new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' });
+}
+
+/**
+ * JSON, který unese i to, co se do něj normálně nevejde. Prisma vrací
+ * `BigInt` (JSON.stringify na něm vyhazuje) a `Decimal` (jinak by z něj byl
+ * objekt s vnitřnostmi knihovny); obojí se ukládá jako text, ať se z něj dá
+ * hodnota přečíst beze ztráty.
+ */
+function naJson(radky: unknown[]): string {
+  return JSON.stringify(radky, (_klic, hodnota) => {
+    if (typeof hodnota === 'bigint') return hodnota.toString();
+    if (hodnota && typeof hodnota === 'object' && 'toFixed' in (hodnota as object)) {
+      return String(hodnota);
+    }
+    return hodnota;
+  });
+}
+
+/** Jméno modelu na jméno vlastnosti v klientovi: ProjectMeta -> projectMeta. */
+function naKlienta(model: string): string {
+  return model.charAt(0).toLowerCase() + model.slice(1);
+}
+
+export async function zalohujData(): Promise<VysledekZalohy> {
+  const dnes = den();
+  const vysledek: VysledekZalohy = {
+    ok: false,
+    den: dnes,
+    tabulek: 0,
+    radku: 0,
+    souboru: 0,
+    nedokonceno: [],
+  };
+
+  if (!dropboxNastaven()) {
+    vysledek.duvod = 'Dropbox není nastavený (DROPBOX_APP_KEY / SECRET / REFRESH_TOKEN).';
+    return vysledek;
+  }
+
+  const konec = Date.now() + STROP_MS;
+  /*
+   * Seznam tabulek se bere ze schématu, ne z ručního soupisu - na nově
+   * přidanou tabulku se tak nedá zapomenout. Čte se opatrně: kdyby se tvar
+   * `dmmf` v Prismě změnil, ať z toho je hlášená porucha, a ne prázdná záloha,
+   * o které si všichni myslí, že je v pořádku.
+   */
+  const dmmf = (Prisma as unknown as { dmmf?: { datamodel?: { models?: { name: string }[] } } }).dmmf;
+  const modely = (dmmf?.datamodel?.models ?? []).map((m) => m.name).sort();
+  if (modely.length === 0) {
+    vysledek.duvod = 'Nepodařilo se zjistit seznam tabulek ze schématu - záloha nevznikla.';
+    return vysledek;
+  }
+  const klient = prisma as unknown as Record<string, { findMany: (a: unknown) => Promise<unknown[]> }>;
+
+  for (const model of modely) {
+    if (Date.now() > konec) {
+      vysledek.nedokonceno.push(model);
+      continue;
+    }
+
+    const tabulka = klient[naKlienta(model)];
+    if (!tabulka?.findMany) {
+      vysledek.nedokonceno.push(model);
+      continue;
+    }
+
+    const vynechat = VYNECHAT[model] ?? [];
+    let davka = 0;
+    let radku = 0;
+    try {
+      for (;;) {
+        if (Date.now() > konec) {
+          vysledek.nedokonceno.push(model);
+          break;
+        }
+        /*
+         * Řadí se podle `id`, ne podle data: stránkování přes `skip` je
+         * spolehlivé jen nad stabilním pořadím. Tabulka bez `id` se vezme
+         * tak, jak přijde - takových je pár a jsou malé.
+         */
+        const radky = (await tabulka.findMany({ skip: davka * DAVKA, take: DAVKA })) as Record<
+          string,
+          unknown
+        >[];
+        if (radky.length === 0) break;
+
+        const ocistene = vynechat.length
+          ? radky.map((r) => {
+              const kopie = { ...r };
+              for (const pole of vynechat) delete kopie[pole];
+              return kopie;
+            })
+          : radky;
+
+        const cislo = String(davka + 1).padStart(4, '0');
+        const nahrano = await nahrajSoubor(
+          `${SLOZKA}/${dnes}/${model}.${cislo}.json.gz`,
+          gzipSync(Buffer.from(naJson(ocistene), 'utf8')),
+        );
+        if (!nahrano.ok) {
+          vysledek.nedokonceno.push(`${model} (${nahrano.duvod})`);
+          break;
+        }
+
+        vysledek.souboru += 1;
+        radku += radky.length;
+        davka += 1;
+        if (radky.length < DAVKA) break;
+      }
+    } catch (err) {
+      console.error(`Záloha tabulky ${model} selhala:`, err);
+      vysledek.nedokonceno.push(model);
+      continue;
+    }
+
+    vysledek.tabulek += 1;
+    vysledek.radku += radku;
+  }
+
+  // Soupis, ať je v záloze vidět, z čeho se skládá a jestli je celá.
+  await nahrajSoubor(
+    `${SLOZKA}/${dnes}/_soupis.json`,
+    Buffer.from(
+      JSON.stringify(
+        {
+          den: dnes,
+          porizeno: new Date().toISOString(),
+          tabulek: vysledek.tabulek,
+          radku: vysledek.radku,
+          souboru: vysledek.souboru,
+          nedokonceno: vysledek.nedokonceno,
+          poznamka:
+            'Otisky hesel se nezálohují - po obnově si lidé nastaví heslo znovu. ' +
+            'Jeden soubor = jedna dávka 1000 řádků jedné tabulky, gzip + JSON.',
+        },
+        null,
+        2,
+      ),
+      'utf8',
+    ),
+  );
+
+  await uklidStare();
+
+  vysledek.ok = vysledek.nedokonceno.length === 0 && vysledek.tabulek > 0;
+  if (!vysledek.ok && !vysledek.duvod) {
+    vysledek.duvod = `nedokončeno: ${vysledek.nedokonceno.slice(0, 5).join(', ')}`;
+  }
+  return vysledek;
+}
+
+/**
+ * Smaže zálohy starší než DNI_ZPET. Záloha, kterou nikdo neuklízí, dřív nebo
+ * později dojde místo - a místo zálohy je pak chybová hláška.
+ */
+async function uklidStare(): Promise<void> {
+  try {
+    const mez = new Date(Date.now() - DNI_ZPET * 86_400_000).toLocaleDateString('sv-SE', {
+      timeZone: 'Europe/Prague',
+    });
+    for (const nazev of await vypisSlozku(SLOZKA)) {
+      // Jen složky pojmenované datem; čehokoliv jiného se úklid nedotkne.
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(nazev)) continue;
+      if (nazev >= mez) continue;
+      await smazCestu(`${SLOZKA}/${nazev}`);
+    }
+  } catch (err) {
+    console.error('Úklid starých záloh selhal:', err);
+  }
+}

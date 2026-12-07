@@ -260,3 +260,64 @@ export function bezpecnyNazev(text: string): string {
       .slice(0, 150) || 'soubor'
   );
 }
+
+/**
+ * NAHRÁNÍ SOUBORU ZE SERVERU (7. 12. 2026, zálohy dat).
+ *
+ * Hudbu nahrává prohlížeč přes jednorázový odkaz (viz odkazNaNahrani) - tady
+ * jde o opak: data vznikají na serveru a žádný prohlížeč u toho není.
+ *
+ * Přepisuje (`mode: overwrite`): záloha z jednoho dne se jmenuje vždycky
+ * stejně a opakovaný běh téhož dne má dát jeden soubor, ne pět.
+ *
+ * Dropbox bere jedním voláním do 150 MB; větší soubor by potřeboval nahrávání
+ * po kusech. Zálohy se proto ukládají po tabulkách a po dávkách - viz
+ * lib/zalohaDatServer.ts.
+ */
+export async function nahrajSoubor(
+  cesta: string,
+  data: Buffer | Uint8Array,
+): Promise<{ ok: true } | { ok: false; duvod: string }> {
+  const token = await accessToken();
+  if (!token) return { ok: false, duvod: 'Dropbox není nastavený.' };
+  try {
+    const res = await fetch('https://content.dropboxapi.com/2/files/upload', {
+      method: 'POST',
+      headers: {
+        ...(await hlavicky(token)),
+        'Content-Type': 'application/octet-stream',
+        'Dropbox-API-Arg': JSON.stringify({
+          path: cesta,
+          mode: 'overwrite',
+          autorename: false,
+          mute: true,
+        }),
+      },
+      body: Buffer.from(data),
+    });
+    if (!res.ok) {
+      const duvod = await res.text().catch(() => '');
+      console.error('Dropbox: nahrání selhalo:', res.status, duvod.slice(0, 300));
+      return { ok: false, duvod: `${res.status} ${duvod.slice(0, 200)}` };
+    }
+    return { ok: true };
+  } catch (err) {
+    console.error('Dropbox: nahrání selhalo:', err);
+    return { ok: false, duvod: err instanceof Error ? err.message : 'neznámá chyba' };
+  }
+}
+
+/** Smaže soubor nebo složku. Používá se na úklid starých záloh. */
+export async function smazCestu(cesta: string): Promise<boolean> {
+  const vysledek = await volej<{ metadata?: unknown }>('/files/delete_v2', { path: cesta });
+  return vysledek !== null;
+}
+
+/** Názvy položek ve složce. Prázdné pole i když složka neexistuje. */
+export async function vypisSlozku(cesta: string): Promise<string[]> {
+  const data = await volej<{ entries?: { name?: string }[] }>('/files/list_folder', {
+    path: cesta,
+    recursive: false,
+  });
+  return (data?.entries ?? []).map((e) => e.name ?? '').filter(Boolean);
+}
