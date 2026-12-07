@@ -119,6 +119,34 @@ function naJson(radky: unknown[]): string {
   });
 }
 
+/**
+ * KOLIK ŘÁDKŮ TÉHLE TABULKY SE VEJDE DO JEDNÉ DÁVKY (7. 12. 2026).
+ *
+ * Měří se na třech řádcích. Je to hrubý odhad a schválně: jde o to nespadnout
+ * na paměti, ne trefit přesný počet. U tabulky s krátkými řádky vyjde strop
+ * (DAVKA), u tabulky, kde je v řádku celá kniha, pár kusů.
+ *
+ * Když se měření nepovede, vrátí se opatrná stovka - raději víc souborů než
+ * shozená funkce.
+ */
+async function zmerDavku(
+  tabulka: { findMany: (a: unknown) => Promise<unknown[]> },
+  vynechat: string[],
+): Promise<number> {
+  /** Na kolik bajtů JSONu jedna dávka cílí. */
+  const CIL = 3_000_000;
+  try {
+    const vzorek = (await tabulka.findMany({ take: 3 })) as Record<string, unknown>[];
+    if (vzorek.length === 0) return DAVKA;
+    for (const r of vzorek) for (const pole of vynechat) delete r[pole];
+    const prumer = Math.max(1, Math.ceil(naJson(vzorek).length / vzorek.length));
+    return Math.max(1, Math.min(DAVKA, Math.floor(CIL / prumer)));
+  } catch (err) {
+    console.error('Velikost dávky se nepodařilo změřit:', err);
+    return 100;
+  }
+}
+
 /** Jméno modelu na jméno vlastnosti v klientovi: ProjectMeta -> projectMeta. */
 function naKlienta(model: string): string {
   return model.charAt(0).toLowerCase() + model.slice(1);
@@ -172,12 +200,23 @@ export async function zalohujData(): Promise<VysledekZalohy> {
    * na řadě.
    */
   const znamkaDavky = `zaloha:${dnes}:davka`;
-  const [ulozeny, ulozenaDavka] = await Promise.all([
+  /**
+   * JAK VELKÁ DÁVKA U TÉHLE TABULKY (oprava 7. 12. 2026). Řádky nejsou stejné:
+   * většina tabulek má krátké řádky, ale u textů projektů je v jednom řádku
+   * celá kniha. Dva tisíce takových řádků shodí funkci na paměti. Velikost
+   * dávky se proto u každé tabulky napřed změří (viz zmerDavku) a uloží sem,
+   * aby po přerušení navázal další běh se STEJNOU velikostí - jinak by se
+   * dávky rozešly a čísla souborů by přestala sedět.
+   */
+  const znamkaVelikosti = `zaloha:${dnes}:velikost`;
+  const [ulozeny, ulozenaDavka, ulozenaVelikost] = await Promise.all([
     prisma.counter.findUnique({ where: { name: znamka } }).catch(() => null),
     prisma.counter.findUnique({ where: { name: znamkaDavky } }).catch(() => null),
+    prisma.counter.findUnique({ where: { name: znamkaVelikosti } }).catch(() => null),
   ]);
   let odkud = Math.max(0, Number(ulozeny?.value ?? 0));
   let odkudDavka = Math.max(0, Number(ulozenaDavka?.value ?? 0));
+  let velikostDavky = Math.max(0, Number(ulozenaVelikost?.value ?? 0));
 
   /** Uloží, kam se došlo. Volá se před každým návratem. */
   const zapisPostup = async () => {
@@ -191,6 +230,13 @@ export async function zalohujData(): Promise<VysledekZalohy> {
         update: { value: odkudDavka },
       })
       .catch((err: unknown) => console.error('Značku o dávce se nepodařilo uložit:', err));
+    await prisma.counter
+      .upsert({
+        where: { name: znamkaVelikosti },
+        create: { name: znamkaVelikosti, value: velikostDavky },
+        update: { value: velikostDavky },
+      })
+      .catch((err: unknown) => console.error('Značku o velikosti dávky se nepodařilo uložit:', err));
   };
 
   if (odkud >= modely.length) {
@@ -220,11 +266,24 @@ export async function zalohujData(): Promise<VysledekZalohy> {
 
     const vynechat = VYNECHAT[model] ?? [];
     // Navazuje se jen u PRVNÍ tabulky běhu - ta další se vždycky čte od začátku.
-    let davka = i === prvniTabulka ? odkudDavka : 0;
+    const navazuje = i === prvniTabulka && odkudDavka > 0 && velikostDavky > 0;
+    let davka = navazuje ? odkudDavka : 0;
     odkudDavka = davka;
     let radku = 0;
     let dosel = false;
     try {
+      /*
+       * Kolik řádků se vejde do jedné dávky. Změří se na třech řádcích a cílí
+       * na pár megabajtů JSONu - tolik unese paměť funkce i jedno volání do
+       * Dropboxu. U rozdělané tabulky se bere velikost z minulého běhu.
+       */
+      if (!navazuje) {
+        velikostDavky = await zmerDavku(tabulka, vynechat);
+        odkudDavka = 0;
+        await zapisPostup();
+      }
+      const kolik = Math.max(1, Math.min(DAVKA, velikostDavky || DAVKA));
+
       for (;;) {
         // Došel čas - uloží se, kolikátá dávka je na řadě, a příští běh naváže.
         if (Date.now() > konec) {
@@ -236,7 +295,7 @@ export async function zalohujData(): Promise<VysledekZalohy> {
          * spolehlivé jen nad stabilním pořadím. Tabulka bez `id` se vezme
          * tak, jak přijde - takových je pár a jsou malé.
          */
-        const radky = (await tabulka.findMany({ skip: davka * DAVKA, take: DAVKA })) as Record<
+        const radky = (await tabulka.findMany({ skip: davka * kolik, take: kolik })) as Record<
           string,
           unknown
         >[];
@@ -262,7 +321,7 @@ export async function zalohujData(): Promise<VysledekZalohy> {
         radku += radky.length;
         davka += 1;
         odkudDavka = davka;
-        if (radky.length < DAVKA) break;
+        if (radky.length < kolik) break;
       }
     } catch (err) {
       console.error(`Záloha tabulky ${model} selhala:`, err);
@@ -302,6 +361,7 @@ export async function zalohujData(): Promise<VysledekZalohy> {
     vysledek.radku += radku;
     odkud = i + 1;
     odkudDavka = 0;
+    velikostDavky = 0;
   }
 
   await zapisPostup();
