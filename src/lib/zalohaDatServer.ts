@@ -162,8 +162,37 @@ export async function zalohujData(): Promise<VysledekZalohy> {
    * včerejší značkou.
    */
   const znamka = `zaloha:${dnes}`;
-  const ulozeny = await prisma.counter.findUnique({ where: { name: znamka } }).catch(() => null);
+  /**
+   * PŘERUŠIT JDE I UPROSTŘED TABULKY (oprava 7. 12. 2026).
+   *
+   * Nejdřív se tabulka vždycky dokončila celá - a první běh na tom spadl:
+   * mezi posledními tabulkami je jedna tak velká, že se do času funkce
+   * nevejde ani sama. Dávky jsou ale samostatné soubory (`Model.0001…`),
+   * takže se dá navázat i uvnitř: druhá značka drží, kolikátá dávka je
+   * na řadě.
+   */
+  const znamkaDavky = `zaloha:${dnes}:davka`;
+  const [ulozeny, ulozenaDavka] = await Promise.all([
+    prisma.counter.findUnique({ where: { name: znamka } }).catch(() => null),
+    prisma.counter.findUnique({ where: { name: znamkaDavky } }).catch(() => null),
+  ]);
   let odkud = Math.max(0, Number(ulozeny?.value ?? 0));
+  let odkudDavka = Math.max(0, Number(ulozenaDavka?.value ?? 0));
+
+  /** Uloží, kam se došlo. Volá se před každým návratem. */
+  const zapisPostup = async () => {
+    await prisma.counter
+      .upsert({ where: { name: znamka }, create: { name: znamka, value: odkud }, update: { value: odkud } })
+      .catch((err: unknown) => console.error('Značku o postupu zálohy se nepodařilo uložit:', err));
+    await prisma.counter
+      .upsert({
+        where: { name: znamkaDavky },
+        create: { name: znamkaDavky, value: odkudDavka },
+        update: { value: odkudDavka },
+      })
+      .catch((err: unknown) => console.error('Značku o dávce se nepodařilo uložit:', err));
+  };
+
   if (odkud >= modely.length) {
     vysledek.ok = true;
     vysledek.pokracuje = 'hotovo';
@@ -172,10 +201,15 @@ export async function zalohujData(): Promise<VysledekZalohy> {
   }
   const klient = prisma as unknown as Record<string, { findMany: (a: unknown) => Promise<unknown[]> }>;
 
+  /** Kterou tabulkou běh začal - jen u ní se navazuje na rozdělanou dávku. */
+  const prvniTabulka = odkud;
+
   for (let i = odkud; i < modely.length; i += 1) {
     const model = modely[i];
-    if (Date.now() > konec) break;
-    odkud = i;
+    if (Date.now() > konec) {
+      odkud = i;
+      break;
+    }
 
     const tabulka = klient[naKlienta(model)];
     if (!tabulka?.findMany) {
@@ -185,17 +219,16 @@ export async function zalohujData(): Promise<VysledekZalohy> {
     }
 
     const vynechat = VYNECHAT[model] ?? [];
-    let davka = 0;
+    // Navazuje se jen u PRVNÍ tabulky běhu - ta další se vždycky čte od začátku.
+    let davka = i === prvniTabulka ? odkudDavka : 0;
+    odkudDavka = davka;
     let radku = 0;
+    let dosel = false;
     try {
       for (;;) {
-        /*
-         * Čas se hlídá i uvnitř tabulky, ale tabulka se vždycky dokončí celá
-         * (jinak by další běh začal od jejího začátku a dávky by se rozešly).
-         * Rozdělená tabulka by znamenala neúplný soubor, o kterém nikdo neví.
-         */
-        if (Date.now() > konec + 30_000) {
-          vysledek.nedokonceno.push(`${model} (nedočteno)`);
+        // Došel čas - uloží se, kolikátá dávka je na řadě, a příští běh naváže.
+        if (Date.now() > konec) {
+          dosel = true;
           break;
         }
         /*
@@ -228,6 +261,7 @@ export async function zalohujData(): Promise<VysledekZalohy> {
         vysledek.souboru += 1;
         radku += radky.length;
         davka += 1;
+        odkudDavka = davka;
         if (radky.length < DAVKA) break;
       }
     } catch (err) {
@@ -251,17 +285,26 @@ export async function zalohujData(): Promise<VysledekZalohy> {
         ),
       );
       odkud = i + 1;
+      odkudDavka = 0;
       continue;
+    }
+
+    if (dosel) {
+      // Tabulka není dočtená: zůstává na řadě i s dávkou, kde se přestalo.
+      vysledek.radku += radku;
+      vysledek.pokracuje = i;
+      await zapisPostup();
+      vysledek.ok = vysledek.nedokonceno.length === 0;
+      return vysledek;
     }
 
     vysledek.tabulek += 1;
     vysledek.radku += radku;
     odkud = i + 1;
+    odkudDavka = 0;
   }
 
-  await prisma.counter
-    .upsert({ where: { name: znamka }, create: { name: znamka, value: odkud }, update: { value: odkud } })
-    .catch((err: unknown) => console.error('Značku o postupu zálohy se nepodařilo uložit:', err));
+  await zapisPostup();
 
   const hotovo = odkud >= modely.length;
   vysledek.pokracuje = hotovo ? 'hotovo' : odkud;
