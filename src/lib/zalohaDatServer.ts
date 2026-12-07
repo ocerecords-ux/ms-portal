@@ -1,7 +1,7 @@
 import { gzipSync } from 'zlib';
 import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/db';
-import { dropboxNastaven, nahrajSoubor, smazCestu, vypisSlozku } from '@/lib/dropbox';
+import { dropboxNastaven, korenHudby, nahrajSoubor, smazCestu, vypisSlozku } from '@/lib/dropbox';
 
 /**
  * NOČNÍ ZÁLOHA DAT MIMO PORTÁL (zadání 7. 12. 2026: „chtělo by to vymyslet
@@ -28,14 +28,35 @@ import { dropboxNastaven, nahrajSoubor, smazCestu, vypisSlozku } from '@/lib/dro
  * nedokončené. Mlčky zkrácená záloha je horší než žádná - o té se aspoň ví.
  */
 
-/** Kam se to ukládá. Dá se přepsat proměnnou prostředí. */
-const SLOZKA = process.env.ZALOHA_DAT_SLOZKA?.trim() || '/Zalohy portalu';
+/**
+ * Kam se to ukládá.
+ *
+ * DO KOŘENE TÝMOVÉHO DROPBOXU SE PSÁT NEDÁ (ověřeno 7. 12. 2026: první běh
+ * skončil na `path/no_write_permission` u `/Zalohy portalu`). Složka proto
+ * vzniká VEDLE kořene hudby, tedy uvnitř téže týmové složky, kam portál
+ * prokazatelně psát umí. Přepsat jde proměnnou ZALOHA_DAT_SLOZKA.
+ */
+function slozkaZaloh(): string {
+  const rucne = process.env.ZALOHA_DAT_SLOZKA?.trim();
+  if (rucne) return rucne.replace(/\/+$/, '');
+  const hudba = korenHudby();
+  const lomitko = hudba.lastIndexOf('/');
+  const rodic = lomitko > 0 ? hudba.slice(0, lomitko) : '';
+  return `${rodic}/Zalohy portalu`;
+}
 /** Kolik denních záloh se drží. Starší se mažou. */
 const DNI_ZPET = Number(process.env.ZALOHA_DAT_DNI || 30);
-/** Kolik řádků jde do jednoho souboru. */
-const DAVKA = 1000;
+/**
+ * Kolik řádků jde do jednoho souboru.
+ *
+ * Pět tisíc, ne tisíc (7. 12. 2026): každá dávka je jedno volání do Dropboxu
+ * a při tisícovce jich bylo tolik, že se běh nevešel do svého času. Pět tisíc
+ * řádků je po zabalení pár set kilobajtů - do limitu Dropboxu (150 MB na
+ * volání) je to pořád s velkou rezervou.
+ */
+const DAVKA = 5000;
 /** Kolik času si běh dá, než to vzdá (nechává rezervu proti stropu funkce). */
-const STROP_MS = 4 * 60 * 1000;
+const STROP_MS = 3.5 * 60 * 1000;
 
 /** Pole, která se do zálohy nedostanou - viz hlavička. */
 const VYNECHAT: Record<string, string[]> = {
@@ -81,6 +102,7 @@ function naKlienta(model: string): string {
 
 export async function zalohujData(): Promise<VysledekZalohy> {
   const dnes = den();
+  const SLOZKA = slozkaZaloh();
   const vysledek: VysledekZalohy = {
     ok: false,
     den: dnes,
@@ -212,6 +234,7 @@ export async function zalohujData(): Promise<VysledekZalohy> {
  * později dojde místo - a místo zálohy je pak chybová hláška.
  */
 async function uklidStare(): Promise<void> {
+  const SLOZKA = slozkaZaloh();
   try {
     const mez = new Date(Date.now() - DNI_ZPET * 86_400_000).toLocaleDateString('sv-SE', {
       timeZone: 'Europe/Prague',
