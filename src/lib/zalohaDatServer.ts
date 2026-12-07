@@ -49,18 +49,28 @@ const DNI_ZPET = Number(process.env.ZALOHA_DAT_DNI || 30);
 /**
  * Kolik řádků jde do jednoho souboru.
  *
- * Pět tisíc, ne tisíc (7. 12. 2026): každá dávka je jedno volání do Dropboxu
- * a při tisícovce jich bylo tolik, že se běh nevešel do svého času. Pět tisíc
- * řádků je po zabalení pár set kilobajtů - do limitu Dropboxu (150 MB na
- * volání) je to pořád s velkou rezervou.
+ * Dva tisíce (7. 12. 2026). Tisíc znamenalo tolik volání do Dropboxu, že se
+ * běh nevešel do svého času; pět tisíc zase shodilo funkci na paměti. Dva
+ * tisíce řádků jsou po zabalení řádově stovky kilobajtů - do limitu Dropboxu
+ * (150 MB na volání) je to s velkou rezervou a do paměti funkce taky.
  */
-const DAVKA = 5000;
+const DAVKA = 2000;
 /** Kolik času si běh dá, než to vzdá (nechává rezervu proti stropu funkce). */
 const STROP_MS = 3.5 * 60 * 1000;
 
-/** Pole, která se do zálohy nedostanou - viz hlavička. */
+/**
+ * Pole, která se do zálohy nedostanou.
+ *
+ * `User.passwordHash` - otisky hesel nemají ležet v cizí službě, viz hlavička.
+ *
+ * `StopaMeta.peaks` - spočítaná zvuková křivka (ověřeno 7. 12. 2026: běh na
+ * ní došla paměť). Je to odvozená věc: dá se kdykoliv spočítat znovu
+ * z nahrávky, zatímco v záloze by zabrala víc místa než všechna ostatní data
+ * dohromady. Délka a velikost stopy v záloze zůstávají.
+ */
 const VYNECHAT: Record<string, string[]> = {
   User: ['passwordHash'],
+  StopaMeta: ['peaks'],
 };
 
 export type VysledekZalohy = {
@@ -164,18 +174,16 @@ export async function zalohujData(): Promise<VysledekZalohy> {
         >[];
         if (radky.length === 0) break;
 
-        const ocistene = vynechat.length
-          ? radky.map((r) => {
-              const kopie = { ...r };
-              for (const pole of vynechat) delete kopie[pole];
-              return kopie;
-            })
-          : radky;
+        // Maže se v původních řádcích, ne do kopie: u velké tabulky by druhé
+        // pole týchž dat bylo zbytečně v paměti navíc.
+        if (vynechat.length) {
+          for (const r of radky) for (const pole of vynechat) delete r[pole];
+        }
 
         const cislo = String(davka + 1).padStart(4, '0');
         const nahrano = await nahrajSoubor(
           `${SLOZKA}/${dnes}/${model}.${cislo}.json.gz`,
-          gzipSync(Buffer.from(naJson(ocistene), 'utf8')),
+          gzipSync(Buffer.from(naJson(radky), 'utf8')),
         );
         if (!nahrano.ok) {
           vysledek.nedokonceno.push(`${model} (${nahrano.duvod})`);
