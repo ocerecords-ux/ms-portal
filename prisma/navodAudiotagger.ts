@@ -83,6 +83,7 @@ Tlačítko **🔖 Pauza** zamkne přeposlech a založí místo, kde jste skonči
 # Stopy
 
 - **Doposlechnutá stopa se zapíše sama** — ve chvíli, kdy přehrávání dojede na konec. Odškrtávátko, které nikdo neudržuje, je horší než žádné, takže se počítá jen to, co se dá poznat samo.
+- **Všechno drží u svého souboru, ne u pořadí** (oprava 7. 12. 2026). Stopy přibývají v průběhu a pořadí se řídí názvem, takže nová stopa umí seznam přeházet. Do té doby na pořadí viselo úplně všechno — poslechnuto, odškrtnuto, probarvení, záložka i záznamy chyb — a po každém takovém přeházení seděly u cizích stop: „ty první, které jsem měla poslechnuté, se posunuly v seznamu na konec… prohlížeč si pamatuje poslechnuté stopy, ale ne jmenovitě, jenom pořadí". Teď se každá z těch věcí váže na **název souboru**, takže ať stopy přibudou kamkoliv, zůstanou u té své. Starší zápisy, které název nemají, se dál čtou podle pořadí.
 - **Hotová stopa** je něco jiného: tu si zaškrtnete sami, až si stopu pustíte celou, poznamenáte si k ní, co je potřeba, a vrátíte se k ní. Zaškrtnutá stopa změní barvu.
 ![Seznam zvukových stop: zaškrtnutá hotová stopa, křivka probarvená až tam, kam je doposlechnuto, a offset do Cubase](/navody/audiotagger-4.png)
 

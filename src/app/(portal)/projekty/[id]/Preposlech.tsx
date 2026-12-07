@@ -148,6 +148,11 @@ type Stav = {
   historie?: Udalost[];
   /** Pořadí stop (od 1), které si přeposlouchávač odškrtl jako hotové. */
   hotoveStopy?: number[];
+  /**
+   * Tytéž stopy NÁZVEM (oprava 7. 12. 2026). Pořadí drží jen do chvíle, než
+   * do složky přibude další stopa - viz srovnejPodleJmen níž.
+   */
+  hotoveStopyJmena?: string[];
 };
 
 type Stopa = {
@@ -743,6 +748,147 @@ export function Preposlech({
   const [hotoveStopy, setHotoveStopy] = useState<Set<number>>(
     () => new Set(pocatecniStav.hotoveStopy ?? []),
   );
+
+  /**
+   * STOPA SE POZNÁ PODLE NÁZVU, NE PODLE POŘADÍ (oprava 7. 12. 2026).
+   *
+   * Hlášení přeposlouchávačky: „Nové stopy přibývaly v průběhu a stalo se, že
+   * ty první, které jsem měla poslechnuté, se posunuly v seznamu na konec.
+   * Prohlížeč si sice pamatuje poslechnuté stopy a kde jsem skončila, ale ne
+   * jmenovitě, jenom pořadí, takže ‚poslechnuto' a záložku jsem pak měla úplně
+   * jinde, než mělo být. V návaznosti zmíním taky to, že to pak nebylo schopné
+   * mi zpětně správně ukázat, kde jsem označovala chyby."
+   *
+   * Přesně tak to bylo postavené: doposlechnuto, odškrtnuto, probarvení,
+   * záložka i záznamy chyb se vázaly na POŘADÍ stopy. Jenže pořadí se řídí
+   * názvem souboru, a jakmile do složky přibude stopa, která se seřadí jinam
+   * než na konec, posunou se všechny za ní — a s nimi i všechno, co na jejich
+   * číslech viselo.
+   *
+   * Server teď u všeho drží i NÁZEV. Tahle funkce je jediné místo, kde se
+   * název převádí na dnešní pořadí; zbytek souboru pracuje s čísly dál.
+   * Volá se po každé změně SEZNAMU NÁZVŮ — tedy při načtení a kdykoliv stopy
+   * přibudou — a převede přitom i to, co už je rozpracované v okně.
+   */
+  /** Co přišlo ze serveru k záložce a probarvení; čeká na seznam stop. */
+  const zeServeruRef = useRef<{
+    stopyDoKam: Record<string, number>;
+    zalozka: { trackIndex: number; trackName?: string | null; localTime: number; strana?: number | null } | null;
+  } | null>(null);
+  /** Názvy v pořadí, ve kterém jsou postavená čísla v současném stavu okna. */
+  const jmenaPoradiRef = useRef<string[]>([]);
+
+  const srovnejPodleJmen = useCallback(() => {
+    const stopyTed = stopyRef.current;
+    if (stopyTed.length === 0) return;
+
+    const naIndex = new Map<string, number>();
+    stopyTed.forEach((x, i) => {
+      // Při shodě názvů platí ta první - duplicitní soubor ve složce nesmí
+      // přepsat stopu, ke které něco patří.
+      if (!naIndex.has(x.name)) naIndex.set(x.name, i + 1);
+    });
+
+    /** Staré číslo -> nové číslo, přes název, jak byly stopy seřazené dřív. */
+    const stare = jmenaPoradiRef.current;
+    const prelozCislo = (i: number): number | null => {
+      const jmeno = stare[i - 1];
+      if (!jmeno) return null;
+      return naIndex.get(jmeno) ?? null;
+    };
+    const uzSrovnano = stare.length > 0;
+
+    // --- záznamy chyb: číslo se dopočítá z názvu, ten se nemění ------------
+    setStav((st) => {
+      const chyby = st.chyby.map((ch) => {
+        const novy = naIndex.get(ch.trackName);
+        return novy && novy !== ch.trackIndex ? { ...ch, trackIndex: novy } : ch;
+      });
+      return chyby.some((ch, i) => ch !== st.chyby[i]) ? { ...st, chyby } : st;
+    });
+
+    // --- odškrtnuté stopy -------------------------------------------------
+    const jmenaHotovych = stavRef.current.hotoveStopyJmena;
+    if (jmenaHotovych && jmenaHotovych.length > 0) {
+      setHotoveStopy((puvodni) => {
+        const nove = new Set<number>();
+        for (const jmeno of jmenaHotovych) {
+          const i = naIndex.get(jmeno);
+          if (i) nove.add(i);
+        }
+        // Co si člověk odškrtl v tomhle okně, se jen přečísluje - do seznamu
+        // ze serveru se to promítne až při dalším načtení stránky.
+        if (uzSrovnano) {
+          for (const i of puvodni) {
+            const novy = prelozCislo(i);
+            if (novy) nove.add(novy);
+          }
+        }
+        return nove;
+      });
+    } else if (uzSrovnano) {
+      setHotoveStopy((puvodni) => {
+        const nove = new Set<number>();
+        for (const i of puvodni) {
+          const novy = prelozCislo(i);
+          if (novy) nove.add(novy);
+        }
+        return nove;
+      });
+    }
+
+    // --- probarvení stop a záložka ze serveru -----------------------------
+    const data = zeServeruRef.current;
+    const zeServeru: Record<number, number> = {};
+    if (data) {
+      for (const [klic, podil] of Object.entries(data.stopyDoKam)) {
+        if (typeof podil !== 'number') continue;
+        /*
+         * Starší záznamy mají v klíči pořadí, nové název. Nepletou se: název
+         * souboru nikdy není holé číslo.
+         */
+        const cislo = Number(klic);
+        const index =
+          Number.isInteger(cislo) && cislo > 0 && String(cislo) === klic ? cislo : naIndex.get(klic);
+        if (index) zeServeru[index] = Math.min(1, Math.max(0, podil));
+      }
+    }
+
+    setDosazeno((puvodni) => {
+      const spojeno: Record<number, number> = { ...zeServeru };
+      for (const [klic, podil] of Object.entries(puvodni)) {
+        const cislo = Number(klic);
+        const index = uzSrovnano ? prelozCislo(cislo) : cislo;
+        if (!index) continue;
+        spojeno[index] = Math.max(spojeno[index] ?? 0, podil);
+      }
+      return spojeno;
+    });
+
+    if (data?.zalozka) {
+      const z = data.zalozka;
+      const index = (z.trackName ? naIndex.get(z.trackName) : null) ?? z.trackIndex;
+      // Prvních pár vteřin první stopy není pauza, je to začátek.
+      if (z.localTime > 10 || index > 1) {
+        setZalozka((uz) => uz ?? { trackIndex: index, localTime: z.localTime, strana: z.strana ?? null });
+      }
+      zeServeruRef.current = { ...data, zalozka: null };
+    } else if (uzSrovnano) {
+      setZalozka((uz) => {
+        if (!uz) return uz;
+        const novy = prelozCislo(uz.trackIndex);
+        return novy && novy !== uz.trackIndex ? { ...uz, trackIndex: novy } : uz;
+      });
+    }
+
+    jmenaPoradiRef.current = stopyTed.map((x) => x.name);
+  }, []);
+
+  /** Seznam názvů - mění se při načtení a když stopy přibudou, ne při křivce. */
+  const poradiJmen = useMemo(() => stopy.map((x) => x.name).join('\u0000'), [stopy]);
+  useEffect(() => {
+    if (poradiJmen) srovnejPodleJmen();
+  }, [poradiJmen, srovnejPodleJmen]);
 
   /**
    * DÉLKY JEDNOTLIVÝCH STOP (25. 9. 2026), klíč je pořadí stopy od 1.
@@ -2066,24 +2212,21 @@ export function Preposlech({
         if (zruseno) return;
         if (d?.postup) setPostup(d.postup);
         if (!d?.pozice) return;
-        // Probarveni stop - kam az dosel minule (21. 9. 2026).
+        /*
+         * NIC SE NEPOUŽIJE ROVNOU (oprava 7. 12. 2026). Probarvení i záložka
+         * jsou vázané na konkrétní stopy a ty se poznají podle NÁZVU - jenže
+         * seznam stop se načítá ze složky zvlášť a bývá tu později. Data se
+         * proto odloží a srovnejPodleJmen je nasadí, jakmile je podle čeho.
+         */
         const ulozene = d.pozice.stopyDoKam as Record<string, number> | null | undefined;
-        if (ulozene && typeof ulozene === 'object') {
-          const nacteno: Record<number, number> = {};
-          for (const [k, v] of Object.entries(ulozene)) {
-            const n = Number(k);
-            if (Number.isInteger(n) && n > 0 && typeof v === 'number') nacteno[n] = Math.min(1, Math.max(0, v));
-          }
-          setDosazeno((dos) => {
-            const spojeno = { ...nacteno };
-            for (const [k, v] of Object.entries(dos)) spojeno[Number(k)] = Math.max(spojeno[Number(k)] ?? 0, v);
-            return spojeno;
-          });
-        }
+        zeServeruRef.current = {
+          stopyDoKam: ulozene && typeof ulozene === 'object' ? ulozene : {},
+          zalozka: d.pozice,
+        };
+        srovnejPodleJmen();
         // Prvnich par vterin neni pauza, je to zacatek - tam netreba nic
         // nabizet.
         if (d.pozice.localTime > 10 || d.pozice.trackIndex > 1) {
-          setZalozka(d.pozice);
           // Kniha se otevira tam, kde je zalozka zastrcena.
           otevriZalozku();
         }
@@ -2112,6 +2255,9 @@ export function Preposlech({
         'PUT',
         {
           trackIndex: index + 1,
+          // Nazev stopy (7. 12. 2026) - podle nej se zalozka i probarveni
+          // najdou i potom, co do slozky pribudou dalsi stopy.
+          ...(stopyRef.current[index]?.name ? { trackName: stopyRef.current[index].name } : {}),
           localTime: audio.currentTime,
           // Ve fronte uz nehraje - az dojde, nikdo u toho nesedi.
           hraje: !audio.paused && navigator.onLine,
@@ -2156,7 +2302,13 @@ export function Preposlech({
         ...(pdfStranRef.current > 0 ? { strana: pdfStranaRef.current } : {}),
       };
       setZalozka(misto);
-      void odesliNeboZarad(sKlicem(`${zaklad}/pozice`), 'PUT', misto, `pozice:${misto.trackIndex}`);
+      void odesliNeboZarad(
+        sKlicem(`${zaklad}/pozice`),
+        'PUT',
+        // Nazev stopy jde se zalozkou (7. 12. 2026) - viz srovnejPodleJmen.
+        { ...misto, ...(stopyRef.current[index]?.name ? { trackName: stopyRef.current[index].name } : {}) },
+        `pozice:${misto.trackIndex}`,
+      );
     }
     otevriZalozku();
   }

@@ -262,6 +262,7 @@ async function main() {
   await vystupyJaecooDorovnaniNazvu();
   await vystupyJaecooZbytek();
   await brunoRazitkoNaStareZpravy();
+  await sloucStopyPreposlechuPodleNazvu();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -4078,6 +4079,87 @@ async function brunoRazitkoNaStareZpravy() {
     console.log(`  Bruno: razitko dostalo ${vysledek.count} starych zprav`);
   } catch (err) {
     console.warn('  razitko na stare zpravy se nepodarilo dat:', err);
+  }
+}
+
+/**
+ * JEDNA STOPA = JEDEN RADEK (oprava 7. 12. 2026).
+ *
+ * PreposlechStopa se do te doby klicovala PORADIM stopy. Poradi se ale ridi
+ * nazvem souboru, takze kdykoliv do slozky pribyla stopa, ktera se seradila
+ * jinam nez na konec, posunulo se poradi vsech za ni - a tataz stopa si pak
+ * zalozila dalsi radek pod novym cislem. Hlasil to preposlouchavac: „ty
+ * prvni, ktere jsem mela poslechnute, se posunuly v seznamu na konec".
+ *
+ * Nove je identitou NAZEV. Tenhle uklid slouci duplicitni radky do jednoho:
+ * plati nejnovejsi, prevezme od starsich odskrtnuti (naše i klientovo)
+ * a nejstarsi cas poslechnuti; zbytek se smaze. Bez toho by „3 z 24"
+ * pocitalo radky, ne stopy, a ukazovalo vic nez kolik stop vubec je.
+ */
+async function sloucStopyPreposlechuPodleNazvu() {
+  const ZNAMKA = 'preposlech-stopy-podle-nazvu-2026-12-07';
+  try {
+    const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+    if (uz) return;
+
+    const vsechny = await prisma.preposlechStopa.findMany({
+      orderBy: { poslechnutoAt: 'desc' },
+      select: {
+        id: true,
+        caflouProjectId: true,
+        trackName: true,
+        trackIndex: true,
+        poslechnutoAt: true,
+        kdo: true,
+        hotovoAt: true,
+        hotovoKdo: true,
+        hotovoInterniAt: true,
+        hotovoInterniKdo: true,
+      },
+    });
+
+    const skupiny = new Map();
+    for (const radek of vsechny) {
+      const klic = `${radek.caflouProjectId}\u0000${radek.trackName}`;
+      const dosud = skupiny.get(klic);
+      if (dosud) dosud.push(radek);
+      else skupiny.set(klic, [radek]);
+    }
+
+    let sloucenych = 0;
+    let smazanych = 0;
+    for (const radky of skupiny.values()) {
+      if (radky.length < 2) continue;
+      // Prvni je nejnovejsi (razeno sestupne) - ten zustava.
+      const [zustava, ...ostatni] = radky;
+      const data = {};
+      if (!zustava.hotovoAt) {
+        const s = ostatni.find((r) => r.hotovoAt);
+        if (s) Object.assign(data, { hotovoAt: s.hotovoAt, hotovoKdo: s.hotovoKdo });
+      }
+      if (!zustava.hotovoInterniAt) {
+        const s = ostatni.find((r) => r.hotovoInterniAt);
+        if (s) Object.assign(data, { hotovoInterniAt: s.hotovoInterniAt, hotovoInterniKdo: s.hotovoInterniKdo });
+      }
+      // Zajima nas, kdy se stopa poslechla POPRVE.
+      const nejstarsi = radky.reduce((a, b) => (a.poslechnutoAt <= b.poslechnutoAt ? a : b));
+      if (nejstarsi.id !== zustava.id) {
+        Object.assign(data, { poslechnutoAt: nejstarsi.poslechnutoAt, kdo: nejstarsi.kdo ?? zustava.kdo });
+      }
+      if (Object.keys(data).length > 0) {
+        await prisma.preposlechStopa.update({ where: { id: zustava.id }, data });
+      }
+      const vysledek = await prisma.preposlechStopa.deleteMany({
+        where: { id: { in: ostatni.map((r) => r.id) } },
+      });
+      sloucenych += 1;
+      smazanych += vysledek.count;
+    }
+
+    await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+    console.log(`  preposlech: slouceno ${sloucenych} stop, smazano ${smazanych} duplicitnich radku`);
+  } catch (err) {
+    console.warn('  slouceni stop preposlechu se nepodarilo:', err);
   }
 }
 

@@ -13,8 +13,14 @@ import { odpovedChyby } from '@/lib/chybyApi';
  * zapomínají — a číslo, které nikdo neudržuje, je horší než žádné.
  *
  * Zapsat smí každý, kdo se dostane k přeposlechu (i klient přes odkaz) —
- * je to údaj o poslechu, ne o výrobě. Stopa se pozná pořadím, stejně jako
- * u záznamů chyb, takže druhé doposlechnutí už nic nemění.
+ * je to údaj o poslechu, ne o výrobě. Druhé doposlechnutí už nic nemění.
+ *
+ * STOPA SE POZNÁ NÁZVEM, NE POŘADÍM (oprava 7. 12. 2026). Do té doby byl
+ * klíčem `trackIndex`, jenže stopy přibývají v průběhu a pořadí se tím
+ * přehází — odškrtnutí pak sedělo u cizí stopy. Hlásil to přeposlouchávač:
+ * „ty první, které jsem měla poslechnuté, se posunuly v seznamu na konec…
+ * prohlížeč si pamatuje poslechnuté stopy, ale ne jmenovitě, jenom pořadí".
+ * Pořadí se dál zapisuje, ale už jen pro orientaci (offset v Cubase).
  */
 export const dynamic = 'force-dynamic';
 
@@ -67,24 +73,35 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
             ? { hotovoAt: new Date(), hotovoKdo: kdo }
             : { hotovoAt: null, hotovoKdo: null };
 
-    await prisma.preposlechStopa.upsert({
-      where: {
-        caflouProjectId_trackIndex: {
+    /*
+     * Radek se hleda podle NAZVU (viz hlavicka). Starsich radku se stejnym
+     * nazvem muze byt z doby pred opravou vic - plati ten nejnovejsi, do
+     * nej se zapisuje dal a ostatni uz nikdo nects.
+     */
+    const stavajici = await prisma.preposlechStopa.findFirst({
+      where: { caflouProjectId: params.id, trackName: parsed.data.trackName },
+      orderBy: { poslechnutoAt: 'desc' },
+      select: { id: true },
+    });
+
+    if (stavajici) {
+      await prisma.preposlechStopa.update({
+        where: { id: stavajici.id },
+        // Poradi se srovna na dnesni stav, at sedi offset v Cubase; kdo a kdy
+        // zustava ten prvni - zajima nas, kdy se stopa poslechla poprve.
+        data: { trackIndex: parsed.data.trackIndex, ...zmenaHotovo },
+      });
+    } else {
+      await prisma.preposlechStopa.create({
+        data: {
           caflouProjectId: params.id,
           trackIndex: parsed.data.trackIndex,
+          trackName: parsed.data.trackName,
+          kdo,
+          ...zmenaHotovo,
         },
-      },
-      // Nazev stopy muze prijit presnejsi nez pri prvnim zapisu; kdo a kdy
-      // zustava ten prvni - zajima nas, kdy se stopa poslechla poprve.
-      update: { trackName: parsed.data.trackName, ...zmenaHotovo },
-      create: {
-        caflouProjectId: params.id,
-        trackIndex: parsed.data.trackIndex,
-        trackName: parsed.data.trackName,
-        kdo,
-        ...zmenaHotovo,
-      },
-    });
+      });
+    }
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Zapis preposlechnute stopy selhal:', err);

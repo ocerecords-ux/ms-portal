@@ -4180,8 +4180,21 @@ model PreposlechStopa {
   hotovoInterniAt  DateTime?
   hotovoInterniKdo String?
 
-  @@unique([caflouProjectId, trackIndex])
+  /// POZOR: `trackIndex` je jen poradi V DOBE ZAPISU, ne identita stopy
+  /// (oprava 7. 12. 2026). Do te doby byl klicem a drzela na nem jednoznacnost
+  /// radku. Jenze stopy pribyvaji v prubehu a poradi se tim prehazi - a kdyz
+  /// se poradi zmeni, posunou se s nim VSECHNY priznaky: „poslechnuto"
+  /// a odskrtnuti sedely najednou u cizich stop. Hlasil to preposlouchavac:
+  /// „ty prvni, ktere jsem mela poslechnute, se posunuly v seznamu na konec…
+  /// prohlizec si pamatuje poslechnute stopy, ale ne jmenovite, jenom poradi".
+  ///
+  /// Identitou je proto NAZEV SOUBORU. Jednoznacnost uz nedrzi databaze, ale
+  /// kod: zapis si radek najde podle nazvu a zalozi novy, jen kdyz zadny
+  /// neexistuje. Unikatni klic na poradi je pryc schvalne - starych radku
+  /// se stejnym nazvem a ruznym poradim je z doby pred opravou vic a pod
+  /// unikatnim klicem by se schema nedalo nasadit.
   @@index([caflouProjectId])
+  @@index([caflouProjectId, trackName])
 }
 
 /// Kdo posloucha projekt odkazem (zadani 21. 9. 2026: „aby vyskocilo po
@@ -4579,6 +4592,11 @@ model PreposlechPozice {
   posluchac       String
 
   trackIndex Int
+  /// NAZEV STOPY, podle ktereho se zalozka najde i po prehazeni poradi
+  /// (oprava 7. 12. 2026). `trackIndex` sam o sobe uz nestaci - viz
+  /// PreposlechStopa. Prazdno u zalozek z doby pred opravou; tam se
+  /// vraci poradi jako dosud.
+  trackName  String?
   localTime  Float
 
   /// Jmeno, aby se u nas interne poznalo, KDO posloucha. U odkazu z mailu
@@ -4591,8 +4609,13 @@ model PreposlechPozice {
   /// se doplni strana, kterou preskocil jednim otocenim o dve.
   strana Int?
   /// Kam az je ktera stopa poslechnuta (zadani 21. 9. 2026: „stopa by mela
-  /// zustat probarvena na miste, kde to prerusim"): { "<poradi stopy>": podil
+  /// zustat probarvena na miste, kde to prerusim"): { "<nazev stopy>": podil
   /// 0-1 }. Drzi se nejdal dosazene misto; 1 = do konce.
+  ///
+  /// KLICEM JE NAZEV, ne poradi (oprava 7. 12. 2026) - jinak se probarveni
+  /// po pribyti novych stop posune k cizim. Stare zaznamy maji v klici cislo;
+  /// ctou se dal jako poradi, nove se uz zapisuji jen pod nazvem. Cislo a
+  /// nazev se nepletou: nazev souboru nikdy neni holé cislo.
   stopyDoKam Json?
 
   updatedAt DateTime @updatedAt

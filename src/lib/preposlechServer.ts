@@ -25,6 +25,11 @@ export type PreposlechStavData = {
   }[];
   /** Pořadí stop (od 1), které přeposlouchávač odškrtl jako hotové. */
   hotoveStopy: number[];
+  /**
+   * Tytéž stopy NÁZVEM (oprava 7. 12. 2026). Pořadí se s přibývajícími
+   * stopami přehází a odškrtnutí pak sedělo u cizí stopy; název drží.
+   */
+  hotoveStopyJmena: string[];
 };
 
 /**
@@ -161,7 +166,9 @@ export async function nactiPreposlech(
         where: proKlienta
           ? { caflouProjectId, hotovoAt: { not: null } }
           : { caflouProjectId, hotovoInterniAt: { not: null } },
-        select: { trackIndex: true },
+        // NAZEV je od 7. 12. 2026 to hlavni - poradi se s pribyvajicimi
+        // stopami prehazuje a odskrtnuti pak sedelo u cizi stopy.
+        select: { trackIndex: true, trackName: true },
       }),
     ]);
 
@@ -189,10 +196,23 @@ export async function nactiPreposlech(
         createdAt: ch.createdAt.toISOString(),
       })),
       hotoveStopy: hotove.map((h) => h.trackIndex),
+      /*
+       * Tytez stopy JMENEM (oprava 7. 12. 2026). AudioTagger si z nich
+       * dopocita dnesni poradi; `hotoveStopy` zustava pro zaznamy, u kterych
+       * nazev chybi, a pro starsi nactene stranky.
+       */
+      hotoveStopyJmena: hotove.map((h) => h.trackName).filter((n): n is string => Boolean(n)),
     };
   } catch (err) {
     // Prazdny preposlech nikdy nesmi shodit cely detail projektu.
     console.error('Nacteni preposlechu selhalo:', err);
-    return { reviewed: false, reviewedByName: null, reviewedAt: null, chyby: [], hotoveStopy: [] };
+    return {
+      reviewed: false,
+      reviewedByName: null,
+      reviewedAt: null,
+      chyby: [],
+      hotoveStopy: [],
+      hotoveStopyJmena: [],
+    };
   }
 }

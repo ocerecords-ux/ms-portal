@@ -53,7 +53,16 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     // `strana` tu do 24. 9. 2026 chybela - zalozka se ukladala i se stranou
     // textu, ale zpatky se posilala jen stopa a cas, takze se kniha vzdycky
     // otevrela na zacatku.
-    select: { trackIndex: true, localTime: true, updatedAt: true, stopyDoKam: true, strana: true },
+    select: {
+      trackIndex: true,
+      // Nazev stopy (7. 12. 2026) - podle nej se zalozka najde i po prehazeni
+      // poradi; u zalozek z doby pred opravou je prazdny.
+      trackName: true,
+      localTime: true,
+      updatedAt: true,
+      stopyDoKam: true,
+      strana: true,
+    },
   });
 
   /**
@@ -101,6 +110,12 @@ async function nactiPostup(caflouProjectId: string) {
 
 const schema = z.object({
   trackIndex: z.number().int().min(1).max(999),
+  /**
+   * NAZEV STOPY (7. 12. 2026). Poradi se s pribyvajicimi stopami prehazi
+   * a zalozka pak vezela u cizi stopy - viz PreposlechPozice ve schematu.
+   * Nepovinny jen kvuli starsim nactenym strankam, ktere ho jeste neposilaji.
+   */
+  trackName: z.string().trim().min(1).max(300).optional(),
   localTime: z.number().min(0).max(24 * 3600),
   hraje: z.boolean().optional(),
   /** Strana PDF, kterou má posluchač zrovna před očima (21. 9. 2026). */
@@ -121,6 +136,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   const spolecne = {
     trackIndex: parsed.data.trackIndex,
+    ...(parsed.data.trackName ? { trackName: parsed.data.trackName } : {}),
     localTime: parsed.data.localTime,
     hraje: parsed.data.hraje ?? false,
     jmeno: kdoJe.jmeno,
@@ -143,7 +159,16 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
       predchozi?.stopyDoKam && typeof predchozi.stopyDoKam === 'object' && !Array.isArray(predchozi.stopyDoKam)
         ? (predchozi.stopyDoKam as Record<string, number>)
         : {};
-    const klicStopy = String(parsed.data.trackIndex);
+    /*
+     * KLICEM JE NAZEV STOPY (oprava 7. 12. 2026: „ty prvni, ktere jsem mela
+     * poslechnute, se posunuly v seznamu na konec… prohlizec si pamatuje
+     * poslechnute stopy, ale ne jmenovite, jenom poradi").
+     *
+     * Pod cislem se probarveni po pribyti novych stop posunulo k cizim.
+     * Starsi zaznamy maji v klici cislo a ctou se dal jako poradi - nazev
+     * souboru nikdy neni hole cislo, takze se to neplete.
+     */
+    const klicStopy = parsed.data.trackName ?? String(parsed.data.trackIndex);
     const novy = podil >= 0.995 ? 1 : Math.round(podil * 1000) / 1000;
     if (novy > (Number(dosud[klicStopy]) || 0)) stopyDoKam = { ...dosud, [klicStopy]: novy };
   }
