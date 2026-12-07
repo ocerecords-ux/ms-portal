@@ -1,4 +1,4 @@
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 import type { UdajeOsoby } from '@/lib/wikipedieUdaje';
 
 /**
@@ -15,7 +15,7 @@ import type { UdajeOsoby } from '@/lib/wikipedieUdaje';
  */
 
 const ADRESA = 'https://api.anthropic.com/v1/messages';
-const MODEL = process.env.WIKI_CHAT_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.WIKI_CHAT_MODEL || MODEL_VYCHOZI;
 
 export type ZpravaChatu = { role: 'ja' | 'bot'; text: string };
 

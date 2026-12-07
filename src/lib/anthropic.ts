@@ -24,3 +24,19 @@ export function anthropicHlavicky(klic: string): Record<string, string> {
     ...(prostor ? { 'anthropic-workspace-id': prostor } : {}),
   };
 }
+
+/**
+ * MODEL, KTERÝM PORTÁL MLUVÍ (oprava 7. 12. 2026).
+ *
+ * PROČ NA JEDNOM MÍSTĚ: název modelu byl napsaný v sedmi souborech zvlášť
+ * (Bruno, jeho odpovědi, tracklist, „o čem je kniha", EMA, účtenky, popisky
+ * na sítě, chat nad Wikipedií). Když Anthropic 30. 11. 2026 vyřadil
+ * `claude-sonnet-4-5`, přestalo fungovat všech sedm naráz — a protože každá
+ * z těch věcí mlčí „slušně", nikomu to nepřišlo jako porucha. Bruno od té
+ * doby na každou zprávu dostal 404 a vypadalo to, že se nemá k čemu vyjádřit.
+ *
+ * Napříště se mění jedno slovo tady. Každé volání si dál smí vzít svůj
+ * vlastní model proměnnou prostředí (BRUNO_MODEL, EMA_MODEL, UCTENKA_MODEL,
+ * WIKI_CHAT_MODEL) — tohle je jen to, co platí, když se nic nenastaví.
+ */
+export const MODEL_VYCHOZI = 'claude-sonnet-5-5';

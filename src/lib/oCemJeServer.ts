@@ -1,4 +1,4 @@
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 
 /**
  * O ČEM TA KNIHA JE (zadání 24. 9. 2026: „když se ta má událost v přehledu na
@@ -26,7 +26,7 @@ import { anthropicHlavicky } from '@/lib/anthropic';
  */
 
 const ADRESA = 'https://api.anthropic.com/v1/messages';
-const MODEL = process.env.BRUNO_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.BRUNO_MODEL || MODEL_VYCHOZI;
 
 /** Kolik znaků ukázky se posílá modelu. Víc už jen zdražuje, ne zpřesňuje. */
 export const MAX_UKAZKY = 60_000;

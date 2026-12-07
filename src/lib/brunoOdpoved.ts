@@ -1,4 +1,4 @@
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 import { NASTROJE, spustNastroj, type KdoSePta } from '@/lib/brunoNastroje';
 import { utcParts } from '@/lib/calendar';
 
@@ -20,7 +20,7 @@ import { utcParts } from '@/lib/calendar';
  * prostě neodpoví - chat tím nesmí trpět.
  */
 
-const MODEL = process.env.BRUNO_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.BRUNO_MODEL || MODEL_VYCHOZI;
 const ADRESA = 'https://api.anthropic.com/v1/messages';
 const KOL_MAX = 5;
 /** Kolik znaků smí mít odpověď - delší text chat stejně nepobere. */

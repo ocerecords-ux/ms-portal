@@ -1,5 +1,5 @@
 import { PRAZDNA_UCTENKA, type PrectenaUctenka } from '@/lib/uctenka';
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 
 /**
  * Přečtení vyfoceného dokladu (zadání 10. 9. 2026).
@@ -23,7 +23,7 @@ import { anthropicHlavicky } from '@/lib/anthropic';
  * nezaznamenává do logu - na dokladech bývají čísla karet a jména.
  */
 
-const MODEL = process.env.UCTENKA_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.UCTENKA_MODEL || MODEL_VYCHOZI;
 const ADRESA = 'https://api.anthropic.com/v1/messages';
 
 /** Je čtení dokladů vůbec nastavené? Používá i /api/health. */

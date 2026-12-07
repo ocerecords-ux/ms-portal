@@ -1,4 +1,4 @@
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 import { precislujTracky, upravNazevTracku } from '@/lib/tracklist';
 
 /**
@@ -49,7 +49,7 @@ export type OdpovedBruna = {
   tracky: RadekTracklistu[] | null;
 };
 
-const MODEL = process.env.BRUNO_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.BRUNO_MODEL || MODEL_VYCHOZI;
 const ADRESA = 'https://api.anthropic.com/v1/messages';
 /**
  * Delší odpověď než tohle se do okna u tabulky stejně nevejde. Zvětšeno

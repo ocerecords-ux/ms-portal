@@ -1,4 +1,4 @@
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 import { POKYN_PROTI_SPAMU } from '@/lib/prSpam';
 
 /**
@@ -21,7 +21,7 @@ import { POKYN_PROTI_SPAMU } from '@/lib/prSpam';
  * text a úkol skončí stavem CHYBA. Rozdělaná kampaň tím nespadne.
  */
 
-const MODEL = process.env.EMA_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.EMA_MODEL || MODEL_VYCHOZI;
 const ADRESA = 'https://api.anthropic.com/v1/messages';
 /** Strop hledání na jeden úkol - ať se rešerše nerozjede do nekonečna. */
 const HLEDANI_MAX = 12;

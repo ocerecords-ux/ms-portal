@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db';
 import { brunoNapisSoukrome } from '@/lib/brunoOznameni';
 import { druhDatumu, rozhodneDatum } from '@/lib/datumProjektu';
 import { nazevTypuAudioknihy } from '@/lib/priceList';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 
 /**
  * BRUNO HLÍDÁ (zadání 29. 11. 2026: „potřebovali bychom z Bruna udělat
@@ -276,6 +277,63 @@ async function komuHlasit(): Promise<{ id: string; name: string | null }[]> {
   return lide;
 }
 
+/**
+ * MLUVÍ BRUNO VŮBEC? (oprava 7. 12. 2026.)
+ *
+ * Anthropic vyřadil 30. 11. 2026 model, kterým portál mluvil, a od té chvíle
+ * dostával Bruno na každou zprávu 404. Vypadalo to ale úplně stejně jako
+ * když se nemá k čemu vyjádřit — mlčel. Týden si toho nikdo nevšiml, až to
+ * padlo jako „Bruno nám nějak spí".
+ *
+ * Nestačí tedy, aby se chyba zapsala do logu: musí se ozvat tam, kam se lidi
+ * dívají. Hlídka proto jednou za čtvrthodinu pošle modelu jedno slovo. Když
+ * se to nepovede, je z toho normální nález jako každý jiný — ohlásí se
+ * jednou a zavře se sám, jakmile to zase jede.
+ *
+ * Stojí to jeden token za čtvrthodinu, což je proti týdnu hluchého Bruna nic.
+ */
+async function mluviBrunoVubec(): Promise<Nalez[]> {
+  const klic = process.env.ANTHROPIC_API_KEY;
+  if (!klic) {
+    return [
+      {
+        klic: 'bruno-nema-klic',
+        druh: 'bruno-nemluvi',
+        text: 'Bruno nemá klíč k API (ANTHROPIC_API_KEY), takže neodpoví na nic. Nastavuje se na Vercelu.',
+        odkaz: '/admin/bruno',
+      },
+    ];
+  }
+
+  try {
+    const odpoved = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: anthropicHlavicky(klic),
+      body: JSON.stringify({
+        model: process.env.BRUNO_MODEL || MODEL_VYCHOZI,
+        max_tokens: 1,
+        messages: [{ role: 'user', content: 'ok' }],
+      }),
+    });
+    // Došlý kredit i vyřazený model vrací chybu; 429 je přetížení, ne porucha.
+    if (odpoved.ok || odpoved.status === 429) return [];
+
+    const proc = await odpoved.text().catch(() => '');
+    return [
+      {
+        klic: `bruno-nemluvi:${odpoved.status}`,
+        druh: 'bruno-nemluvi',
+        text: `Bruno se nedovolá k API (${odpoved.status}). ${proc.slice(0, 200)}`,
+        odkaz: '/admin/bruno',
+      },
+    ];
+  } catch (err: unknown) {
+    console.error('Kontrola Brunova spojení selhala:', err);
+    // Spadlá síť není porucha Bruna - mlčky se to zkusí za čtvrt hodiny.
+    return [];
+  }
+}
+
 export async function obejdiHlidky(): Promise<{
   nalezeno: number;
   nove: number;
@@ -288,6 +346,7 @@ export async function obejdiHlidky(): Promise<{
     ...(await faktury(ted).catch(() => [] as Nalez[])),
     ...(await diry().catch(() => [] as Nalez[])),
     ...(await vlastni(ted).catch(() => [] as Nalez[])),
+    ...(await mluviBrunoVubec().catch(() => [] as Nalez[])),
   ];
   const ziveKlice = new Set(vsechny.map((n) => n.klic));
 

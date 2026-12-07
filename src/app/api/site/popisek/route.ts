@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { z } from 'zod';
 import { odpovedChyby } from '@/lib/chybyApi';
 import { authOptions } from '@/lib/auth';
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 import { smiSite } from '@/lib/socialniServer';
 
 /**
@@ -17,7 +17,7 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const ADRESA = 'https://api.anthropic.com/v1/messages';
-const MODEL = process.env.BRUNO_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.BRUNO_MODEL || MODEL_VYCHOZI;
 
 const schema = z.object({
   sit: z.enum(['INSTAGRAM', 'LINKEDIN']),

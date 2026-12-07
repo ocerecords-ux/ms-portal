@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db';
 import { zapisBrunoUdalost } from '@/lib/projektLogServer';
 import { jeZminen } from '@/lib/chatUpozorneniServer';
-import { anthropicHlavicky } from '@/lib/anthropic';
+import { anthropicHlavicky, MODEL_VYCHOZI } from '@/lib/anthropic';
 import { oznacHerceDotoceno, zrusHerceDotoceno } from '@/lib/dotoceniServer';
 import { nactiPrirucku } from '@/lib/brunoPrirucka';
 import { napovedaProRoli } from '@/lib/brunoNapoveda';
@@ -38,7 +38,7 @@ import { BRUNO_EMAIL } from '@/lib/brunoUcet';
  * BRUNO_MODEL — volitelně jiný model.
  */
 
-const MODEL = process.env.BRUNO_MODEL || 'claude-sonnet-4-5';
+const MODEL = process.env.BRUNO_MODEL || MODEL_VYCHOZI;
 const ADRESA = 'https://api.anthropic.com/v1/messages';
 
 /**
