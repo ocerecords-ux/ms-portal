@@ -68,7 +68,7 @@ export async function doberZmeskaneZpravy(): Promise<VysledekDobirky> {
       take: STROP,
       select: { id: true },
     })
-    .catch((err) => {
+    .catch((err: unknown) => {
       console.error('Bruno: zmeškané zprávy se nepodařilo načíst:', err);
       return [] as { id: string }[];
     });
@@ -81,7 +81,7 @@ export async function doberZmeskaneZpravy(): Promise<VysledekDobirky> {
    * odpovídat dřív, než zapsal tu první.
    */
   for (const z of zpravy) {
-    const v = await brunoZpracujZpravu(z.id).catch((err) => {
+    const v = await brunoZpracujZpravu(z.id).catch((err: unknown) => {
       console.error('Bruno: zmeškaná zpráva selhala:', err);
       return null;
     });
@@ -90,5 +90,74 @@ export async function doberZmeskaneZpravy(): Promise<VysledekDobirky> {
     vysledek.stavy[stav] = (vysledek.stavy[stav] ?? 0) + 1;
   }
 
+  return vysledek;
+}
+
+/**
+ * ZPĚTNÉ DOBRÁNÍ (7. 12. 2026: „a proč to Bruno teda zpětně nezapíše teď?").
+ *
+ * Při nasazení opravy dostaly razítko všechny existující zprávy - jinak by se
+ * Bruno probral nad celým archivem. Jenže právě mezi nimi jsou ty, které mu
+ * tehdy utekly: zapsané strany a „dotočeno", které nikdo nepřeklepl do karty.
+ * Tohle je projde znovu.
+ *
+ * MLČKY. Zapisuje se do karty projektu, do kanálu se nepíše nic. Vracet se
+ * týden starou zprávou s dotazem „u koho je to dotočeno?" by byl jen zmatek
+ * a lidi by to četli jako poruchu. Co si Bruno není jistý, nechá být.
+ *
+ * JEN KANÁLY PROJEKTŮ. Soukromé rozhovory a skupiny jsou povídání, ne údaje -
+ * tam není co dobírat.
+ *
+ * OPAKOVÁNÍ NEVADÍ. Tatáž strana po sobě nezaloží druhý záznam a komu už
+ * fajfka svítí, tomu se nic nepřepíše.
+ */
+export type VysledekDobrani = {
+  nalezeno: number;
+  zpracovano: number;
+  stavy: Record<string, number>;
+};
+
+export async function doberZpetne(vstup: {
+  /** Jak daleko zpátky jít. */
+  dny: number;
+  /** Strop na jeden běh - zprávy se posuzují po jedné a každá je dotaz na model. */
+  strop?: number;
+  /** Přeskočit prvních N - pro dobrání po dávkách. */
+  preskocit?: number;
+}): Promise<VysledekDobrani> {
+  const prazdno: VysledekDobrani = { nalezeno: 0, zpracovano: 0, stavy: {} };
+  if (!jeBrunoNastaveny()) return prazdno;
+
+  const bruno = await prisma.user
+    .findUnique({ where: { email: BRUNO_EMAIL }, select: { id: true } })
+    .catch(() => null);
+
+  const zpravy = await prisma.message
+    .findMany({
+      where: {
+        createdAt: { gte: new Date(Date.now() - Math.max(1, vstup.dny) * 86_400_000) },
+        conversation: { is: { kind: 'PROJEKT' } },
+        ...(bruno ? { userId: { not: bruno.id } } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+      skip: Math.max(0, vstup.preskocit ?? 0),
+      take: Math.min(60, Math.max(1, vstup.strop ?? 30)),
+      select: { id: true },
+    })
+    .catch((err: unknown) => {
+      console.error('Bruno: zpětné dobrání se nepodařilo načíst:', err);
+      return [] as { id: string }[];
+    });
+
+  const vysledek: VysledekDobrani = { nalezeno: zpravy.length, zpracovano: 0, stavy: {} };
+  for (const z of zpravy) {
+    const v = await brunoZpracujZpravu(z.id, { tiche: true, znovu: true }).catch((err: unknown) => {
+      console.error('Bruno: zpětné dobrání zprávy selhalo:', err);
+      return null;
+    });
+    vysledek.zpracovano += 1;
+    const stav = v?.stav ?? 'chyba';
+    vysledek.stavy[stav] = (vysledek.stavy[stav] ?? 0) + 1;
+  }
   return vysledek;
 }

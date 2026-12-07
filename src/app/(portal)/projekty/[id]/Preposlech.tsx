@@ -935,13 +935,25 @@ export function Preposlech({
    * zvuku v součtu chyběly. Teď se značka po neúspěchu zase uvolní a kolo se
    * po chvíli zopakuje, nejvýš třikrát.
    */
+  /**
+   * SMYČKA SE DRŽÍ SEZNAMU NÁZVŮ, NE POLE STOP (oprava 7. 12. 2026).
+   *
+   * Byla navěšená na `stopy`. To pole se ale mění při každém kroku výpočtu
+   * křivky (`ceka` → `pocita` → `hotovo`), takže se u knihy o osmdesáti
+   * stopách zahodila a znovu rozjela stokrát za sebou. A hlavně: stopa,
+   * které se zrovna zjišťovala délka, zůstala zapsaná jako „zjišťuje se"
+   * a po zahození se k ní už nikdo nevrátil — odtud zbytek té staré
+   * stížnosti „polovina stop se nenačte/nespočítá délka". Seznam názvů se
+   * při počítání křivek nemění, takže se smyčka pustí jednou.
+   */
   useEffect(() => {
     let zrusit = false;
     const pockej = (ms: number) => new Promise((h) => setTimeout(h, ms));
 
     const kolo = async (): Promise<number> => {
       let chybi = 0;
-      for (let i = 0; i < stopy.length; i += 1) {
+      const stopyTed = stopyRef.current;
+      for (let i = 0; i < stopyTed.length; i += 1) {
         if (zrusit) return 0;
         if (delkyStopRef.current[i + 1]) continue;
         // Dokud přehrávač načítá, počká se. Strop je kvůli tomu, aby délky
@@ -950,18 +962,20 @@ export function Preposlech({
           await pockej(500);
           if (zrusit) return 0;
         }
-        const stopa = stopy[i];
+        const stopa = stopyTed[i];
         const klic = `${i + 1}:${stopa.url}`;
         if (zjistujiDelky.current.has(klic)) continue;
         zjistujiDelky.current.add(klic);
         const delkaStopy = await delkaZvuku(stopa.url);
+        // Značka se pouští i při zahození smyčky - jinak by stopa, která byla
+        // zrovna v letu, zůstala bez délky navždycky.
+        if (!delkaStopy || zrusit) zjistujiDelky.current.delete(klic);
         if (zrusit) return 0;
         if (delkaStopy) {
           setDelkyStop((p) => ({ ...p, [i + 1]: delkaStopy }));
           ulozMetaRef.current(stopa, { delka: delkaStopy });
         } else {
           // Ať se to dá zkusit znovu - výpadek Disku není trvalý stav.
-          zjistujiDelky.current.delete(klic);
           chybi += 1;
         }
       }
@@ -980,7 +994,7 @@ export function Preposlech({
     return () => {
       zrusit = true;
     };
-  }, [stopy]);
+  }, [poradiJmen]);
 
   /**
    * KOLIK ZBÝVÁ DOPOSLECHNOUT (zadání 25. 9. 2026: „a pak někam nahoru dát
@@ -1232,9 +1246,28 @@ export function Preposlech({
     zivyRef.current = false;
   }, []);
 
+  /**
+   * PŘEKRESLENÍ VŠECH STOP, NEJVÝŠ JEDNOU ZA SNÍMEK (oprava 7. 12. 2026).
+   *
+   * Volalo se synchronně při každé změně, a změn je při načítání spousta —
+   * u osmdesáti stop to znamenalo osmdesát překreslení pokaždé. Teď se
+   * požadavky slijí do jednoho: kdo zavolá podruhé, než snímek vyjde,
+   * nepřidá práci navíc.
+   */
+  const prekresleniRef = useRef<number | null>(null);
   const kresliVse = useCallback(() => {
-    stopyRef.current.forEach((_, i) => kresliStopu(i));
+    if (prekresleniRef.current !== null) return;
+    prekresleniRef.current = window.requestAnimationFrame(() => {
+      prekresleniRef.current = null;
+      stopyRef.current.forEach((_, i) => kresliStopu(i));
+    });
   }, [kresliStopu]);
+  useEffect(
+    () => () => {
+      if (prekresleniRef.current !== null) window.cancelAnimationFrame(prekresleniRef.current);
+    },
+    [],
+  );
 
   /**
    * PŘI PŘEHRÁVÁNÍ SE PŘEKRESLUJE JEN HRAJÍCÍ STOPA (zpětná vazba
@@ -1249,7 +1282,10 @@ export function Preposlech({
    */
   useEffect(() => {
     kresliVse();
-  }, [kresliVse, stopy, stav.chyby, zalozka, dosazeno]);
+    // `poradiJmen` místo `stopy` (7. 12. 2026): pole stop se mění při každém
+    // kroku výpočtu křivky, a hotová křivka si o své překreslení řekne sama.
+    // `dosazeno` se mění jen u hrající stopy a tu překresluje efekt níž.
+  }, [kresliVse, poradiJmen, stav.chyby, zalozka]);
 
   useEffect(() => {
     if (aktivni === null) return;
@@ -1275,14 +1311,34 @@ export function Preposlech({
    * hned, jak se stopě nastaví „pocita" - a cleanup by tím zrušil výpočet,
    * který právě odstartoval.
    */
+  /**
+   * KOLIK KŘIVEK SE POČÍTÁ DOPŘEDU (oprava 7. 12. 2026: „pořád je dost problém
+   * výkon, načítání a reakční doba jsou s množstvím stop na dechové cvičení").
+   *
+   * Od 11. 9. 2026 se počítaly křivky VŠECH stop, jedna po druhé. U knihy
+   * o dvaceti stopách to byla chvilka, u dechových cvičení, kde jsou stop
+   * stovky, to znamená stáhnout a rozkódovat stovky souborů - a po každém
+   * jeden překreslený seznam. Okno kolem toho, na co se člověk dívá, dělá
+   * přesně totéž, co bylo za tím záměrem („ať to nevypadá rozbitě"), a nestojí
+   * to nic: zbylé stopy se spočítají, jakmile se na ně někdo přepne, a hotová
+   * křivka se stejně ukládá, takže podruhé přijde se seznamem hotová.
+   */
+  const KRIVEK_DOPREDU = 3;
+  const KRIVEK_NA_ZACATKU = 10;
+
   useEffect(() => {
     if (kresliciRef.current) return;
+
+    /** Je tahle stopa v okně, které se počítá dopředu? */
+    const naOcich = (i: number) =>
+      i < KRIVEK_NA_ZACATKU ||
+      (aktivni !== null && i >= aktivni - 1 && i <= aktivni + KRIVEK_DOPREDU);
 
     // Vybraná stopa má přednost - na tu se člověk dívá teď.
     const naRade =
       aktivni !== null && stopy[aktivni]?.krivkaStav === 'ceka'
         ? aktivni
-        : stopy.findIndex((x) => x.krivkaStav === 'ceka');
+        : stopy.findIndex((x, i) => x.krivkaStav === 'ceka' && naOcich(i));
     if (naRade < 0) return;
 
     const stopa = stopy[naRade];
@@ -1306,6 +1362,9 @@ export function Preposlech({
       .then((peaks) => {
         if (!zivyRef.current) return;
         setStopy((s) => s.map((x, i) => (i === naRade ? { ...x, peaks, krivkaStav: 'hotovo' } : x)));
+        // Jen svůj řádek, ne všechny (7. 12. 2026) - překreslovat osmdesát
+        // stop pokaždé, když doběhne jedna křivka, byla většina toho sekání.
+        window.requestAnimationFrame(() => kresliStopu(naRade));
         // Ať ji nikdo nemusí počítat znovu (23. 11. 2026).
         ulozMetaRef.current(stopa, { peaks });
       })

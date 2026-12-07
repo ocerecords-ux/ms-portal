@@ -406,16 +406,35 @@ async function vratZpravu(messageId: string): Promise<void> {
 }
 
 /**
+ * Čím se Bruno řídí mimo běžný chod (7. 12. 2026).
+ *
+ * `tiche` - nic nepíše do kanálu, jen zapisuje. Je to pro zpětné dobrání
+ * zpráv, které mu kdysi utekly: strany a dotočeno patří do karty projektu
+ * i po týdnu, ale vracet se týden starou zprávou do kanálu („u koho je to
+ * dotočeno?") by byl jen zmatek.
+ *
+ * `znovu` - vezme si i zprávu, která už razítko má. Taky jen pro zpětné
+ * dobrání; zápis se opakovat nebojí (tatáž strana po sobě nezaloží druhý
+ * záznam a kdo má fajfku, tomu se nic nepřepíše).
+ */
+export type VolbyBruna = { tiche?: boolean; znovu?: boolean };
+
+/**
  * Posoudí novou zprávu v kanálu projektu a případně zapíše nebo se zeptá.
  *
  * Volá se PO uložení zprávy a nikdy nevyhazuje.
  */
-export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBruna> {
+export async function brunoZpracujZpravu(
+  messageId: string,
+  volby: VolbyBruna = {},
+): Promise<VysledekBruna> {
   try {
     if (!jeBrunoNastaveny()) return { stav: 'vypnuto', duvod: 'chybí ANTHROPIC_API_KEY' };
 
-    // Zámek, ať tutéž zprávu nezpracuje prohlížeč i úloha naráz.
-    if (!(await prevezmiZpravu(messageId))) {
+    // Zámek, ať tutéž zprávu nezpracuje prohlížeč i úloha naráz. Při zpětném
+    // dobrání se razítko jen doplní - na výsledek se nehledí.
+    const prevzato = await prevezmiZpravu(messageId);
+    if (!prevzato && !volby.znovu) {
       return { stav: 'preskoceno', duvod: 'zprávu už někdo zpracoval' };
     }
 
@@ -629,6 +648,7 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
       });
 
       if (!text) return { stav: 'nic', duvod: 'model neodpověděl' };
+      if (volby.tiche) return { stav: 'nic', duvod: 'zpětné dobrání nic nepíše' };
 
       await prisma.message
         .create({
@@ -809,7 +829,8 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
       });
     }
 
-    if (rozhodnuti.zprava && bruno) {
+    // Při zpětném dobrání se do kanálu nic nepíše - viz VolbyBruna.
+    if (rozhodnuti.zprava && bruno && !volby.tiche) {
       await prisma.message
         .create({
           data: {
@@ -843,7 +864,7 @@ export async function brunoZpracujZpravu(messageId: string): Promise<VysledekBru
         .catch((err) => console.error('Bruno: zprávu se nepodařilo odeslat:', err));
     }
 
-    if (rozhodnuti.zprava) return { stav: 'odpovedel', duvod: rozhodnuti.zprava };
+    if (rozhodnuti.zprava && !volby.tiche) return { stav: 'odpovedel', duvod: rozhodnuti.zprava };
     if (
       rozhodnuti.akce === 'zapis' ||
       rozhodnuti.akce === 'dotoceno' ||
