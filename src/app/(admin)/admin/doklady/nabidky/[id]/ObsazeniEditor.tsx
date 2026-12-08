@@ -185,6 +185,23 @@ export function ObsazeniEditor({
     casovac.current = window.setTimeout(() => ulozRef.current(stav ?? []), 1000);
   }, []);
 
+  /**
+   * PŘIDÁNÍ PRÁZDNÉHO ŘÁDKU NEZAHAJUJE UKLÁDÁNÍ (oprava 8. 12. 2026: „nemůžu
+   * přidat další hlas, hned mi to zmizí, když zmáčknu tlačítko").
+   *
+   * Tlačítko přidalo řádek a rovnou rozjelo ukládání. Jenže hlas bez jména se
+   * schválně neukládá - na nabídce by z něj byl prázdný řádek -, takže se
+   * vteřinu po kliknutí vrátil ze serveru seznam bez něj a nový řádek zmizel
+   * dřív, než se do něj stihlo psát.
+   *
+   * Prázdný řádek tedy jen přibude na obrazovku. Ukládat se začne, až do něj
+   * někdo něco napíše - a od té chvíle je co ukládat.
+   */
+  function pridejRadek(novy: Role[]) {
+    setRole(novy);
+    setChyba(null);
+  }
+
   function upravRoli(i: number, patch: Partial<Role>) {
     const novy = role.map((x, j) => (i === j ? { ...x, ...patch } : x));
     setRole(novy);
@@ -248,27 +265,50 @@ export function ObsazeniEditor({
     setUklada(true);
     setChyba(null);
     try {
-      // Prázdné řádky se neukládají - člověk přidá roli, rozmyslí si to
-      // a nechá ji viset; ukládat prázdnou roli nemá smysl.
-      const telo = {
-        role: stav
-          .map((r) => ({
-            id: r.id ?? null,
-            nazev: r.nazev.trim(),
-            hlasy: r.hlasy
-              .filter((h) => h.jmeno.trim())
-              .map((h) => ({
-                id: h.id ?? null,
-                jmeno: h.jmeno.trim(),
-                herecId: h.herecId ?? null,
-                ukazkaIds: h.ukazkaIds ?? [],
-                poznamka: h.poznamka?.trim() || null,
-                doporuceny: Boolean(h.doporuceny),
-              })),
-          }))
-          // Role bez názvu projde - jen hlas bez jména nemá co ukládat.
-          .filter((r) => r.hlasy.length > 0),
-      };
+      /*
+       * CO SE POSÍLÁ A CO JEN ČEKÁ (oprava 8. 12. 2026). Prázdné řádky se
+       * neukládají - člověk přidá hlas, rozmyslí si to a nechá ho viset.
+       * Zároveň se ale musí vědět, KTERÉ řádky se neposlaly, aby je odpověď
+       * ze serveru nesmazala z obrazovky; proto se vedle těla skládá i soupis
+       * poslaných pozic.
+       */
+      const poslane: { role: number; hlasy: number[] }[] = [];
+      const radky: {
+        id: string | null;
+        nazev: string;
+        hlasy: {
+          id: string | null;
+          jmeno: string;
+          herecId: string | null;
+          ukazkaIds: string[];
+          poznamka: string | null;
+          doporuceny: boolean;
+        }[];
+      }[] = [];
+
+      stav.forEach((r, ri) => {
+        const indexyHlasu: number[] = [];
+        const hlasy = r.hlasy
+          .map((h, hi) => ({ h, hi }))
+          .filter(({ h }) => Boolean(h.jmeno.trim()))
+          .map(({ h, hi }) => {
+            indexyHlasu.push(hi);
+            return {
+              id: h.id ?? null,
+              jmeno: h.jmeno.trim(),
+              herecId: h.herecId ?? null,
+              ukazkaIds: h.ukazkaIds ?? [],
+              poznamka: h.poznamka?.trim() || null,
+              doporuceny: Boolean(h.doporuceny),
+            };
+          });
+        // Role bez názvu projde - jen hlas bez jména nemá co ukládat.
+        if (hlasy.length === 0) return;
+        poslane.push({ role: ri, hlasy: indexyHlasu });
+        radky.push({ id: r.id ?? null, nazev: r.nazev.trim(), hlasy });
+      });
+
+      const telo = { role: radky };
       const res = await fetch(`/api/admin/offers/${offerId}/obsazeni`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -279,22 +319,53 @@ export function ObsazeniEditor({
         setChyba(data?.error || (en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.'));
         return;
       }
-      setRole(
-        ((data.obsazeni as NactenaRole[]) ?? []).map((r) => ({
-          id: r.id,
-          nazev: r.nazev,
-          vybranoAt: r.vybranoAt,
-          hlasy: r.hlasy.map((h) => ({
-            id: h.id,
-            jmeno: h.jmeno,
-            poznamka: h.poznamka,
-            ukazkaIds: h.ukazky.map((u) => u.id),
-            vybrano: h.vybrano,
-            doporuceny: h.doporuceny,
-            herecId: h.herecId,
-          })),
+      /*
+       * ODPOVĚĎ SE SPOJÍ S TÍM, CO SE NEPOSLALO (oprava 8. 12. 2026: „nemůžu
+       * přidat další hlas, hned mi to zmizí").
+       *
+       * Do teď odpověď nahradila celý seznam. Protože se ale prázdné řádky
+       * neposílají, vrátil se seznam bez nich a rozdělaný řádek z obrazovky
+       * zmizel - stejně tak hlas, do kterého se zrovna psalo jméno, když
+       * doběhlo ukládání vyvolané něčím jiným.
+       *
+       * Teď se jde po původním seznamu: co se poslalo, přebere čerstvá data
+       * ze serveru (ID, vybráno, doporučeno), co se neposlalo, zůstane tak,
+       * jak to člověk má před sebou.
+       */
+      const zeServeru = (data.obsazeni as NactenaRole[]) ?? [];
+      const naRoli = (r: NactenaRole): Role => ({
+        id: r.id,
+        nazev: r.nazev,
+        vybranoAt: r.vybranoAt,
+        hlasy: r.hlasy.map((h) => ({
+          id: h.id,
+          jmeno: h.jmeno,
+          poznamka: h.poznamka,
+          ukazkaIds: h.ukazky.map((u) => u.id),
+          vybrano: h.vybrano,
+          doporuceny: h.doporuceny,
+          herecId: h.herecId,
         })),
-      );
+      });
+
+      const spojene: Role[] = stav.map((puvodni, ri) => {
+        const poradi = poslane.findIndex((p) => p.role === ri);
+        const serverova = poradi >= 0 ? zeServeru[poradi] : undefined;
+        if (!serverova) return puvodni;
+
+        const srovnana = naRoli(serverova);
+        // Hlasy po jednom: poslaný si vezme svou odpověď, neposlaný zůstane.
+        const mapaHlasu = poslane[poradi].hlasy;
+        const hlasy = puvodni.hlasy.map((h, hi) => {
+          const kde = mapaHlasu.indexOf(hi);
+          return kde >= 0 && srovnana.hlasy[kde] ? srovnana.hlasy[kde] : h;
+        });
+        return { ...srovnana, hlasy };
+      });
+
+      setRole(spojene);
+      // Rozdělaný prázdný řádek není neuložená změna - uložené je všechno,
+      // co uložit šlo.
       setZmeneno(false);
     } catch {
       setChyba(en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.');
@@ -569,7 +640,11 @@ export function ObsazeniEditor({
                     <button
                       type="button"
                       disabled={locked}
-                      onClick={() => upravRoli(i, { hlasy: [...r.hlasy, { jmeno: '', ukazkaIds: [] }] })}
+                      /* Prázdný řádek se nikam neukládá (nemá co), takže se
+                         tu ani nezahajuje ukládání - viz pridejRadek. */
+                      onClick={() =>
+                        pridejRadek(role.map((x, ri) => (ri === i ? { ...x, hlasy: [...x.hlasy, { jmeno: '', ukazkaIds: [] }] } : x)))
+                      }
                       className="self-start text-sm font-heading text-brand-purple hover:underline disabled:opacity-50"
                     >
                       {en ? '+ Another voice for this role' : '+ Další hlas k téhle roli'}
@@ -590,11 +665,7 @@ export function ObsazeniEditor({
           <button
             type="button"
             disabled={locked}
-            onClick={() => {
-              const novy = [...role, { nazev: '', hlasy: [{ jmeno: '', ukazkaIds: [] }] }];
-              setRole(novy);
-              zmena(novy);
-            }}
+            onClick={() => pridejRadek([...role, { nazev: '', hlasy: [{ jmeno: '', ukazkaIds: [] }] }])}
             className="self-start font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
           >
             {en ? '+ Add a voice' : '+ Přidat hlas'}
