@@ -115,6 +115,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7al | 3. 12. | Hlášky rout dvou číselníků v administraci klíčem — `api/admin/licence/**` (druhy licence) a `api/admin/vzory-zprav/**` (vzory zpráv klientovi, včetně náhledu); sedmnáctá a osmnáctá agenda z `api/admin/**` | [x] |
 | 7am | 4. 12. | Hlášky rout Instagramu klíčem — `api/admin/instagram/**` (3 routy, 2 obrazovky) a k tomu důvody vyvěšení příběhu z `lib/instagramServer.ts` a `lib/pribehyServer.ts`, které chodily na obrazovku hotové česky; devatenáctá agenda z `api/admin/**` | [x] |
 | 7an | 5. 12. | Hlášky rout nastavení sloupců klíčem — `api/admin/column-labels` (společné názvy sloupců) a k nim `api/sloupce` (pořadí a skrytí po zařízeních), 2 routy a 1 obrazovka; dvacátá agenda z `api/admin/**` | [x] |
+| 7ao | 8. 12. | Hlášky rout technických parametrů, složek na Disku a dvou kousků Dokladů klíčem — `api/admin/technicke-parametry/**`, `api/admin/slozky/**`, `api/admin/doklady/prilohy-zip` a `api/admin/doklady/cenik` (6 rout, 4 obrazovky); u složek dostaly klíč i dvě věty ze `zod` schématu a název měsíce v ZIPu příloh se nově řídí jazykem čtenáře; 21.–23. agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3115,6 +3116,98 @@ Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`), aby s
 **Co zbývá v `api/admin/**`:** po sloupcích zůstává **49 českých hlášek**
 v `error: '…'` — největší kusy jsou technické parametry (5), doklady (5),
 složky na Disku (4) a vzory smluv (4). Dál po agendách, jedna za večer.
+
+### Dávka 7ao je HOTOVÁ (8. 12. 2026)
+
+**Tři malé agendy v jednom večeru** — každá sama by byla na deset minut, tak
+jdou spolu, jako licence a vzory zpráv v dávce 7al. Vzor pořád z dávky 7o
+(`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **6 rout, 4 obrazovky, 27 přepsaných
+míst a slovník +9 klíčů (6 619 → 6 628)**. `chybaApi.bezOpravneni` (3×),
+`chybaApi.neplatnaData` (3×), `chybaApi.ulozeniNezdariloS` (2×)
+a `chybaApi.neprihlaseno` už ve slovníku byly z dávek 7o–7an.
+
+**Routy a obrazovky:**
+
+- `admin/technicke-parametry` (POST) a `admin/technicke-parametry/[id]`
+  (PATCH, DELETE) — sady technických parametrů. Obrazovka je
+  `(admin)/admin/technicke-parametry/ParametryEditor.tsx`, dvě místa, kde se
+  čte chyba. Nové klíče `chybaApi.technickeParametryJenPovereny`,
+  `chybaApi.chybiNazevNeboDruh`, `chybaApi.sadaNenalezena`.
+- `admin/slozky` (POST) a `admin/slozky/[id]` (PATCH) — číselník složek na
+  Disku. Obrazovka `(admin)/admin/slozky/SlozkyManager.tsx`, dvě místa. Nový
+  klíč `chybaApi.zOdkazuNejdeVycistSlozka`.
+- `admin/doklady/prilohy-zip` (GET) — balík příloh dokladů za měsíc.
+  Obrazovka `(admin)/admin/doklady/StahnoutPrilohy.tsx`.
+- `admin/doklady/cenik` (GET) — ceník k vložení do dokladu. Hlášku nemá kdo
+  ukázat (`VyberZCeniku` při chybě jen nenabídne nic), klíč dostala pro
+  pořádek, aby v agendě nezůstal český zbytek.
+
+**VĚTY ZE `zod` SCHÉMATU DOSTALY KLÍČ — a je to nové.** Dávky 7ai, 7aj
+i 7an je nechávaly jít ven bez klíče s odůvodněním, že si je píše schéma,
+ne routa. U složek na Disku jsou ale ty dvě věty („Vyplňte název složky.",
+„Vyplňte odkaz na složku na Disku.") přesně to, na co uživatel narazí
+nejčastěji — prázdné políčko je běžnější než výpadek. Řešení je malé: ve
+schématu stojí místo věty KLÍČ a routa ho pošle dál, pokud začíná na
+`chybaApi.`:
+
+```ts
+const klic = parsed.error.issues[0]?.message ?? '';
+return odpovedChyby(klic.startsWith('chybaApi.') ? klic : 'chybaApi.neplatnaData', 400);
+```
+
+Český text se tím nemění — `odpovedChyby` ho vykreslí ze slovníku (pravidlo 1).
+Nové klíče `chybaApi.vyplnteNazevSlozky` a `chybaApi.vyplnteOdkazNaSlozku`.
+**Tohle je vzor pro zbytek `zod` hlášek**, kde na větě záleží; kde je to
+technická kontrola (délka názvu, prázdný `tableKey`), zůstává dosavadní
+rozhodnutí v platnosti.
+
+**NÁZEV MĚSÍCE V ZIPU PŘÍLOH SE ŘÍDÍ JAZYKEM ČTENÁŘE.** V routě stál český
+seznam měsíců natvrdo (`MESICE`), takže i anglická hláška „za ten měsíc nic
+není" mluvila o „září 2026" — chyba té třídy jako dávky 7m a 7n. Jazyk je
+tady k ruce z cookie, protože na routu chodí výhradně klik z prohlížeče,
+nikdy cron: `rozsahMesice()` proto dostala `jazyk` a název měsíce skládá
+`Intl.DateTimeFormat(kodJazyka(jazyk), { month: 'long', year: 'numeric' })`.
+Český tvar zůstává „září 2026", anglický je „September 2026".
+
+**Na ZIP se chodí odkazem i fetchem, takže věta odejde hotová** (vzor dávky
+7r): obrazovka se nejdřív zeptá `probe=1` fetchem, a když je co stahovat,
+pustí `window.location.href` — a tam by chybu neměl kdo přeložit, prohlížeč
+by ukázal holý JSON. Routa si proto bere `nactiJazyk()` a posílá
+`odpovedChybyVJazyce`. **Nově `odpovedChybyVJazyceS`** v `lib/chybyApi.ts`
+pro větu se značkou: `odpovedChybyVJazyce` a `odpovedChybyS` v jednom.
+Protože jazyk JE známý, smí být hodnota ve značce formátovaná podle jazyka
+(název měsíce) — to je rozdíl proti `odpovedChybyS` z dávky 7q, kde routa
+neví, kdo se ptá, a hodnoty tam musí být jazykově neutrální.
+
+**Co se NEDĚLALO (schválně):**
+
+1. **`admin/doklady/import-historie`** (4 české hlášky) — jednorázový přepis
+   dokladů z doby před portálem, pouští se rukou, v portálu na něj nevede
+   žádná obrazovka. Klíč by neměl kdo přečíst, takže hlášky zůstávají česky
+   jako dosud (stejná úvaha jako u rout v `api/cron/**`).
+2. **`Nová sada`** — název, který `ParametryEditor` posílá nové sadě do
+   databáze. Co je raz v databázi, jazyk už nezmění (stejná třída problému
+   jako názvy sloupců v dávce 7an a oznámení pod zvonkem u dávky 6);
+   anglicky píšící správce si sadu stejně hned přejmenuje.
+3. **`{zprava}` u pětistovky složek** — text výjimky z Node, tedy data
+   (pravidlo 4): jde na obrazovku, jak došel. Česká záloha „Neznámá chyba."
+   zůstává v routě.
+4. **`smaz()` v `ParametryEditor`** — mazání sady chybu vůbec neukazuje
+   (`if (res.ok)` a nic dál). Není to jazykový dluh, ale chybějící hláška;
+   vlastní úkol k dennímu světlu.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`), aby se
+`stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla čistá** (`git status`), jen s neverzovaným
+`_k-smazani/` z 24. 11., jak zůstalo po dávkách 7al–7an.
+
+**Co zbývá v `api/admin/**`:** po dnešku **46 českých hlášek** v `error: '…'`
+— největší kus jsou vzory smluv (7), pak vzor prezentace (3), přehled
+zvukařů (3), oznámení (3), prodleva notifikací (3) a zbytek dokladů (3, viz
+bod 1 výš). Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { extractDriveFolderId } from '@/lib/googleDrive';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 /**
  * Úprava a vypnutí složky na Disku (zadání 30. 9. 2026).
@@ -13,7 +14,7 @@ import { extractDriveFolderId } from '@/lib/googleDrive';
  * zapnout a nikdo nic nenastavuje znovu.
  */
 const schema = z.object({
-  nazev: z.string().trim().min(1, 'Vyplňte název složky.').max(80).optional(),
+  nazev: z.string().trim().min(1, 'chybaApi.vyplnteNazevSlozky').max(80).optional(),
   driveUrl: z.string().trim().min(10).max(500).optional(),
   popis: z.string().trim().max(200).nullable().optional(),
   poradi: z.number().int().optional(),
@@ -23,18 +24,16 @@ const schema = z.object({
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      const klic = parsed.error.issues[0]?.message ?? '';
+      return odpovedChyby(klic.startsWith('chybaApi.') ? klic : 'chybaApi.neplatnaData', 400);
     }
 
     if (parsed.data.driveUrl && !extractDriveFolderId(parsed.data.driveUrl)) {
-      return NextResponse.json(
-        { error: 'Z odkazu nejde vyčíst složka. Otevřete složku na Disku a zkopírujte adresu z řádku prohlížeče.' },
-        { status: 400 },
-      );
+      return odpovedChyby('chybaApi.zOdkazuNejdeVycistSlozka', 400);
     }
 
     const slozka = await prisma.diskovaSlozka.update({
@@ -52,6 +51,6 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   } catch (err) {
     console.error('PATCH /api/admin/slozky/[id] selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    return odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500);
   }
 }

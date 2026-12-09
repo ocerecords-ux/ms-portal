@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { kodJazyka, prelozitS, type Jazyk } from '@/lib/jazyk';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
@@ -35,10 +36,11 @@ export function StahnoutPrilohy({ druh }: { druh: 'vydaje' | 'faktury' }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
         setZprava(
-          data?.error ||
-            (druh === 'vydaje'
-              ? t('doklady.zadnaPrilohaZaMesic')
-              : t('doklady.zadnaFakturaZaMesic')),
+          hlaskaChyby(
+            data,
+            t,
+            druh === 'vydaje' ? t('doklady.zadnaPrilohaZaMesic') : t('doklady.zadnaFakturaZaMesic'),
+          ),
         );
         return;
       }

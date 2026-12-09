@@ -11,6 +11,7 @@ import {
   type SekceTech,
   type TechnickyProfilData,
 } from '@/lib/technickeParametry';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { VyberVOkne } from '@/app/(portal)/projekty/VyberVOkne';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
@@ -69,7 +70,7 @@ export function ParametryEditor({
         }),
       });
       const telo = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(telo.error || t('techparam.neulozeno'));
+      if (!res.ok) throw new Error(hlaskaChyby(telo, t, t('techparam.neulozeno')));
     } catch (err) {
       setChyba(err instanceof Error ? err.message : t('techparam.neulozeno'));
     } finally {
@@ -90,7 +91,7 @@ export function ParametryEditor({
         }),
       });
       const telo = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(telo.error || t('techparam.sadaNezalozena'));
+      if (!res.ok) throw new Error(hlaskaChyby(telo, t, t('techparam.sadaNezalozena')));
       setProfily((p) => [...p, { ...telo.profil, rozbaleno: true }]);
     } catch (err) {
       setChyba(err instanceof Error ? err.message : t('techparam.sadaNezalozena'));

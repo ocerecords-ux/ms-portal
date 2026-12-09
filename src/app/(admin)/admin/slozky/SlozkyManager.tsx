@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { AdminField } from '../NewCompanyForm';
 
@@ -47,7 +48,7 @@ export function SlozkyManager({ slozky }: { slozky: SlozkaRadek[] }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || t('slozky.nejdeUlozit'));
+        setChyba(hlaskaChyby(data, t, t('slozky.nejdeUlozit')));
         return;
       }
       setNazev('');
@@ -72,7 +73,7 @@ export function SlozkyManager({ slozky }: { slozky: SlozkaRadek[] }) {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setChyba(data?.error || t('slozky.nejdeUlozit'));
+        setChyba(hlaskaChyby(data, t, t('slozky.nejdeUlozit')));
         return;
       }
       router.refresh();

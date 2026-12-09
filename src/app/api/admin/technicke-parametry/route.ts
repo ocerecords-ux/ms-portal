@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { odpovedChyby } from '@/lib/chybyApi';
 import { ocistiSekce } from '@/lib/technickeParametry';
 import { nactiProfily, smiSpravovatParametry, zalozProfil } from '@/lib/technickeParametryServer';
 
@@ -29,10 +30,10 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   if (!(await smiSpravovatParametry())) {
-    return NextResponse.json({ error: 'Technické parametry smí měnit jen pověřený člověk.' }, { status: 403 });
+    return odpovedChyby('chybaApi.technickeParametryJenPovereny', 403);
   }
   const parsed = schema.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) return NextResponse.json({ error: 'Chybí název nebo druh.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.chybiNazevNeboDruh', 400);
 
   const profil = await zalozProfil({
     ...parsed.data,

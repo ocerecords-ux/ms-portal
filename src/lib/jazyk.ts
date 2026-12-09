@@ -13630,6 +13630,53 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Obnovení se nezdařilo ({zprava}).',
     en: 'The restore did not work ({zprava}).',
   },
+
+  /* Technicke parametry, slozky na Disku a dva kousky Dokladu - routy
+     `api/admin/technicke-parametry/**`, `api/admin/slozky/**`,
+     `api/admin/doklady/prilohy-zip` a `api/admin/doklady/cenik`
+     (davka 7ao, 8. 12. 2026). Dvacata prvni az dvacata treti agenda
+     z `api/admin/**`. U slozek dostaly klic i dve vety ze `zod` schematu:
+     schema si hlasku pise samo, takze v nem stoji KLIC a routa ho posle
+     dal - cesky text se tim nemeni, vykresli ho `odpovedChyby` ze slovniku
+     (jinak nez v davkach 7ai a 7aj, kde veta ze schematu odesla bez klice).
+     Terminy: sada = set, slozka na Disku = Drive folder, priloha
+     = attachment, mesic = month. */
+  'chybaApi.technickeParametryJenPovereny': {
+    cs: 'Technické parametry smí měnit jen pověřený člověk.',
+    en: 'Only an authorised person may change technical specifications.',
+  },
+  'chybaApi.chybiNazevNeboDruh': {
+    cs: 'Chybí název nebo druh.',
+    en: 'The name or the type is missing.',
+  },
+  'chybaApi.sadaNenalezena': {
+    cs: 'Sada nenalezena.',
+    en: 'The set was not found.',
+  },
+  'chybaApi.vyplnteNazevSlozky': {
+    cs: 'Vyplňte název složky.',
+    en: 'Please fill in the folder name.',
+  },
+  'chybaApi.vyplnteOdkazNaSlozku': {
+    cs: 'Vyplňte odkaz na složku na Disku.',
+    en: 'Please fill in the link to the folder on the Drive.',
+  },
+  'chybaApi.zOdkazuNejdeVycistSlozka': {
+    cs: 'Z odkazu nejde vyčíst složka. Otevřete složku na Disku a zkopírujte adresu z řádku prohlížeče.',
+    en: 'No folder can be read out of the link. Open the folder on the Drive and copy the address from the browser bar.',
+  },
+  'chybaApi.chybiMesicRRRRMM': {
+    cs: 'Chybí měsíc ve tvaru RRRR-MM.',
+    en: 'The month is missing — use the YYYY-MM format.',
+  },
+  'chybaApi.zadnaPrilohaVydajuZaMesicS': {
+    cs: 'Za {mesic} není u výdajů žádná příloha ke stažení.',
+    en: 'There is no expense attachment to download for {mesic}.',
+  },
+  'chybaApi.zadnaFakturaZaMesicS': {
+    cs: 'Za {mesic} nebyla vystavená žádná faktura.',
+    en: 'No invoice was issued for {mesic}.',
+  },
 };
 
 /**

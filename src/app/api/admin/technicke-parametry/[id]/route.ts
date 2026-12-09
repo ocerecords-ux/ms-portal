@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
+import { odpovedChyby } from '@/lib/chybyApi';
 import { ocistiSekce } from '@/lib/technickeParametry';
 import { smazProfil, smiSpravovatParametry, upravProfil } from '@/lib/technickeParametryServer';
 
@@ -19,22 +20,22 @@ const schema = z.object({
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   if (!(await smiSpravovatParametry())) {
-    return NextResponse.json({ error: 'Technické parametry smí měnit jen pověřený člověk.' }, { status: 403 });
+    return odpovedChyby('chybaApi.technickeParametryJenPovereny', 403);
   }
   const parsed = schema.safeParse(await req.json().catch(() => ({})));
-  if (!parsed.success) return NextResponse.json({ error: 'Neplatná data.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.neplatnaData', 400);
 
   const zmena = { ...parsed.data } as Record<string, unknown>;
   if (parsed.data.sekce !== undefined) zmena.sekce = ocistiSekce(parsed.data.sekce);
 
   const profil = await upravProfil(params.id, zmena);
-  if (!profil) return NextResponse.json({ error: 'Sada nenalezena.' }, { status: 404 });
+  if (!profil) return odpovedChyby('chybaApi.sadaNenalezena', 404);
   return NextResponse.json({ profil });
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: { id: string } }) {
   if (!(await smiSpravovatParametry())) {
-    return NextResponse.json({ error: 'Technické parametry smí měnit jen pověřený člověk.' }, { status: 403 });
+    return odpovedChyby('chybaApi.technickeParametryJenPovereny', 403);
   }
   await smazProfil(params.id);
   return NextResponse.json({ ok: true });

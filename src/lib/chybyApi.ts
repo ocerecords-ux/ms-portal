@@ -57,3 +57,22 @@ export type ChybaOdpovedi = {
 export function odpovedChybyVJazyce(jazyk: Jazyk, klic: string, status: number): NextResponse {
   return NextResponse.json({ error: prelozit(jazyk, klic), klic }, { status });
 }
+
+/**
+ * TOTÉŽ SE ZNAČKOU VE VĚTĚ (dávka 7ao, 8. 12. 2026).
+ *
+ * `odpovedChybyVJazyce` a `odpovedChybyS` v jednom - pro ZIP příloh dokladů,
+ * na který se chodí odkazem i fetchem. Protože je jazyk k ruce z cookie, smí
+ * se hodnota do značky formátovat PODLE JAZYKA (název měsíce): to je rozdíl
+ * proti `odpovedChybyS`, kde routa neví, kdo se ptá, a hodnoty tam proto musí
+ * být jazykově neutrální. Klíč i hodnoty jdou vedle věty dál, ať si s nimi
+ * poradí i obrazovka, která na routu sáhne fetchem.
+ */
+export function odpovedChybyVJazyceS(
+  jazyk: Jazyk,
+  klic: string,
+  hodnoty: Record<string, string | number>,
+  status: number,
+): NextResponse {
+  return NextResponse.json({ error: prelozitS(jazyk, klic, hodnoty), klic, hodnoty }, { status });
+}

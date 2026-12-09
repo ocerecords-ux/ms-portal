@@ -4,6 +4,9 @@ import { requireAdmin } from '@/lib/adminGuard';
 import { klicZAdresyUloziste, podepsanyOdkazNaPrilohu } from '@/lib/storage';
 import { pdfFaktury } from '@/lib/dokladNahledServer';
 import { hlavickyZipu, zipStream, type PolozkaZipu } from '@/lib/zip';
+import { kodJazyka, type Jazyk } from '@/lib/jazyk';
+import { nactiJazyk } from '@/lib/jazykServer';
+import { odpovedChybyVJazyce, odpovedChybyVJazyceS } from '@/lib/chybyApi';
 
 /**
  * PŘÍLOHY DOKLADŮ ZA MĚSÍC V JEDNOM ZIPU (zadání 16. 9. 2026: „potřebuji ještě
@@ -28,22 +31,25 @@ export const dynamic = 'force-dynamic';
 // Balík za měsíc může mít desítky souborů - výchozích 10 s nestačí.
 export const maxDuration = 300;
 
-const MESICE = [
-  'leden', 'únor', 'březen', 'duben', 'květen', 'červen',
-  'červenec', 'srpen', 'září', 'říjen', 'listopad', 'prosinec',
-];
-
-/** Rozsah měsíce v místním čase. `mesic` je YYYY-MM. */
-function rozsahMesice(mesic: string): { od: Date; do: Date; popis: string } | null {
+/**
+ * Rozsah měsíce v místním čase. `mesic` je YYYY-MM.
+ *
+ * NÁZEV MĚSÍCE SE ŘÍDÍ JAZYKEM ČTENÁŘE (dávka 7ao, 8. 12. 2026) - do té doby
+ * tu stál český seznam měsíců natvrdo, takže i anglická hláška o prázdném
+ * balíku mluvila o „září 2026". Jazyk je tady k ruce z cookie, protože na
+ * routu chodí výhradně klik z prohlížeče, nikdy cron.
+ */
+function rozsahMesice(mesic: string, jazyk: Jazyk): { od: Date; do: Date; popis: string } | null {
   const shoda = /^(\d{4})-(\d{2})$/.exec(mesic);
   if (!shoda) return null;
   const rok = Number(shoda[1]);
   const m = Number(shoda[2]);
   if (m < 1 || m > 12) return null;
+  const od = new Date(rok, m - 1, 1, 0, 0, 0, 0);
   return {
-    od: new Date(rok, m - 1, 1, 0, 0, 0, 0),
+    od,
     do: new Date(rok, m, 1, 0, 0, 0, 0),
-    popis: `${MESICE[m - 1]} ${rok}`,
+    popis: new Intl.DateTimeFormat(kodJazyka(jazyk), { month: 'long', year: 'numeric' }).format(od),
   };
 }
 
@@ -53,13 +59,18 @@ function bezpecny(text: string): string {
 }
 
 export async function GET(req: NextRequest) {
+  // JAZYK Z COOKIE (vzor dávky 7r). Na tuhle routu se chodí dvakrát: nejdřív
+  // fetchem s `probe=1`, pak odkazem v novém okně - a tam by chybu neměl kdo
+  // přeložit, prohlížeč by ukázal holý JSON. Věta proto odejde hotová a klíč
+  // jde vedle ní dál, ať si s ní poradí i ten probe.
+  const jazyk = nactiJazyk();
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChybyVJazyce(jazyk, 'chybaApi.bezOpravneni', 403);
 
   const druh = req.nextUrl.searchParams.get('druh') === 'faktury' ? 'faktury' : 'vydaje';
-  const rozsah = rozsahMesice(req.nextUrl.searchParams.get('mesic') ?? '');
+  const rozsah = rozsahMesice(req.nextUrl.searchParams.get('mesic') ?? '', jazyk);
   if (!rozsah) {
-    return NextResponse.json({ error: 'Chybí měsíc ve tvaru RRRR-MM.' }, { status: 400 });
+    return odpovedChybyVJazyce(jazyk, 'chybaApi.chybiMesicRRRRMM', 400);
   }
 
   const kdy = { gte: rozsah.od, lt: rozsah.do };
@@ -149,14 +160,11 @@ export async function GET(req: NextRequest) {
   }
 
   if (polozky.length === 0) {
-    return NextResponse.json(
-      {
-        error:
-          druh === 'vydaje'
-            ? `Za ${rozsah.popis} není u výdajů žádná příloha ke stažení.`
-            : `Za ${rozsah.popis} nebyla vystavená žádná faktura.`,
-      },
-      { status: 404 },
+    return odpovedChybyVJazyceS(
+      jazyk,
+      druh === 'vydaje' ? 'chybaApi.zadnaPrilohaVydajuZaMesicS' : 'chybaApi.zadnaFakturaZaMesicS',
+      { mesic: rozsah.popis },
+      404,
     );
   }
 
