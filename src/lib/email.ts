@@ -4943,3 +4943,92 @@ export async function sendDosloEmail(input: DosloInput) {
 
   return overOdeslani(vysledekPosty, 'sendDosloEmail');
 }
+
+/**
+ * ROZHODNUTÍ KLIENTA O CASTINGU (zadání 8. 12. 2026: „mělo by mi to zařvat
+ * ve zvonečku a dojít do mailu").
+ *
+ * Zvoneček o tom byl od 5. 12. 2026, mail ne - a „chci další hlasy" je pokyn
+ * k práci, ne informace: někdo musí vybrat a nahrát další ukázky. Takový
+ * pokyn nesmí čekat, až se někdo podívá do portálu.
+ *
+ * Texty jsou tady, ne ve slovníku: lib/jazykEmailu.ts si drží paralelní
+ * překladová dávka. Až doběhne, přestěhují se.
+ */
+export type CastingRozhodnutiInput = {
+  to: string;
+  /** Chce další hlasy (jinak casting potvrdil). */
+  dalsiHlasy: boolean;
+  nazev: string;
+  cislo: string;
+  firma?: string | null;
+  /** Kdo se podepsal, když se podepsal. */
+  kdo?: string | null;
+  /** Co je vybrané - jen u potvrzení. */
+  vybrani?: string[];
+  odkaz: string;
+};
+
+export async function sendCastingRozhodnutiEmail(input: CastingRozhodnutiInput) {
+  const transport = getTransport();
+  if (!transport) return { sent: false as const, reason: 'SMTP_NOT_CONFIGURED' };
+
+  const predmet = input.dalsiHlasy
+    ? `Klient chce další hlasy: ${input.nazev}`
+    : `Klient potvrdil casting: ${input.nazev}`;
+
+  const radky = [
+    input.dalsiHlasy
+      ? 'Klient si z nabídnutých hlasů nevybral a chce další.'
+      : 'Klient potvrdil casting.',
+    input.firma ? `Firma: ${input.firma}` : '',
+    `Nabídka: ${input.cislo}`,
+    input.kdo ? `Podepsal se: ${input.kdo}` : '',
+    !input.dalsiHlasy && input.vybrani?.length ? `Vybráno: ${input.vybrani.join(', ')}` : '',
+    '',
+    input.odkaz,
+  ].filter(Boolean);
+
+  const vysledekPosty = await transport.sendMail({
+    ...odesilatelMediaspace(),
+    to: input.to,
+    subject: predmet,
+    text: radky.join('\n'),
+    html: emailShell({
+      tag: 'Casting',
+      preheader: predmet,
+      body: `
+    <span class="badge">${input.dalsiHlasy ? 'Chce další hlasy' : 'Casting potvrzen'}</span>
+    <h2>${escapeHtml(input.nazev)}</h2>
+    <p>${
+      input.dalsiHlasy
+        ? 'Klient si z nabídnutých hlasů nevybral a chce další. Je potřeba mu je připravit.'
+        : 'Klient potvrdil casting.'
+    }</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="field-table">
+      ${
+        input.firma
+          ? `<tr><td class="label">Firma</td><td class="value">${escapeHtml(input.firma)}</td></tr>`
+          : ''
+      }
+      <tr><td class="label">Nabídka</td><td class="value">${escapeHtml(input.cislo)}</td></tr>
+      ${
+        input.kdo
+          ? `<tr><td class="label">Podepsal se</td><td class="value regular">${escapeHtml(input.kdo)}</td></tr>`
+          : ''
+      }
+      ${
+        !input.dalsiHlasy && input.vybrani?.length
+          ? `<tr><td class="label">Vybráno</td><td class="value">${escapeHtml(input.vybrani.join(', '))}</td></tr>`
+          : ''
+      }
+    </table>
+
+    <div class="cta-row">
+      <a href="${escapeHtml(input.odkaz)}" class="cta">Otevřít nabídku</a>
+    </div>`,
+    }),
+  });
+
+  return overOdeslani(vysledekPosty, 'sendCastingRozhodnutiEmail');
+}

@@ -2,12 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { notify } from '@/lib/notifications';
-import { propisVybraneDoProjektu } from '@/lib/obsazeniNabidkyServer';
+import { nactiObsazeni, propisVybraneDoProjektu } from '@/lib/obsazeniNabidkyServer';
+import { sendCastingRozhodnutiEmail } from '@/lib/email';
+import { zaznamenejMail } from '@/lib/notifications';
 
 /**
  * ROZHODNUTÍ O CASTINGU (zadání 5. 12. 2026: „ještě může nastat varianta, že
  * klient odsouhlasí cenu a nevybere hlas a naopak. Měla by tam být možnost
  * schválit hlas a nebo i žádný jsem nevybral").
+ *
+ * `ZADNY` se od 8. 12. 2026 jmenuje klientovi „Chci další hlasy" - je to
+ * pokyn, ne stížnost, a takhle je rovnou jasné, co se po nás chce. Uvnitř
+ * zůstává stejná hodnota, ať se nemusí přepisovat, co už je v databázi.
  *
  * ODDĚLENÉ OD CENY, SCHVÁLNĚ. Cenu klient odklepne tlačítkem u nabídky,
  * casting tímhle. Čekání na jedno nesmí držet druhé - „cena ok, hlasy ještě
@@ -28,6 +34,10 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'Neplatný požadavek.' }, { status: 400 });
 
+    /*
+     * JEN ODKAZ NA NABÍDKU. Přeposlaná stránka s hlasy (/hlasy/<token>) sem
+     * nechodí: klient agentury si casting neodklepává (8. 12. 2026).
+     */
     const offer = await prisma.offer.findUnique({
       where: { approvalToken: params.token },
       select: {
@@ -72,6 +82,8 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
         : { pridano: 0, bezUctu: [] as string[] };
 
     if (akce !== 'ZPET') {
+      // Zvoneček i mail - „chci další hlasy" je práce navíc a nesmí čekat,
+      // až se někdo podívá do portálu (zadání 8. 12. 2026).
       void zvonek({
         id: offer.id,
         nazev: offer.projectName || offer.subject || offer.number,
@@ -82,6 +94,18 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
         zadny: akce === 'ZADNY',
         kdo: jmeno || null,
         bezUctu: doProjektu.bezUctu,
+        // Do mailu patří i to, co je vybrané - jinak se musí klikat do portálu
+        // jen kvůli jednomu jménu (8. 12. 2026).
+        vybrani:
+          akce === 'POTVRDIT'
+            ? await nactiObsazeni(offer.id)
+                .then((role) =>
+                  role.flatMap((r) =>
+                    r.hlasy.filter((h) => h.vybrano).map((h) => (r.nazev.trim() ? `${r.nazev}: ${h.jmeno}` : h.jmeno)),
+                  ),
+                )
+                .catch(() => [])
+            : [],
       }).catch(() => undefined);
     }
 
@@ -93,11 +117,16 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
 }
 
 /**
- * ZVONEČEK O ROZHODNUTÍ. Stejný adresát jako u schválení nabídky: manažer
- * projektu, a když ho nabídka nemá, ten, kdo ji odeslal.
+ * ZVONEČEK A MAIL O ROZHODNUTÍ. Stejný adresát jako u schválení nabídky:
+ * manažer projektu, a když ho nabídka nemá, ten, kdo ji odeslal.
  *
- * „Žádný nesedí" je důležitější zpráva než potvrzení - znamená to připravit
- * jiné hlasy - proto je v titulku poznat na první pohled.
+ * „Chci další hlasy" je důležitější zpráva než potvrzení - znamená to
+ * připravit a nahrát další ukázky - proto je v titulku poznat na první
+ * pohled.
+ *
+ * MAIL AŽ OD 8. 12. 2026 („mělo by mi to zařvat ve zvonečku a dojít do
+ * mailu"). Samotný zvoneček stačí na zprávu, kterou si člověk přečte, až se
+ * podívá; tohle je ale pokyn k práci a ten musí dojít za člověkem.
  */
 async function zvonek(n: {
   id: string;
@@ -109,6 +138,8 @@ async function zvonek(n: {
   zadny: boolean;
   kdo: string | null;
   bezUctu: string[];
+  /** Jména vybraných hlasů - do mailu u potvrzení. */
+  vybrani: string[];
 }): Promise<void> {
   try {
     const meta = n.caflouProjectId
@@ -120,11 +151,11 @@ async function zvonek(n: {
     const prijemce = meta?.managerUserId || n.odeslalUserId;
     if (!prijemce) return;
 
-    await notify({
+    const upozorneni = await notify({
       userId: prijemce,
-      kind: n.zadny ? 'casting-zadny-hlas' : 'casting-potvrzen',
+      kind: n.zadny ? 'casting-dalsi-hlasy' : 'casting-potvrzen',
       title: n.zadny
-        ? `Klientovi nesedí žádný hlas: ${n.nazev}`
+        ? `Klient chce další hlasy: ${n.nazev}`
         : `Klient potvrdil casting: ${n.nazev}`,
       body: [
         n.firma,
@@ -136,6 +167,33 @@ async function zvonek(n: {
         .join(' · '),
       url: `/admin/doklady/nabidky/${n.id}`,
     });
+
+    /*
+     * MAIL ZA ZVONEČKEM. Nikdy nevyhazuje: rozhodnutí klienta je zapsané
+     * dávno před tímhle a neodeslaná zpráva ho nesmí shodit. Výsledek od
+     * pošty se zapisuje k upozornění, ať jde za měsíc dohledat, jestli mail
+     * opravdu odešel (viz lib/notifications.ts).
+     */
+    const adresa = await prisma.user
+      .findUnique({ where: { id: prijemce }, select: { email: true } })
+      .catch(() => null);
+    if (adresa?.email?.trim()) {
+      const zaklad = (process.env.NEXTAUTH_URL || 'https://www.msportal.cz').replace(/\/$/, '');
+      const vysledek = await sendCastingRozhodnutiEmail({
+        to: adresa.email.trim(),
+        dalsiHlasy: n.zadny,
+        nazev: n.nazev,
+        cislo: n.cislo,
+        firma: n.firma,
+        kdo: n.kdo,
+        vybrani: n.vybrani,
+        odkaz: `${zaklad}/admin/doklady/nabidky/${n.id}`,
+      }).catch((err: unknown) => {
+        console.error('Mail o rozhodnutí castingu selhal:', err);
+        return { sent: false as const, reason: err instanceof Error ? err.message : 'chyba odeslání' };
+      });
+      await zaznamenejMail(upozorneni, vysledek);
+    }
   } catch (err) {
     console.error('Zvonecek o rozhodnuti castingu selhal:', err);
   }

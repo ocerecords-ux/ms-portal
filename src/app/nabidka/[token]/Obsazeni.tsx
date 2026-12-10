@@ -60,15 +60,17 @@ export function Obsazeni({
   lzeVybirat: boolean;
   /** Kdy klient casting odklepl; prázdné = ještě nerozhodl. */
   rozhodnutoAt: string | null;
-  /** Odklepl, že mu žádný z nabídnutých hlasů nesedí. */
+  /** Odklepl, že si nevybral a chce další hlasy. */
   bezVyberu: boolean;
   /**
-   * STRÁNKA JEN S HLASY (6. 12. 2026: „když to pošlu na agenturu, tak on to
-   * může zkopírovat a poslat přímo na klienta, jde mi o ty hlasy jen").
+   * PŘEPOSLANÁ STRÁNKA JEN S HLASY (6. 12. 2026: „když to pošlu na agenturu,
+   * tak on to může zkopírovat a poslat přímo na klienta").
    *
-   * Tohle je ta přeposlaná podoba: jen poslech. Nic se nevybírá a není vidět
-   * ani to, co si zatím vybrala agentura - to je její věc, ne jejího
-   * klienta.
+   * Tohle je ta přeposlaná podoba: jen poslech. Klient agentury si tu nic
+   * neschvaluje (rozhodnuto 8. 12. 2026: „když to agentura posílá klientovi,
+   * tak by klient neměl nic schvalovat") - casting odklepává agentura, která
+   * je naším odběratelem. Není vidět ani to, co má zatím zaškrtnuté: to je
+   * její věc, ne jejího klienta.
    */
   jenPoslech?: boolean;
 }) {
@@ -325,8 +327,8 @@ export function Obsazeni({
         * možnost schválit hlas a nebo i žádný jsem nevybral").
         *
         * Vlastní tlačítka, oddělená od schválení ceny dole pod nabídkou.
-        * „Žádný mi nesedí" není totéž jako mlčet - je to pokyn poslat jiné
-        * hlasy, a proto má vlastní tlačítko.
+        * „Chci další hlasy" není totéž jako mlčet - je to pokyn připravit
+        * a nahrát další ukázky, a proto má vlastní tlačítko.
         */}
       {lzeVybirat && !jenPoslech && pocetHlasu > 0 && (
         <div className="border-t border-line pt-4 flex flex-wrap items-center gap-2">
@@ -335,8 +337,8 @@ export function Obsazeni({
               <span className="text-sm font-heading font-semibold text-ink">
                 {zadny
                   ? en
-                    ? 'You said none of these voices fits. We will send others.'
-                    : 'Dali jste vědět, že vám žádný z hlasů nesedí. Pošleme jiné.'
+                    ? 'You asked for more voices. We will send them.'
+                    : 'Dali jste vědět, že chcete další hlasy. Pošleme je.'
                   : en
                     ? `Casting confirmed — ${vybranych} ${vybranych === 1 ? 'voice' : 'voices'}.`
                     : `Casting potvrzen — ${vybranych} ${
@@ -375,7 +377,10 @@ export function Obsazeni({
                 disabled={pracuje !== null}
                 className="rounded-pill font-heading font-semibold text-sm px-4 py-2 cursor-pointer border border-line text-muted hover:text-ink hover:border-brand-purple transition-colors disabled:opacity-50"
               >
-                {en ? 'None of these fits' : 'Žádný mi nesedí'}
+                {/* „Chci další hlasy", ne „Žádný mi nesedí" (8. 12. 2026).
+                    Je to pokyn, ne stížnost - a takhle je i nám rovnou
+                    jasné, co se po nás chce. */}
+                {en ? 'Send me more voices' : 'Chci další hlasy'}
               </button>
               <span className="basis-full text-xs font-body text-muted">
                 {en

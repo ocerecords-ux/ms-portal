@@ -99,6 +99,9 @@ export async function nactiObsazeni(offerId: string): Promise<RoleVNabidce[]> {
           typSouboru: true,
           delka: true,
           stitky: true,
+          // Hotová křivka jde se stránkou (8. 12. 2026) - bez ní by prohlížeč
+          // stahoval celou ukázku jen proto, aby ji nakreslil.
+          peaks: true,
         },
       })
       .catch(() => []);

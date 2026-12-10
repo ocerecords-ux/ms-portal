@@ -5939,6 +5939,18 @@ model UkazkaNabidky {
   /// Stitky oddelene carkou (zena, muz, reklama, audiokniha) - jen na hledani.
   stitky String @default("")
 
+  /// SPOCITANA ZVUKOVA KRIVKA (oprava 8. 12. 2026: „strasne pomalu se
+  /// nacitaji ty hlasy").
+  ///
+  /// Krivku kresli prohlizec a aby ji spocital, musel stahnout a rozkodovat
+  /// CELOU ukazku - a to pokazde, kdyz nekdo stranku otevrel. Tri hlasy
+  /// znamenaly tri stazene mp3 jeste nez si klient cokoliv pustil.
+  ///
+  /// Pocita to porad prohlizec (na serveru neni Web Audio), ale jen jednou:
+  /// kdo ukazku otevre prvni, vysledek sem zapise a vsichni dalsi ho dostanou
+  /// se strankou. Je to odvozena vec - kdyz chybi, jen se spocita znovu.
+  peaks Json?
+
   /// Vyrazena ukazka se uz nenabizi, ale nemaze se - prezentace, ve kterych
   /// uz je, na ni odkazuji.
   aktivni Boolean @default(true)

@@ -87,6 +87,58 @@ function dnuPo(due: Date, ted: Date): number {
   return Math.max(0, Math.floor((ted.getTime() - due.getTime()) / 86_400_000));
 }
 
+/** Klienti projektů jedním dotazem - ne projekt po projektu. */
+async function klientiProjektu(
+  idProjektu: (string | null)[],
+): Promise<Map<string, { email: string | null; jmeno: string | null }>> {
+  const klienti = new Map<string, { email: string | null; jmeno: string | null }>();
+  const ids = Array.from(new Set(idProjektu.filter((id): id is string => Boolean(id))));
+  if (ids.length === 0) return klienti;
+  const meta = await prisma.projectMeta
+    .findMany({
+      where: { caflouProjectId: { in: ids } },
+      select: { caflouProjectId: true, klient: { select: { email: true, name: true } } },
+    })
+    .catch(() => []);
+  for (const m of meta) {
+    klienti.set(m.caflouProjectId, { email: m.klient?.email ?? null, jmeno: m.klient?.name ?? null });
+  }
+  return klienti;
+}
+
+/**
+ * KOMU BY UPOMÍNKA ŠLA - pro tlačítko „Poslat upomínku" u faktury
+ * (10. 12. 2026). Tlačítko to potřebuje vědět dopředu, aby šlo zešednout
+ * s důvodem, místo aby to člověk zjistil až z chyby po kliknutí.
+ *
+ * Stejné pořadí jako v `fakturyPoSplatnosti` a při odesílání faktury:
+ * kontakt firmy, a když ho firma nemá, klient projektu. Jen adresy, bez
+ * položek a součtů - tohle se ptá za celý seznam faktur.
+ */
+export async function prijemciUpominek(invoiceIds: string[]): Promise<Map<string, string | null>> {
+  const vysledek = new Map<string, string | null>();
+  if (invoiceIds.length === 0) return vysledek;
+
+  const faktury = await prisma.invoice
+    .findMany({
+      where: { id: { in: invoiceIds } },
+      select: {
+        id: true,
+        caflouProjectId: true,
+        company: { select: { contactEmail: true } },
+      },
+    })
+    .catch(() => []);
+
+  const klienti = await klientiProjektu(faktury.map((f) => f.caflouProjectId));
+  for (const f of faktury) {
+    const klient = f.caflouProjectId ? klienti.get(f.caflouProjectId) : undefined;
+    vysledek.set(f.id, f.company?.contactEmail?.trim() || klient?.email?.trim() || null);
+  }
+  for (const id of invoiceIds) if (!vysledek.has(id)) vysledek.set(id, null);
+  return vysledek;
+}
+
 export async function fakturyPoSplatnosti(): Promise<FakturaPoSplatnosti[]> {
   const ted = new Date();
   const faktury = await prisma.invoice
@@ -115,21 +167,7 @@ export async function fakturyPoSplatnosti(): Promise<FakturaPoSplatnosti[]> {
    * stejné pořadí jako při odeslání faktury (viz /api/admin/invoices/[id]/send).
    * Jedním dotazem pro celý seznam, ne projekt po projektu.
    */
-  const idProjektu = Array.from(
-    new Set(faktury.map((f) => f.caflouProjectId).filter((id): id is string => Boolean(id))),
-  );
-  const klienti = new Map<string, { email: string | null; jmeno: string | null }>();
-  if (idProjektu.length > 0) {
-    const meta = await prisma.projectMeta
-      .findMany({
-        where: { caflouProjectId: { in: idProjektu } },
-        select: { caflouProjectId: true, klient: { select: { email: true, name: true } } },
-      })
-      .catch(() => []);
-    for (const m of meta) {
-      klienti.set(m.caflouProjectId, { email: m.klient?.email ?? null, jmeno: m.klient?.name ?? null });
-    }
-  }
+  const klienti = await klientiProjektu(faktury.map((f) => f.caflouProjectId));
 
   return faktury.map((f) => {
     const klient = f.caflouProjectId ? klienti.get(f.caflouProjectId) : undefined;

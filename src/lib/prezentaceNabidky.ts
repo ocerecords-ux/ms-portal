@@ -167,6 +167,13 @@ export type UkazkaData = {
   typSouboru: string;
   delka: number;
   stitky: string;
+  /**
+   * SPOČÍTANÁ ZVUKOVÁ KŘIVKA (8. 12. 2026). Když je po ruce, přehrávač ji
+   * nakreslí rovnou a nahrávku stáhne, až když ji někdo pustí. Prázdno
+   * znamená „ještě ji nikdo nespočítal" - spočítá ji první prohlížeč, který
+   * ukázku otevře, a pošle ji zpátky.
+   */
+  peaks?: number[] | null;
 };
 
 /** Je to video? Pak se nevykresluje přehrávač se zvukovou křivkou, ale obraz. */

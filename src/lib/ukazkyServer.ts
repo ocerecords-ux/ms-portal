@@ -50,6 +50,8 @@ export function naData(r: {
   typSouboru: string;
   delka: number;
   stitky: string;
+  /** Spočítaná křivka, když už ji někdo spočítal - viz UkazkaData.peaks. */
+  peaks?: unknown;
 }): UkazkaData {
   return {
     id: r.id,
@@ -59,6 +61,11 @@ export function naData(r: {
     typSouboru: r.typSouboru,
     delka: r.delka,
     stitky: r.stitky,
+    // Z databáze chodí `Json`; bereme jen to, co opravdu vypadá jako křivka.
+    peaks:
+      Array.isArray(r.peaks) && r.peaks.every((x) => typeof x === 'number')
+        ? (r.peaks as number[])
+        : null,
   };
 }
 

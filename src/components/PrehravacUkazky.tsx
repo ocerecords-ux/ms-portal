@@ -24,6 +24,29 @@ import { prelozit, type Jazyk } from '@/lib/jazyk';
  * HRAJE VŽDY JEN JEDNA UKÁZKA. Dvě dema přes sebe nejde posoudit, takže
  * spuštění jedné zastaví ostatní - zařizuje to `onHraje` v rodiči.
  */
+/**
+ * Pošle spočítanou křivku portálu, ať ji příští návštěvník dostane hotovou
+ * (8. 12. 2026). Nikdy nevyhazuje: křivka je k dobru, ne podmínka, a kdo si
+ * zrovna poslouchá ukázku, se o neodeslaný obrázek starat nemá.
+ */
+async function posliKrivku(ws: unknown, id: string): Promise<void> {
+  try {
+    // Pár set sloupců stačí na obrázek široký přes celou obrazovku a je to
+    // zlomek toho, co by zabrala plná přesnost.
+    const exportPeaks = (ws as { exportPeaks?: (o?: unknown) => number[][] }).exportPeaks;
+    if (typeof exportPeaks !== 'function') return;
+    const vzorky = exportPeaks.call(ws, { maxLength: 800 })?.[0];
+    if (!Array.isArray(vzorky) || vzorky.length < 8) return;
+    await fetch(`/api/ukazky/${encodeURIComponent(id)}/krivka`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ peaks: vzorky.slice(0, 4000) }),
+    });
+  } catch {
+    /* Nevadí - spočítá se zase příště. */
+  }
+}
+
 export function Prehravac({
   ukazka,
   jazyk,
@@ -83,19 +106,35 @@ export function Prehravac({
       try {
         const WaveSurfer = (await import('wavesurfer.js')).default;
         if (zahozeno || !kresba.current || !zvuk.current) return;
+        /**
+         * HOTOVÁ KŘIVKA SE NEPOČÍTÁ ZNOVU (oprava 8. 12. 2026: „strašně
+         * pomalu se načítají ty hlasy").
+         *
+         * Spočítat křivku znamená stáhnout a rozkódovat CELOU ukázku. Dokud
+         * se výsledek nikam neukládal, dělal to každý prohlížeč při každém
+         * otevření stránky - u tří hlasů tři stažená mp3 ještě než si klient
+         * cokoliv pustil.
+         *
+         * Když křivku už někdo spočítal, přijde se stránkou a wavesurfer
+         * dostane rovnou ji (`peaks` + `duration`). Nahrávka se pak stahuje,
+         * teprve až ji někdo pustí.
+         *
+         * ADRESA JEN KDYŽ KŘIVKA CHYBÍ (6. 12. 2026: „ty waveformy už musí
+         * být načtené, když se dostanu na stránku"). Bez `url` si wavesurfer
+         * bere bajty z `<audio>`, a to v kompaktním řádku nic nestahuje,
+         * dokud se nezmáčkne přehrát - křivka by vznikla až po kliknutí.
+         */
+        const hotovaKrivka =
+          Array.isArray(ukazka.peaks) && ukazka.peaks.length > 0 && ukazka.delka > 0
+            ? ukazka.peaks
+            : null;
+
         const ws = WaveSurfer.create({
           container: kresba.current,
           media: zvuk.current,
-          /*
-           * ADRESA SE DÁVÁ WAVESURFERU ROVNOU (oprava 6. 12. 2026: „ty
-           * waveformy už musí být načtené, když se dostanu na stránku").
-           *
-           * Bez `url` si wavesurfer bere bajty z `<audio>` - a to
-           * v kompaktním řádku nic nestahuje, dokud se nezmáčkne přehrát.
-           * Křivka tak vznikla až po kliknutí, čili až ve chvíli, kdy už
-           * byla k ničemu. Takhle si soubor stáhne sám a nakreslí hned.
-           */
-          url: odkazNaUkazku(ukazka.id),
+          ...(hotovaKrivka
+            ? { peaks: [hotovaKrivka], duration: ukazka.delka }
+            : { url: odkazNaUkazku(ukazka.id) }),
           height: kompaktni ? 28 : 48,
           waveColor: 'rgba(123, 85, 255, 0.35)',
           progressColor: '#1FDF67',
@@ -106,7 +145,11 @@ export function Prehravac({
           normalize: true,
         });
         instance = ws;
-        ws.on('ready', () => setMaKrivku(true));
+        ws.on('ready', () => {
+          setMaKrivku(true);
+          // Spočítanou křivku si portál nechá, ať ji nikdo nepočítá znovu.
+          if (!hotovaKrivka) void posliKrivku(ws, ukazka.id);
+        });
         ws.on('error', () => setBezKrivky(true));
       } catch (err) {
         console.error('Křivku se nepodařilo vykreslit:', err);

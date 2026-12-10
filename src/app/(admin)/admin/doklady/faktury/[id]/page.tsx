@@ -4,7 +4,10 @@ import { jeCastFaktury } from '@/lib/fakturaCast';
 import { InvoiceEditor } from './InvoiceEditor';
 import { listProjectOptions } from '@/lib/projectOptions';
 import { nactiJazyk } from '@/lib/jazykServer';
-import { prelozit } from '@/lib/jazyk';
+import { prelozit, prelozitS } from '@/lib/jazyk';
+import { prijemciUpominek, stavyUpominek } from '@/lib/upominkyServer';
+import { kdyOdesla, kdyPujde, popisPoradi } from '@/lib/upominkaStav';
+import { PoslatUpominku } from '../PoslatUpominku';
 import { DrobeckyDokladu } from '@/components/DrobeckyDokladu';
 import { HlavickaProjektu } from '@/components/HlavickaProjektu';
 import { nactiKontextProjektu } from '@/lib/kontextProjektu';
@@ -44,6 +47,22 @@ export default async function InvoiceDetailPage({
      prislo z projektu; viz lib/kontextProjektu.ts. */
   const kontextProjektu = await nactiKontextProjektu(searchParams?.projekt, jazyk);
 
+  /**
+   * UPOMÍNKA U FAKTURY PO SPLATNOSTI (zadání 10. 12. 2026: „potřebuji mít
+   * možnost posílat upomínky i ručně nějakým tlačítkem" → „Chci to u faktury
+   * v Dokladech"). Proužek nad dokladem říká, co už odešlo a co půjde samo,
+   * a dává tlačítko poslat hned - ať se kvůli jednomu mailu nechodí na
+   * Doklady → Upomínky.
+   */
+  const poSplatnosti = Boolean(
+    invoice.status === 'SENT' && !invoice.paidAt && invoice.dueDate && invoice.dueDate < new Date(),
+  );
+  const stavUpominek = poSplatnosti ? (await stavyUpominek([invoice.id])).get(invoice.id) ?? null : null;
+  const komuUpominka = poSplatnosti
+    ? (await prijemciUpominek([invoice.id])).get(invoice.id) ?? null
+    : null;
+  const posledniUpominka = stavUpominek?.odeslane[0] ?? null;
+
   const companies = await prisma.company.findMany({
     where: { active: true },
     orderBy: { name: 'asc' },
@@ -82,6 +101,33 @@ export default async function InvoiceDetailPage({
         zProjektu={Boolean(searchParams?.projekt)}
         jazyk={jazyk}
       />
+
+      {poSplatnosti && (
+        <div className="bg-surface border border-line rounded-card px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
+          <div>
+            <p className="font-heading font-semibold text-danger text-sm m-0 uppercase tracking-wide">
+              {prelozit(jazyk, 'upominky.poSplatnosti')}
+            </p>
+            <p className="text-xs font-body text-muted m-0 mt-1">
+              {[
+                posledniUpominka
+                  ? prelozitS(jazyk, 'faktura.upominkaSla', {
+                      poradi: posledniUpominka.poradi,
+                      kdy: kdyOdesla(posledniUpominka.kdy, jazyk),
+                    })
+                  : null,
+                stavUpominek?.dalsi
+                  ? `${popisPoradi(stavUpominek.dalsi.poradi, jazyk)} ${kdyPujde(stavUpominek.dalsi, jazyk)}`
+                  : null,
+                komuUpominka ?? prelozit(jazyk, 'upominky.neniKomuPoslat'),
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </p>
+          </div>
+          <PoslatUpominku invoiceId={invoice.id} komu={komuUpominka} />
+        </div>
+      )}
 
       <InvoiceEditor
         issuerCompanyId={invoice.issuerCompanyId}

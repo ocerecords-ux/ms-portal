@@ -28,6 +28,10 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     const parsed = schema.safeParse(await req.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: 'Neplatný požadavek.' }, { status: 400 });
 
+    /*
+     * JEN ODKAZ NA NABÍDKU. Přeposlaná stránka s hlasy (/hlasy/<token>) sem
+     * nechodí: klient agentury si casting neodklepává (8. 12. 2026).
+     */
     const offer = await prisma.offer.findUnique({
       where: { approvalToken: params.token },
       select: {

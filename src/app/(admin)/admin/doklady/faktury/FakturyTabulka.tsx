@@ -19,6 +19,7 @@ import {
   type StavUpominky,
 } from '@/lib/upominkaStav';
 import { KalendarSplatnosti } from './KalendarSplatnosti';
+import { PoslatUpominku } from './PoslatUpominku';
 
 /**
  * Tabulka vydaných faktur, řaditelná kliknutím na název sloupce (zadání
@@ -55,6 +56,12 @@ export type FakturaRadek = {
    * (lib/upominkaStav.ts), tabulka to jen kreslí.
    */
   upominka: StavUpominky;
+  /**
+   * Komu by ruční upomínka šla (10. 12. 2026). Prázdno u faktury po
+   * splatnosti = není komu psát, tlačítko je zešedlé s důvodem. U faktury,
+   * která po splatnosti není, se neplní vůbec - tam tlačítko není.
+   */
+  komuUpominka?: string | null;
 };
 
 export function FakturyTabulka({
@@ -179,7 +186,9 @@ export function FakturyTabulka({
       trida: 'whitespace-nowrap',
       bunka: (r) => {
         const posledni = r.upominka.odeslane[0];
-        if (!r.upominka.dalsi && !posledni) return <span className="text-muted">—</span>;
+        if (!r.upominka.dalsi && !posledni && !r.poSplatnosti) {
+          return <span className="text-muted">—</span>;
+        }
         const sviti = upominkaNaSpadnuti(r.upominka);
         return (
           <span className="flex flex-col gap-0.5">
@@ -206,6 +215,12 @@ export function FakturyTabulka({
                   ? popisPoradi(r.upominka.dalsi.poradi, jazyk)
                   : ''}
             </span>
+            {/* RUČNÍ UPOMÍNKA (10. 12. 2026): u faktury po splatnosti rovnou
+                tady, ať se kvůli jednomu mailu nechodí na jinou obrazovku.
+                Jinde ne - routa posílá jen fakturám po splatnosti. */}
+            {r.poSplatnosti && (
+              <PoslatUpominku invoiceId={r.id} komu={r.komuUpominka} drobne />
+            )}
           </span>
         );
       },

@@ -10,7 +10,7 @@ import { neodeslaneFaktury } from '@/lib/neodeslaneFaktury';
 import { smiDoBanky } from '@/lib/bankaPristup';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { formatDatum, prelozit } from '@/lib/jazyk';
-import { stavyUpominek } from '@/lib/upominkyServer';
+import { prijemciUpominek, stavyUpominek } from '@/lib/upominkyServer';
 import { PRAZDNY_STAV_UPOMINKY } from '@/lib/upominkaStav';
 import { dostupneFirmy, filtrFirmy, vybranaFirma } from '@/lib/naseFirmyServer';
 import { getServerSession } from 'next-auth';
@@ -112,6 +112,17 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { t
    */
   const upominky = await stavyUpominek(invoices.map((i) => i.id));
 
+  /**
+   * KOMU BY ŠLA RUČNÍ UPOMÍNKA (10. 12. 2026) - jen u faktur po splatnosti,
+   * protože jen tam je ve sloupci Upomínka tlačítko. Na záložce uhrazených
+   * ani rozpracovaných se tak dotaz vůbec nepoloží.
+   */
+  const prijemciUpominekMapa = await prijemciUpominek(
+    invoices
+      .filter((i) => i.status === 'SENT' && i.dueDate && new Date(i.dueDate) < today)
+      .map((i) => i.id),
+  );
+
   /* Kalendar splatnosti je jen pro superadmina - viz nize u FakturyTabulka. */
   const jsemSuperadminTed = await jsemSuperadmin();
 
@@ -138,6 +149,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { t
       mena: invoice.currency,
       cast: invoice.interniCast ?? null,
       upominka: upominky.get(invoice.id) ?? PRAZDNY_STAV_UPOMINKY,
+      komuUpominka: prijemciUpominekMapa.get(invoice.id) ?? null,
     };
   });
 

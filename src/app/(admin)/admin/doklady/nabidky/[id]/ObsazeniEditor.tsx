@@ -412,7 +412,7 @@ export function ObsazeniEditor({
           : 'Ukládá se samo vteřinu po poslední změně. Vyber hlas a půjdou s ním všechny ukázky toho herce. Při dvou a víc hlasech si klient na stránce nabídky zaškrtne, které chce — a co zaškrtne, přibude mezi herce projektu. Roli (MUŽ 1, ŽENA…) vyplňuj, jen když rozepisuješ obsazení spotu.'}
       </p>
 
-      {/* ROZHODNUTÍ KLIENTA. „Žádný nesedí" je pokyn připravit jiné hlasy,
+      {/* ROZHODNUTÍ KLIENTA. „Chci další hlasy" je pokyn připravit další,
           tak ať to není schované mezi řádky (zadání 5. 12. 2026). */}
       {rozhodnuti?.at && (
         <p
@@ -424,8 +424,8 @@ export function ObsazeniEditor({
         >
           {rozhodnuti.bezVyberu
             ? en
-              ? 'The client says none of these voices fits — send different ones.'
-              : 'Klientovi nesedí žádný z nabídnutých hlasů — pošli jiné.'
+              ? 'The client asked for more voices — none of these fitted.'
+              : 'Klient chce další hlasy — z nabídnutých si nevybral.'
             : en
               ? 'The client confirmed the casting.'
               : 'Klient casting potvrdil.'}
