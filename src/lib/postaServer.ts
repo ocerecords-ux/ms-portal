@@ -355,9 +355,26 @@ function zakladDane(uctenka: PrectenaUctenka, sazba: number): number | null {
  * Přepisují se jen údaje, které model na dokladu opravdu našel; co u dokladu
  * zůstalo z mailu nebo co už účetní opravila, se nepřemazává prázdnem.
  */
+/**
+ * Co po přečtení u dokladu stojí. Formulář si tím přepíše pole na obrazovce -
+ * bez toho se vyčtené údaje uložily jen do databáze a obrazovka dál ukazovala
+ * prázdno (oprava 10. 12. 2026, viz route .../precti).
+ */
+export type VyctenePole = {
+  number: string | null;
+  supplierName: string | null;
+  description: string | null;
+  issueDate: string;
+  dueDate: string | null;
+  currency: string;
+  vatRate: number;
+  amountExVatMinor: number;
+  paymentMethod: string | null;
+};
+
 export async function prectiPrilohuDokladu(
   expenseId: string,
-): Promise<{ ok: boolean; chyba?: string }> {
+): Promise<{ ok: boolean; chyba?: string; vyctene?: VyctenePole }> {
   const doklad = await prisma.expense.findUnique({ where: { id: expenseId } }).catch(() => null);
   if (!doklad) return { ok: false, chyba: 'Doklad nenalezen.' };
   if (!doklad.attachmentUrl) return { ok: false, chyba: 'Doklad nemá přílohu.' };
@@ -416,7 +433,7 @@ export async function prectiPrilohuDokladu(
   const kurzDatum = kurz?.date ? new Date(`${kurz.date}T00:00:00.000Z`) : null;
   const kurzPlatny = Boolean(kurz && kurzDatum && !Number.isNaN(kurzDatum.getTime()));
 
-  await prisma.expense.update({
+  const po = await prisma.expense.update({
     where: { id: doklad.id },
     data: {
       navrhJson: JSON.stringify(u),
@@ -443,7 +460,21 @@ export async function prectiPrilohuDokladu(
         : {}),
     },
   });
-  return { ok: true };
+
+  return {
+    ok: true,
+    vyctene: {
+      number: po.number,
+      supplierName: po.supplierName,
+      description: po.description,
+      issueDate: po.issueDate.toISOString().slice(0, 10),
+      dueDate: po.dueDate ? po.dueDate.toISOString().slice(0, 10) : null,
+      currency: po.currency,
+      vatRate: po.vatRate,
+      amountExVatMinor: po.amountExVatMinor,
+      paymentMethod: po.paymentMethod,
+    },
+  };
 }
 
 /**

@@ -30,7 +30,18 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     if (!vysledek.ok) {
       return NextResponse.json({ error: 'cteni', hlaska: vysledek.chyba }, { status: 409 });
     }
-    return NextResponse.json({ ok: true });
+    /**
+     * VYČTENÉ ÚDAJE SE VRACEJÍ ZPÁTKY (oprava 10. 12. 2026: „proč to
+     * nenačetlo? Je to úplně jednoduchý doklad").
+     *
+     * Čtení údaje do databáze zapsalo správně, jenže formulář na obrazovce si
+     * je nepřevzal: `router.refresh()` překreslí pás nad dokladem, ale
+     * políčka drží hodnoty z chvíle, kdy se stránka otevřela. Nahoře tak
+     * svítilo „vyčteno s jistotou 97 %" a dole byla prázdná částka - a kdo
+     * pak dal Uložit, přepsal vyčtená čísla zpátky na prázdno. Proto jdou
+     * ven i tudy a obrazovka si jimi políčka rovnou přepíše.
+     */
+    return NextResponse.json({ ok: true, vyctene: vysledek.vyctene ?? null });
   } catch (err) {
     const hlaska = err instanceof Error ? err.message : 'neznámá chyba';
     console.error('Čtení přílohy dokladu spadlo:', hlaska);

@@ -54,6 +54,19 @@ type Expense = {
 /** Co model z prilohy vycetl - zajima nas jistota a pripadna chyba. */
 type Navrh = { jistota?: number | null; chyba?: string | null };
 
+/** Co vrátí čtení přílohy - tvar drží route .../precti (10. 12. 2026). */
+type Vyctene = {
+  number: string | null;
+  supplierName: string | null;
+  description: string | null;
+  issueDate: string;
+  dueDate: string | null;
+  currency: string;
+  vatRate: number;
+  amountExVatMinor: number;
+  paymentMethod: string | null;
+};
+
 function prectiNavrh(json: string | null): Navrh | null {
   if (!json) return null;
   try {
@@ -171,8 +184,16 @@ export function ExpenseEditor({
   const nezarazeny = expense.stav === 'NEZARAZENY';
 
   /**
-   * Přečte přílohu znovu a stránku načte s tím, co z ní model vyčetl. Co má
-   * rozepsané účetní, se tím zahodí, takže se to děje jen na její kliknutí.
+   * Přečte přílohu znovu a vyplní tím políčka. Co má rozepsané účetní, se tím
+   * zahodí, takže se to děje jen na její kliknutí.
+   *
+   * POLÍČKA SE PŘEPISUJÍ Z ODPOVĚDI (oprava 10. 12. 2026: „proč to nenačetlo?
+   * Je to úplně jednoduchý doklad"). Do té doby tu stál jen `router.refresh()`
+   * - ten překreslí pás nad dokladem, jenže `form` je stav, který vznikl při
+   * otevření stránky a novými daty se sám nepřepíše. Nahoře proto svítilo
+   * „vyčteno s jistotou 97 %" a dole zůstala prázdná částka a chybějící číslo
+   * faktury; kdo pak dal Uložit, poslal na server zpátky to prázdno a vyčtené
+   * údaje byly pryč. Teď čtení vrací i hodnoty a formulář si je vezme.
    */
   async function nactiZPrilohy() {
     setCte(true);
@@ -185,6 +206,23 @@ export function ExpenseEditor({
       const data = (await res?.json().catch(() => null)) as { hlaska?: string } | null;
       setError(t('vydaj.nacistZPrilohyChyba', { chyba: data?.hlaska ?? '' }));
       return;
+    }
+    const data = (await res.json().catch(() => null)) as { vyctene?: Vyctene | null } | null;
+    const v = data?.vyctene;
+    if (v) {
+      setForm((f) => ({
+        ...f,
+        number: v.number ?? '',
+        supplierName: v.supplierName ?? '',
+        description: v.description ?? '',
+        amount: minorToInput(v.amountExVatMinor),
+        vatRate: v.vatRate,
+        issueDate: v.issueDate,
+        dueDate: v.dueDate ?? '',
+        currency: v.currency as Currency,
+        paymentMethod: (v.paymentMethod ?? f.paymentMethod) as PaymentMethod,
+      }));
+      setSaved(false);
     }
     router.refresh();
   }
