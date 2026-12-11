@@ -97,6 +97,12 @@ export default async function OfferDetailPage({
           approvedAt: offer.approvedAt ? offer.approvedAt.toISOString() : null,
           approvedByName: offer.approvedByName,
           rejectedAt: offer.rejectedAt ? offer.rejectedAt.toISOString() : null,
+          // Změna po schválení (11. 12. 2026) - viz /api/admin/offers/[id].
+          zmenenoPoSchvaleniAt: offer.zmenenoPoSchvaleniAt
+            ? offer.zmenenoPoSchvaleniAt.toISOString()
+            : null,
+          drivSchvalenoAt: offer.drivSchvalenoAt ? offer.drivSchvalenoAt.toISOString() : null,
+          drivSchvalilKdo: offer.drivSchvalilKdo,
           caflouProjectId: offer.caflouProjectId ?? '',
           projectName: offer.projectName,
           jazyk: offer.jazyk,

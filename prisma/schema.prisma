@@ -2181,6 +2181,18 @@ model Offer {
   approvedByName String?     // kdo na strane klienta schvalil
   rejectedAt     DateTime?
 
+  /// ZMENA PO SCHVALENI (zadani 11. 12. 2026: „uprav to tak, at to muzu jeste
+  /// menit a projevi se to i u nej").
+  ///
+  /// Schvalena nabidka se do ted menit nedala vubec - server upravu odmitl.
+  /// Ted se menit da, jenze klient odsouhlasil jine zneni: proto schvaleni
+  /// pri zmene PADA, stav se vraci na Odeslana a klient schvaluje znovu.
+  /// Tady zustava, ze se to stalo, a kdo a kdy to mel schvalene predtim -
+  /// bez toho by po uprave vypadala nabidka, jako by schvalena nikdy nebyla.
+  zmenenoPoSchvaleniAt DateTime?
+  drivSchvalenoAt      DateTime?
+  drivSchvalilKdo      String?
+
   items   OfferItem[]
   /// Prezentace, ktere si z teto nabidky berou ceny (11. 10. 2026).
   prezentace PrezentaceNabidky[]

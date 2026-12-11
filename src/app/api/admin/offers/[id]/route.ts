@@ -53,11 +53,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     }
     const d = parsed.data;
 
-    const offer = await prisma.offer.findUnique({ where: { id: params.id }, select: { id: true, status: true } });
+    const offer = await prisma.offer.findUnique({
+      where: { id: params.id },
+      select: { id: true, status: true, approvedAt: true, approvedByName: true },
+    });
     if (!offer) return odpovedChyby('chybaApi.nabidkaNenalezena', 404);
-    if (offer.status === 'APPROVED') {
-      return odpovedChyby('chybaApi.schvalenouNabidkuNejdeMenit', 409);
-    }
 
     const data: Record<string, unknown> = {};
     if (d.issuerCompanyId !== undefined) data.issuerCompanyId = d.issuerCompanyId;
@@ -91,6 +91,30 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       }
     }
 
+    /**
+     * ZMĚNA SCHVÁLENÉ NABÍDKY SHODÍ SCHVÁLENÍ (zadání 11. 12. 2026: „uprav to
+     * tak, ať to můžu ještě měnit a projeví se to i u něj").
+     *
+     * Do teď server úpravu schválené nabídky odmítl a bylo to po všem. Teď
+     * měnit jde - jenže stránka pro klienta je živá, takže by se mu znění pod
+     * rukama přepsalo a u nabídky by dál stálo, že ji schválil. Odsouhlasil
+     * ale něco jiného. Proto schválení padá: stav se vrací na Odeslaná a
+     * klient schvaluje znovu. Kdo a kdy to měl schválené předtím, zůstává
+     * zapsané, ať je po úpravě poznat, že k tomu došlo.
+     *
+     * Hlídá se stav PŘED uložením, ne co přišlo v těle - editor posílá celý
+     * formulář a o schválení nic neví.
+     */
+    const padaSchvaleni = offer.status === 'APPROVED';
+    if (padaSchvaleni) {
+      data.status = 'SENT';
+      data.approvedAt = null;
+      data.approvedByName = null;
+      data.zmenenoPoSchvaleniAt = new Date();
+      data.drivSchvalenoAt = offer.approvedAt;
+      data.drivSchvalilKdo = offer.approvedByName;
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.offer.update({ where: { id: params.id }, data });
       if (d.items) {
@@ -111,7 +135,8 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       }
     });
 
-    return NextResponse.json({ ok: true });
+    // Editor podle toho řekne, že klient musí schválit znovu.
+    return NextResponse.json({ ok: true, schvaleniZruseno: padaSchvaleni });
   } catch (err) {
     console.error('PATCH /api/admin/offers/[id] selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';

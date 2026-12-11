@@ -94,6 +94,9 @@ export default async function NovaNabidkaPage({
         approvedAt: null,
         approvedByName: null,
         rejectedAt: null,
+        zmenenoPoSchvaleniAt: null,
+        drivSchvalenoAt: null,
+        drivSchvalilKdo: null,
         caflouProjectId: projekt?.caflouProjectId ?? '',
         projectName: projekt?.nazev ?? null,
         // Jazyk podle nasi firmy (19. 10. 2026) - viz IssuerCompany.defaultJazyk.

@@ -84,10 +84,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     .findUnique({ where: { id: params.id }, select: { id: true, status: true } })
     .catch(() => null);
   if (!nabidka) return odpovedChyby('chybaApi.dokladNenalezen', 404);
-  // Schválenou nabídkou se už nehýbe - stejně jako s jejími položkami.
-  if (nabidka.status === 'APPROVED') {
-    return NextResponse.json({ error: 'Schválenou nabídku už měnit nejde.' }, { status: 400 });
-  }
+  /**
+   * I U SCHVÁLENÉ NABÍDKY JDE CASTING MĚNIT (11. 12. 2026: „uprav to tak, ať
+   * to můžu ještě měnit a projeví se to i u něj"). Dřív to tu stálo na tvrdém
+   * zákazu - jenže schválená je CENA, a připravit klientovi další hlasy je
+   * jiné rozhodnutí; čekat kvůli tomu na novou nabídku nedává smysl.
+   * Schválení ceny tím nepadá, na to je úprava položek (viz ../route.ts).
+   */
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {

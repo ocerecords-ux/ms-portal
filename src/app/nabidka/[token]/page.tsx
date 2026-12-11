@@ -351,6 +351,28 @@ export default async function PublicOfferPage({ params }: { params: { token: str
         )}
         </div>
 
+        {/**
+          * NABÍDKA SE PO SCHVÁLENÍ ZMĚNILA (11. 12. 2026: „uprav to tak, ať to
+          * můžu ještě měnit a projeví se to i u něj").
+          *
+          * Stránka je živá, takže se klientovi znění přepíše pod rukama. Když
+          * už ji jednou odsouhlasil, musí se to dozvědět dřív, než bude
+          * schvalovat podruhé - jinak odklepne něco jiného, než si prohlížel.
+          * Schválení shodila úprava v portálu, viz /api/admin/offers/[id].
+          */}
+        {offer.zmenenoPoSchvaleniAt && offer.status !== 'APPROVED' && (
+          <div className="rounded-card border border-brand-purple/40 bg-tint px-5 py-4 mb-4">
+            <p className="font-heading font-semibold text-brand-purpleDark text-sm m-0">
+              {jazyk === 'en' ? 'The quote has been updated' : 'Nabídka byla upravena'}
+            </p>
+            <p className="text-sm font-body text-ink m-0 mt-1">
+              {jazyk === 'en'
+                ? `We changed the quote on ${formatDate(jazyk, offer.zmenenoPoSchvaleniAt)}, after it had been approved. Please go through it once more — what you see here is what counts.`
+                : `Nabídku jsme ${formatDate(jazyk, offer.zmenenoPoSchvaleniAt)} upravili, až po jejím schválení. Projděte si ji prosím ještě jednou — platí to, co vidíte tady.`}
+            </p>
+          </div>
+        )}
+
         <OfferApproval
           token={offer.approvalToken}
           status={offer.status}

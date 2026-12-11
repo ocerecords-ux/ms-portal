@@ -46,7 +46,18 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     if (parsed.data.action === 'approve') {
       await prisma.offer.update({
         where: { id: offer.id },
-        data: { status: 'APPROVED', approvedAt: now, approvedByName: parsed.data.name || null, rejectedAt: null },
+        data: {
+          status: 'APPROVED',
+          approvedAt: now,
+          approvedByName: parsed.data.name || null,
+          rejectedAt: null,
+          /**
+           * Nové schválení smaže upozornění, že se nabídka po tom minulém
+           * změnila (11. 12. 2026) - klient právě odsouhlasil to, co vidí,
+           * takže už není na co upozorňovat.
+           */
+          zmenenoPoSchvaleniAt: null,
+        },
       });
     } else {
       await prisma.offer.update({

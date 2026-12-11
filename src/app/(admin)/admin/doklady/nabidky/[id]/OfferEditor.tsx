@@ -74,6 +74,13 @@ type Offer = {
   approvedAt: string | null;
   approvedByName: string | null;
   rejectedAt: string | null;
+  /**
+   * Nabídka se po schválení změnila (11. 12. 2026) - schválení tím padlo
+   * a klient ji musí odklepnout znovu. Viz /api/admin/offers/[id].
+   */
+  zmenenoPoSchvaleniAt: string | null;
+  drivSchvalenoAt: string | null;
+  drivSchvalilKdo: string | null;
   caflouProjectId: string;
   projectName: string | null;
   jazyk: 'CS' | 'EN';
@@ -143,7 +150,18 @@ export function OfferEditor({
   const router = useRouter();
   const t = usePreklad();
   const jazyk = useJazyk();
-  const locked = offer.status === 'APPROVED';
+  const schvalena = offer.status === 'APPROVED';
+  /**
+   * SCHVÁLENÁ NABÍDKA UŽ SE NEZAMYKÁ (zadání 11. 12. 2026: „uprav to tak, ať
+   * to můžu ještě měnit a projeví se to i u něj").
+   *
+   * Dřív tu stálo `offer.status === 'APPROVED'` a schválená nabídka se dala
+   * opravit jen oklikou: nejdřív zrušit schválení, pak upravit. Teď se píše
+   * rovnou - a uložení samo shodí schválení zpátky na Odeslanou, protože
+   * klient odsouhlasil jiné znění (viz /api/admin/offers/[id]). Proměnná
+   * zůstává u polí, ať je vidět, co je dřív zavíralo.
+   */
+  const locked = false;
   /**
    * Neulozena nabidka - clovek klikl na "Nova nabidka" a rovnou vidi doklad
    * (zadani 10. 9. 2026: "dej pryc ten mezikrok"). Vznikne az tlacitkem
@@ -419,7 +437,18 @@ export function OfferEditor({
         router.refresh();
         return true;
       }
-      setInfo(t('nabidka.ulozeno'));
+      /**
+       * Když uložení shodilo schválení (11. 12. 2026), musí to být vidět hned
+       * - jinak by „Uloženo." zakrylo, že klient o nabídku přišel a čeká se
+       * na jeho nové odklepnutí.
+       */
+      setInfo(
+        data?.schvaleniZruseno
+          ? jazyk === 'en'
+            ? 'Saved. The approval was cancelled — the client has to approve the quote again on the same link.'
+            : 'Uloženo. Schválení padlo — klient musí nabídku na stejném odkazu schválit znovu.'
+          : t('nabidka.ulozeno'),
+      );
       router.refresh();
       return true;
     } catch {
@@ -625,6 +654,22 @@ export function OfferEditor({
               {t('nabidka.odeslanoKdy', { datum: formatDatumCas(jazyk, new Date(offer.sentAt)) })}
             </span>
           )}
+          {/* ZMĚNĚNO PO SCHVÁLENÍ (11. 12. 2026). Schválení tím padlo, takže
+              u nabídky musí být vidět, že ji klient JEDNOU schválenou měl
+              a čeká se na nové odklepnutí - jinak vypadá, jako by schválená
+              nikdy nebyla. Věty jsou zatím tady: lib/jazyk.ts má
+              rozpracovanou překladovou dávku, přesunou se, až doběhne. */}
+          {offer.zmenenoPoSchvaleniAt && !offer.approvedAt && (
+            <span className="text-xs font-body text-danger">
+              {jazyk === 'en'
+                ? `Changed on ${formatDatumCas(jazyk, new Date(offer.zmenenoPoSchvaleniAt))} after it had been approved${
+                    offer.drivSchvalilKdo ? ` by ${offer.drivSchvalilKdo}` : ''
+                  } — the client has to approve it again.`
+                : `Změněno ${formatDatumCas(jazyk, new Date(offer.zmenenoPoSchvaleniAt))} až po schválení${
+                    offer.drivSchvalilKdo ? ` (schválil ${offer.drivSchvalilKdo})` : ''
+                  } — klient musí schválit znovu.`}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -763,9 +808,15 @@ export function OfferEditor({
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,620px)] gap-5 items-start">
       <div className="flex flex-col gap-5 min-w-0">
 
-      {locked && (
+      {schvalena && (
         <div className="bg-okTint border border-line rounded-lg px-4 py-3 flex items-center justify-between gap-4 flex-wrap">
-          <p className="text-sm text-ink m-0">{t('nabidka.zamcenaPopis')}</p>
+          {/* Věta je zatím tady, ne ve slovníku: lib/jazyk.ts má rozpracovanou
+              překladovou dávku. Přesune se, až doběhne. */}
+          <p className="text-sm text-ink m-0">
+            {jazyk === 'en'
+              ? 'The client has approved this quote. You can still change it — saving a change cancels the approval, the quote goes back to Sent and the client has to approve it again on the same link.'
+              : 'Klient tuhle nabídku schválil. Měnit ji jde dál — uložením změny schválení padne, nabídka se vrátí mezi odeslané a klient ji na stejném odkazu schválí znovu.'}
+          </p>
           {/* Zpetne zruseni schvaleni (zadani 14. 9. 2026) - rucne se da
               kliknout vedle a bez teto cesty by zamcenou nabidku uz nikdo
               neopravil. */}
