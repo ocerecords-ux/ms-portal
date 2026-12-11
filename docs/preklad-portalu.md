@@ -116,6 +116,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7am | 4. 12. | Hlášky rout Instagramu klíčem — `api/admin/instagram/**` (3 routy, 2 obrazovky) a k tomu důvody vyvěšení příběhu z `lib/instagramServer.ts` a `lib/pribehyServer.ts`, které chodily na obrazovku hotové česky; devatenáctá agenda z `api/admin/**` | [x] |
 | 7an | 5. 12. | Hlášky rout nastavení sloupců klíčem — `api/admin/column-labels` (společné názvy sloupců) a k nim `api/sloupce` (pořadí a skrytí po zařízeních), 2 routy a 1 obrazovka; dvacátá agenda z `api/admin/**` | [x] |
 | 7ao | 8. 12. | Hlášky rout technických parametrů, složek na Disku a dvou kousků Dokladů klíčem — `api/admin/technicke-parametry/**`, `api/admin/slozky/**`, `api/admin/doklady/prilohy-zip` a `api/admin/doklady/cenik` (6 rout, 4 obrazovky); u složek dostaly klíč i dvě věty ze `zod` schématu a název měsíce v ZIPu příloh se nově řídí jazykem čtenáře; 21.–23. agenda z `api/admin/**` | [x] |
+| 7ap | 10. 12. (nasazeno 11. 12.) | Hlášky rout vzorů smluv a vzoru nabídkové prezentace klíčem — `api/admin/contract-templates/**` a `api/admin/vzor-prezentace` (3 routy, 1 obrazovka); u šablon dostala klíč i věta ze `zod` schématu; 24. a 25. agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3208,6 +3209,78 @@ Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`), aby s
 — největší kus jsou vzory smluv (7), pak vzor prezentace (3), přehled
 zvukařů (3), oznámení (3), prodleva notifikací (3) a zbytek dokladů (3, viz
 bod 1 výš). Dál po agendách, jedna za večer.
+
+### Dávka 7ap je HOTOVÁ (10. 12. 2026)
+
+**Dvě malé agendy v jednom večeru**, jako licence a vzory zpráv v dávce 7al.
+Vzor pořád z dávky 7o (`odpovedChyby(klíč, status)`), obrazovka čte chybu přes
+`hlaskaChyby(data, t, záloha)`. Rozsah: **3 routy, 1 obrazovka, 12 přepsaných
+míst a slovník +2 klíče (6 603 → 6 605)**. `chybaApi.bezOpravneni` (4×),
+`chybaApi.neplatnaData` (3×), `chybaApi.ulozeniNezdariloS` (2×),
+`chybaApi.smazaniNezdariloS` a `chybaApi.ulozeniNezdarilo` už ve slovníku byly
+z dávek 7o–7ao.
+
+**Routy a obrazovky:**
+
+- `admin/contract-templates` (POST) a `admin/contract-templates/[id]`
+  (PATCH, DELETE) — šablony smluv. Obrazovka je
+  `(admin)/admin/doklady/smlouvy/sablony/TemplateManager.tsx`; čte chybu na
+  jednom místě (`posli()` obsluhuje všechna tři volání), a čtla ji dosud jen
+  jako `data?.error` — teď přes `hlaskaChyby`. Nové klíče
+  `chybaApi.vyplnteNazevSablony` a `chybaApi.sablonaStejnehoNazvuExistuje`
+  („Šablona s tímhle názvem už existuje." — hláška, na kterou se u číselníku
+  narazí nejčastěji po prázdném políčku).
+- `admin/vzor-prezentace` (PUT) — vzor textů nabídkové prezentace.
+  `VzorPrezentaceEditor` chybu z routy nečte, ukazuje svou vlastní přeloženou
+  větu (`vzorPrezentace.neulozeno`), takže klíče tu jsou **pro pořádek**, aby
+  v agendě nezůstal český zbytek — stejná úvaha jako u `doklady/cenik`
+  v dávce 7ao. Nový klíč nebyl potřeba žádný.
+
+**Věta ze `zod` schématu dostala klíč** (vzor z dávky 7ao): „Vyplňte název
+šablony." je přesně ta hláška, na kterou uživatel narazí nejčastěji, takže ve
+schématu stojí `'chybaApi.vyplnteNazevSablony'` a routa ho pošle dál, pokud
+začíná na `chybaApi.`. Český text se tím nemění, vykreslí ho `odpovedChyby`
+ze slovníku (pravidlo 1). Schéma v `[id]/route.ts` zůstává bez hlášek —
+jsou tam jen technické hranice (`max`, `boolean`), tedy dosavadní rozhodnutí
+z dávek 7ai a 7aj.
+
+**Jedna česká věta se sjednotila:** `vzor-prezentace` posílala „Uložení se
+nepovedlo.", což je tatáž věta jako `chybaApi.ulozeniNezdarilo` („Uložení se
+nezdařilo.") jen jinými slovy. Dostala existující klíč, takže česky je teď
+„nezdařilo" — sjednocení termínů podle slovníčku, ne nová hláška.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`
+a `node_modules`), aby se `stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla čistá** (`git status`), jen s neverzovaným
+`_k-smazani/` z 24. 11., jak zůstalo po dávkách 7al–7ao.
+
+**Nasazeno ale bylo až 11. 12.** Večer 10. 12. se práce dopsala a ověřila,
+jenže do commitu už nedošlo — běh skončil dřív a změny zůstaly ležet
+v pracovní kopii. Odškrtnutá dávka v tabulce tedy den a půl nebyla
+v repozitáři. Našlo se to 11. 12. večer: typová kontrola se pustila znovu
+(zase prázdný diff proti známým hláškám), diff se pročetl celý a dávka se
+commitla a nasadila beze změn. Mezitím 11. 12. ráno přišly do administrace
+tři cizí commity (ruční upomínka, vyčtené údaje do výdaje, změna schválené
+nabídky), žádný ale nešel do souborů dávky, takže se nic neslučovalo.
+
+**Poučení pro další dávky:** odškrtnutí v tabulce říká „přeloženo
+a ověřeno", ne „nasazeno" — nasazení potvrzuje až datum v druhém sloupci.
+Než večer začne nová dávka, stojí za to kouknout na `git status`: ležící
+změny znamenají, že předchozí večer nedošel do konce.
+
+**Co zbývá v `api/admin/**`:** měřeno příkazem z dávky 7aa **55 českých
+hlášek** (před dávkou 67). Číslo je VYŠŠÍ než 46 z dávky 7ao, a ne proto, že
+by se něco vrátilo: mezi 8. a 10. 12. přišly do administrace nové funkce
+(ruční upomínka u faktury, vyčtené údaje do formuláře výdaje, bonusy)
+a každá si přinesla pár českých hlášek. Nové obrazovky tedy přibývají
+rychleji, než je dávky dojídají — za úvahu stojí přidat hlášku s klíčem
+rovnou do zvyku při psaní nové routy, ať tahle fronta neroste.
+Největší zbylé kusy: přehled zvukařů (3), oznámení (3), prodleva
+notifikací (3), zbytek dokladů (3 — `import-historie`, schválně bez klíče),
+procesy z parametrů (2), pošta (2), obsazení u nabídky (2), nastavení
+rozpočtů (2) a příručka Bruna (2). Dál po agendách, jedna za večer.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

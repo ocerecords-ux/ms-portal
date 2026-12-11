@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AddButton } from '@/components/AddButton';
 import { CONTRACT_PLACEHOLDERS } from '@/lib/contracts';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 type Template = { id: string; name: string; body: string; active: boolean };
 
@@ -39,7 +40,7 @@ export function TemplateManager({ templates }: { templates: Template[] }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || t('smlouva.ulozeniSelhalo'));
+        setError(hlaskaChyby(data, t, t('smlouva.ulozeniSelhalo')));
         return null;
       }
       router.refresh();

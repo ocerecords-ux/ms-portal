@@ -13677,6 +13677,22 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Za {mesic} nebyla vystavená žádná faktura.',
     en: 'No invoice was issued for {mesic}.',
   },
+
+  /* Vzory smluv a vzor nabidkove prezentace - routy
+     `api/admin/contract-templates/**` a `api/admin/vzor-prezentace`
+     (davka 7ap, 10. 12. 2026). Dvacata ctvrta a dvacata pata agenda
+     z `api/admin/**`. Veta ze `zod` schematu dostala klic podle vzoru
+     z davky 7ao (prazdne policko je to nejcastejsi), hlaska o uz
+     obsazenem nazvu je nova. Terminy: sablona smlouvy = contract
+     template (shodne s `smlouva.sablonySmluv`). */
+  'chybaApi.vyplnteNazevSablony': {
+    cs: 'Vyplňte název šablony.',
+    en: 'Please fill in the template name.',
+  },
+  'chybaApi.sablonaStejnehoNazvuExistuje': {
+    cs: 'Šablona s tímhle názvem už existuje.',
+    en: 'A template with this name already exists.',
+  },
 };
 
 /**
