@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { computeBudget, type BudgetSettingsValues } from '@/lib/budget';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { kodJazyka } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /** Kolik normostran má ukázková audiokniha vedle formuláře. */
 const PRIKLAD_NS = 260;
@@ -43,7 +44,7 @@ export function BudgetSettingsForm({ initial }: { initial: BudgetSettingsValues 
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || t('cenik.ulozeniSelhalo'));
+        setError(hlaskaChyby(data, t, t('cenik.ulozeniSelhalo')));
         return;
       }
       setSaved(true);

@@ -3,8 +3,14 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { DEFAULT_BUDGET_SETTINGS } from '@/lib/budget';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 
 // Parametry vypoctu rozpoctu (zadani 6. 9. 2026) - jediny radek v databazi.
+/**
+ * HLASKY CHODI KLICEM (davka 7aq, 14. 12. 2026) - vzor z davky 7o. Schema ma
+ * jen technicke hranice (`min`, `max`), tedy zadnou vlastni vetu: zustava bez
+ * klice jako v davkach 7ai a 7aj a routa posle `chybaApi.neplatnaData`.
+ */
 const schema = z.object({
   pagesPerSession: z.coerce.number().int().min(1).max(500),
   sessionHours: z.coerce.number().int().min(1).max(24),
@@ -16,11 +22,12 @@ const schema = z.object({
 export async function PATCH(req: NextRequest) {
   try {
     const session = await requireAdmin();
-    if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+    if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+      const klic = parsed.error.issues[0]?.message ?? '';
+      return odpovedChyby(klic.startsWith('chybaApi.') ? klic : 'chybaApi.neplatnaData', 400);
     }
 
     const saved = await prisma.budgetSettings.upsert({
@@ -32,6 +39,6 @@ export async function PATCH(req: NextRequest) {
   } catch (err) {
     console.error('PATCH /api/admin/budget-settings selhalo:', err);
     const message = err instanceof Error ? err.message : 'Neznámá chyba.';
-    return NextResponse.json({ error: `Uložení se nezdařilo (${message}).` }, { status: 500 });
+    return odpovedChybyS('chybaApi.ulozeniNezdariloS', { zprava: message }, 500);
   }
 }

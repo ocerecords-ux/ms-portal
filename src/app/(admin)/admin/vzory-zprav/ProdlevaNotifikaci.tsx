@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * Prodleva zpráv klientovi po změně stavu (zadání 22. 9. 2026: „z bezpečnostních
@@ -30,9 +31,14 @@ export function ProdlevaNotifikaci({ pocatecni, max }: { pocatecni: number; max:
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ sekund }),
       });
-      const data = (await res.json().catch(() => ({}))) as { sekund?: number; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        sekund?: number;
+        error?: string;
+        klic?: string;
+        hodnoty?: Record<string, string | number>;
+      };
       if (!res.ok) {
-        setChyba(data.error || t('firma.ulozeniNezdarilo'));
+        setChyba(hlaskaChyby(data, t, t('firma.ulozeniNezdarilo')));
         return;
       }
       setUlozeno(data.sekund ?? sekund);

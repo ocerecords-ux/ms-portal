@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { VyberPole } from '@/components/VyberPole';
 import { zmenNahled } from './NahledMailu';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 type Nastaveni = {
   den: number;
@@ -81,7 +82,7 @@ export function NastaveniPrehledu({
         body: JSON.stringify({ ...n, poznamka: n.poznamka.trim() || null }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error || t('zvukari.nastaveniNeulozeno'));
+      if (!res.ok) throw new Error(hlaskaChyby(data, t, t('zvukari.nastaveniNeulozeno')));
       setZprava({ ok: true, text: t('zvukari.ulozeno') });
       router.refresh();
     } catch (e) {

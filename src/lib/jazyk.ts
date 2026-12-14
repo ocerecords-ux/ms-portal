@@ -12728,6 +12728,8 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'Sending did not work ({zprava}).',
   },
   'chybaApi.neplatnyPozadavek': { cs: 'Neplatný požadavek.', en: 'Invalid request.' },
+  'chybaApi.neznamaZprava': { cs: 'Neznámá zpráva.', en: 'Unknown message.' },
+  'chybaApi.neplatneNastaveni': { cs: 'Neplatné nastavení.', en: 'Invalid settings.' },
   'chybaApi.nabidkaUzSchvalena': {
     cs: 'Tahle nabídka už je schválená.',
     en: 'This quote has already been approved.',

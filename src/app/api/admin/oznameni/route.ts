@@ -3,9 +3,15 @@ import { z } from 'zod';
 import { requireAdmin } from '@/lib/adminGuard';
 import { KLICE_OZNAMENI, type KlicOznameni } from '@/lib/oznameni';
 import { nactiZapnuti, nactiZneni, nastavZapnuti, nastavZneni } from '@/lib/oznameniServer';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /** Zapnutí a vypnutí automatických zpráv portálu (zadání 15. 9. 2026). */
 export const dynamic = 'force-dynamic';
+
+/**
+ * HLÁŠKY CHODÍ KLÍČEM (dávka 7aq, 14. 12. 2026) - vzor z dávky 7o: vedle
+ * české věty jde ven KLÍČ a obrazovka (`ZpravyPanel`) si text přeloží sama.
+ */
 
 const schema = z.object({
   klic: z.string().trim().min(1),
@@ -18,12 +24,12 @@ const schema = z.object({
 
 export async function PUT(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Neplatný požadavek.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.neplatnyPozadavek', 400);
   if (!KLICE_OZNAMENI.includes(parsed.data.klic as KlicOznameni)) {
-    return NextResponse.json({ error: 'Neznámá zpráva.' }, { status: 400 });
+    return odpovedChyby('chybaApi.neznamaZprava', 400);
   }
 
   const kdo = session.user.name || session.user.email || null;

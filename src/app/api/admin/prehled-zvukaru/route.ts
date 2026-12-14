@@ -3,10 +3,15 @@ import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
 import { nastavZapnuti } from '@/lib/oznameniServer';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * Nastavení měsíčního přehledu zvukařům - kdy odchází a co v něm je
  * (zadání 21. 9. 2026). Vypínač celé zprávy je sdílený se Zprávami portálu.
+ *
+ * HLÁŠKY CHODÍ KLÍČEM (dávka 7aq, 14. 12. 2026). Věta o neuloženém nastavení
+ * je tatáž, kterou si obrazovka drží jako záložní, takže jde ven jejím klíčem
+ * `zvukari.nastaveniNeulozeno` - ve slovníku má jediné místo.
  */
 const schema = z.object({
   den: z.number().int().min(1).max(28),
@@ -20,10 +25,10 @@ const schema = z.object({
 
 export async function PATCH(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Neplatné nastavení.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.neplatneNastaveni', 400);
   const d = parsed.data;
   const kdo = session.user?.name || session.user?.email || null;
 
@@ -46,6 +51,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('Uložení nastavení přehledu zvukařům selhalo:', err);
-    return NextResponse.json({ error: 'Nastavení se nepodařilo uložit.' }, { status: 500 });
+    return odpovedChyby('zvukari.nastaveniNeulozeno', 500);
   }
 }

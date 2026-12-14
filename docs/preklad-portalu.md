@@ -117,6 +117,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7an | 5. 12. | Hlášky rout nastavení sloupců klíčem — `api/admin/column-labels` (společné názvy sloupců) a k nim `api/sloupce` (pořadí a skrytí po zařízeních), 2 routy a 1 obrazovka; dvacátá agenda z `api/admin/**` | [x] |
 | 7ao | 8. 12. | Hlášky rout technických parametrů, složek na Disku a dvou kousků Dokladů klíčem — `api/admin/technicke-parametry/**`, `api/admin/slozky/**`, `api/admin/doklady/prilohy-zip` a `api/admin/doklady/cenik` (6 rout, 4 obrazovky); u složek dostaly klíč i dvě věty ze `zod` schématu a název měsíce v ZIPu příloh se nově řídí jazykem čtenáře; 21.–23. agenda z `api/admin/**` | [x] |
 | 7ap | 10. 12. (nasazeno 11. 12.) | Hlášky rout vzorů smluv a vzoru nabídkové prezentace klíčem — `api/admin/contract-templates/**` a `api/admin/vzor-prezentace` (3 routy, 1 obrazovka); u šablon dostala klíč i věta ze `zod` schématu; 24. a 25. agenda z `api/admin/**` | [x] |
+| 7aq | 14. 12. | Hlášky rout nastavení klíčem — `api/admin/oznameni`, `api/admin/notifikace-prodleva`, `api/admin/prehled-zvukaru` a `api/admin/budget-settings` (5 rout, 4 obrazovky); dvě věty se sjednotily pod klíč, který už obrazovka měla; 26.–29. agenda z `api/admin/**` | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3281,6 +3282,75 @@ Největší zbylé kusy: přehled zvukařů (3), oznámení (3), prodleva
 notifikací (3), zbytek dokladů (3 — `import-historie`, schválně bez klíče),
 procesy z parametrů (2), pošta (2), obsazení u nabídky (2), nastavení
 rozpočtů (2) a příručka Bruna (2). Dál po agendách, jedna za večer.
+
+### Dávka 7aq je HOTOVÁ (14. 12. 2026)
+
+**Čtyři nastavení, která si administrace ukládá sama.** V tabulce nezůstala
+žádná nezaškrtnutá dávka (dávka 6 je schválně z poloviny), ale měření z dávky
+7ap ukázalo, co v `api/admin/**` pořád mluví česky — vzato tedy po agendách
+dál, jak je zvykem od dávky 7s. Vzor je pořád z dávky 7o
+(`odpovedChyby(klíč, status)`, věta se značkou přes `odpovedChybyS`), obrazovka
+čte chybu přes `hlaskaChyby(data, t, záloha)`. Rozsah: **5 rout, 4 obrazovky,
+12 přepsaných míst a slovník +2 klíče (6 605 → 6 607)**.
+
+**Routy a obrazovky:**
+
+- `admin/oznameni` (PUT) — zapnutí a znění automatických zpráv portálu.
+  Obrazovka `(admin)/admin/zpravy-portalu/ZpravyPanel.tsx` čte chybu na dvou
+  místech (uložení znění a přepínač). Nový klíč `chybaApi.neznamaZprava`;
+  „Neplatný požadavek." dostala existující `chybaApi.neplatnyPozadavek`.
+- `admin/notifikace-prodleva` (GET, PUT) — prodleva zpráv klientovi po změně
+  stavu. Obrazovka `(admin)/admin/vzory-zprav/ProdlevaNotifikaci.tsx`.
+- `admin/prehled-zvukaru` (PATCH) — nastavení měsíčního přehledu zvukařům.
+  Obrazovka `(portal)/prehledy/zvukari/NastaveniPrehledu.tsx` chybu vyhazuje
+  jako `Error`, takže `hlaskaChyby` stojí uvnitř `throw`. Nový klíč
+  `chybaApi.neplatneNastaveni`.
+- `admin/budget-settings` (PATCH) — parametry výpočtu rozpočtu. Obrazovka
+  `(admin)/admin/ceniky/BudgetSettingsForm.tsx`. Žádný nový klíč nebyl
+  potřeba: `chybaApi.bezOpravneni`, `chybaApi.neplatnaData`
+  a `chybaApi.ulozeniNezdariloS` už ve slovníku byly z dávek 7o–7ap.
+
+**Dvě věty šly ven klíčem, který obrazovka už měla.** Routa nemusí mít klíč
+v `chybaApi.*` — stejně jako `vzoryNat.neulozeno` v dávce 7ak nebo `nahled.*`
+v dávce 7p. Když obrazovka tutéž větu už má jako svou záložní, zakládat ji
+ve slovníku podruhé by znamenalo dvě místa pro jednu hlášku:
+
+- `notifikace-prodleva` posílala „Prodleva musí být celé číslo 0–60 s.",
+  což je tatáž věta, kterou si formulář hlídá sám jako `prodleva.rozsah`
+  („Zadejte celé číslo od 0 do {max}."). Česky se tím hláška z routy mění —
+  je to sjednocení termínů podle slovníčku, ne nová věta. Číslo do značky je
+  jazykově neutrální, takže stačí `odpovedChybyS` (dávka 7q).
+- `prehled-zvukaru` posílala „Nastavení se nepodařilo uložit." — doslova
+  `zvukari.nastaveniNeulozeno`, kterou si obrazovka drží jako zálohu. Česky
+  se nemění nic.
+
+**Schéma `budget-settings` zůstává bez klíče** — jsou v něm jen technické
+hranice (`min`, `max`, `coerce`), žádná vlastní česká věta, takže platí
+rozhodnutí z dávek 7ai a 7aj: routa pošle `chybaApi.neplatnaData`, a kdyby
+někdo do schématu hlášku dopsal, pozná se podle předpony `chybaApi.`
+a projde dál (vzor z dávky 7ao).
+
+**Co se NEDĚLALO:** `ZpravyPanel` sahá i na `api/cron/mesicni-prehled`
+(ruční rozeslání přehledu) — to je routa v `api/cron/**`, ne v administraci,
+a přijde na řadu s vlastní agendou. Místo v obrazovce je připravené: až
+routa klíč pošle, `hlaskaChyby` si s ním poradí.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`,
+`node_modules` a `stubs`), aby se `stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla před dávkou čistá** (`git status`), jen s neverzovaným
+`_k-smazani/` a `_to_delete/` — nic po předchozím večeru neleželo, poučení
+z dávky 7ap tedy sedí.
+
+**Co zbývá v `api/admin/**`:** měřeno příkazem z dávky 7aa **42 českých
+hlášek** (před dávkou 54). Největší zbylé kusy: zbytek dokladů (4 —
+`import-historie` schválně bez klíče), uživatelé (3), nabídky (3), faktury
+(3), výdaje (3), smlouvy (3) a příručka Bruna (3) — u pěti agend jde
+o hlášky NOVÝCH funkcí, které přibyly po tom, co agendu dávka přeložila
+(ruční upomínka, vyčtené údaje do výdaje, bonusy). Platí tedy poznámka
+z dávky 7ap: stojí za to psát hlášku s klíčem rovnou při psaní nové routy,
+ať fronta neroste rychleji, než ji dávky dojídají.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

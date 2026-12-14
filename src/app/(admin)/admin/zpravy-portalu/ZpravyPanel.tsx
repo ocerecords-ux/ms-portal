@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { OZNAMENI, popisekOznameni, zneniOznameni, type KlicOznameni } from '@/lib/oznameni';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * ADMINISTRACE AUTOMATICKÝCH ZPRÁV (zadání 15. 9. 2026: „udělejme pro tyhle
@@ -69,9 +70,9 @@ export function ZpravyPanel({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ klic, ...texty[klic] }),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string; klic?: string };
       if (!res.ok) {
-        setChyba(data?.error || t('zpravyPortalu.nejdeUlozit'));
+        setChyba(hlaskaChyby(data, t, t('zpravyPortalu.nejdeUlozit')));
         return;
       }
       setHlaska(t('zpravyPortalu.zneniUlozeno'));
@@ -95,10 +96,11 @@ export function ZpravyPanel({
       });
       const data = (await res.json().catch(() => ({}))) as {
         error?: string;
+        klic?: string;
         zapnuti?: Record<string, boolean>;
       };
       if (!res.ok) {
-        setChyba(data?.error || t('zpravyPortalu.nejdeUlozit'));
+        setChyba(hlaskaChyby(data, t, t('zpravyPortalu.nejdeUlozit')));
         return;
       }
       if (data.zapnuti) setStav(data.zapnuti);
