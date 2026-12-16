@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
-import { expandNumberFormat } from '@/lib/doklady';
+import { expandNumberFormat, nazevFaktury } from '@/lib/doklady';
 import { getRateForCurrency } from '@/lib/cnb';
 import { resolveProject } from '@/lib/projectOptions';
 import { castPodlePoradi } from '@/lib/fakturaCast';
@@ -198,7 +198,10 @@ export async function POST(req: NextRequest) {
             issueDate,
             taxDate,
             dueDate,
-            subject: input.subject ?? offer?.subject ?? null,
+            // Název nese i projekt (16. 12. 2026) - viz nazevFaktury
+            // v lib/doklady.ts. Předmět vyplněný ručně zůstává, jak je
+            // napsaný; dopisuje se jen ten převzatý z nabídky.
+            subject: input.subject ?? nazevFaktury(offer?.subject ?? null, projekt.projectName),
             note: input.note ?? offer?.note ?? null,
             offerId: offer?.id ?? null,
             interniCast: castZakazky,

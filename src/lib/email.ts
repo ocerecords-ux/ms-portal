@@ -1567,6 +1567,15 @@ type InvoiceEmailInput = {
   issuerName: string;
   number: string;
   subject: string | null;
+  /**
+   * NÁZEV ZAKÁZKY DO PŘEDMĚTU MAILU (zadání 16. 12. 2026: „potřebuju, ať to
+   * ti klienti mají i v předmětu, ať to můžou dohledat v mailu").
+   *
+   * Předmět faktury je u audioknih u všech stejný („Natáčení a postprodukce
+   * audioknihy"), takže klientovi ve schránce leží pět mailů, které se liší
+   * jen číslem dokladu. Podle názvu zakázky je najde.
+   */
+  projectName?: string | null;
   currency: 'CZK' | 'EUR' | 'USD' | 'GBP';
   totalExVat: number;
   totalIncVat: number;
@@ -1653,12 +1662,22 @@ export async function sendInvoiceEmail(input: InvoiceEmailInput) {
     // Kopie schvalne v Cc, ne skryta: ucetni i clovek od projektu maji o sobe
     // vedet, at si fakturu nepreposilaji dokola.
     ...(input.cc?.length ? { cc: input.cc } : {}),
-    subject: input.subject
-      ? prelozitEmailS(jazyk, 'mail.faktura.predmetSPredmetem', {
-          cislo: input.number,
-          predmet: input.subject,
-        })
-      : prelozitEmailS(jazyk, 'mail.faktura.predmet', { cislo: input.number }),
+    /**
+     * V PŘEDMĚTU JE ZAKÁZKA, NE PŘEDMĚT FAKTURY (16. 12. 2026). U audioknih
+     * je předmět u všech stejný, takže „Faktura 2026258 — Natáčení a
+     * postprodukce audioknihy" klientovi hledání nijak neusnadní. Název
+     * zakázky ano. Když zakázka u faktury není (jednorázový doklad), platí
+     * předmět jako dřív.
+     */
+    subject: (() => {
+      const popis = input.projectName?.trim() || input.subject?.trim() || '';
+      return popis
+        ? prelozitEmailS(jazyk, 'mail.faktura.predmetSPredmetem', {
+            cislo: input.number,
+            predmet: popis,
+          })
+        : prelozitEmailS(jazyk, 'mail.faktura.predmet', { cislo: input.number });
+    })(),
     text: [
       pozdravPosty(jazyk, input.contactName),
       '',

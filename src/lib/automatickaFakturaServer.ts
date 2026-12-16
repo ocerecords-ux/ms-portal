@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db';
-import { expandNumberFormat } from '@/lib/doklady';
+import { expandNumberFormat, nazevFaktury } from '@/lib/doklady';
 import { getRateForCurrency } from '@/lib/cnb';
 import { resolveProject } from '@/lib/projectOptions';
 import { castPodlePoradi } from '@/lib/fakturaCast';
@@ -252,7 +252,8 @@ export async function automatickaFakturaReklamy(vstup: {
             issueDate,
             taxDate: issueDate,
             dueDate,
-            subject: offer.subject ?? null,
+            // Název nese i projekt (16. 12. 2026) - viz nazevFaktury.
+            subject: nazevFaktury(offer.subject ?? null, cilovyProjekt.projectName),
             note: offer.note ?? null,
             offerId: offer.id,
             interniCast: castZakazky,

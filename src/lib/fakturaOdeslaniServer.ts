@@ -217,6 +217,9 @@ export async function odesliFakturu(
     issuerName: invoice.issuer.name,
     number: invoice.number,
     subject: invoice.subject,
+    // Název zakázky do předmětu mailu (16. 12. 2026) - viz sendInvoiceEmail.
+    // Bere se z faktury, takže to platí i pro doklady vystavené dřív.
+    projectName: invoice.projectName,
     currency: invoice.currency,
     totalExVat: totals.exVat,
     totalIncVat: totals.incVat,

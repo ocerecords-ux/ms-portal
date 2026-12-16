@@ -43,6 +43,44 @@ export function formatMoney(minor: number, currency: Currency, jazyk: Jazyk = 'c
   return `${new Intl.NumberFormat(kodJazyka(jazyk), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value)} ${CURRENCY_LABELS[currency]}`;
 }
 
+/**
+ * NÁZEV FAKTURY I S PROJEKTEM (zadání 16. 12. 2026: „potřebuju ještě pořešit
+ * formát faktur, aby se tady v těch názvech faktur přenášely názvy projektu.
+ * Natáčení a postprodukce audioknihy je špatně v názvu").
+ *
+ * U audioknih se předmět bere z nabídky, a ta má u všech jedinou položku
+ * „Natáčení a postprodukce audioknihy". V seznamu faktur pak stojí šest
+ * řádků se stejným názvem a rozeznat je jde jen podle šedivého čísla pod
+ * ním - a v mailu u klienta ani to ne.
+ *
+ * Projekt se proto připíše za předmět. Když už v předmětu je (někdo ho tam
+ * napsal ručně), nepřipisuje se podruhé; porovnává se bez ohledu na
+ * velikost písmen, protože názvy zakázek se píšou verzálkami.
+ */
+export function nazevFaktury(predmet: string | null, projekt: string | null): string | null {
+  const p = predmet?.trim() || '';
+  const z = projekt?.trim() || '';
+  if (!z) return p || null;
+  if (!p) return z;
+  return srovnatelne(p).includes(srovnatelne(z)) ? p : `${p} — ${z}`;
+}
+
+/**
+ * Na porovnání názvů: malá písmena, jedna mezera a VŠECHNY POMLČKY STEJNĚ.
+ *
+ * Zrovna u reklam se tentýž název píše jednou se spojovníkem („CON GUSTO -
+ * VÁNOČNÍ KAMPAŇ") a jednou s pomlčkou („CON GUSTO – VÁNOČNÍ KAMPAŇ"), podle
+ * toho, kde vznikl. Bez tohohle by se lišily o jediný znak a projekt by se
+ * k názvu připsal podruhé - vznikla by faktura s názvem přes dva řádky.
+ */
+function srovnatelne(text: string): string {
+  return text
+    .toLocaleLowerCase('cs')
+    .replace(/[‐-―−]/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** "1234,50" nebo "1234.50" → 123450. Nesmyslný vstup dá 0. */
 export function parseMoneyToMinor(input: string): number {
   const clean = String(input).replace(/\s/g, '').replace(',', '.');
