@@ -3826,14 +3826,14 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
      nastavil, že si můžou třikrát za rok požádat zvukaři o okamžité
      proplacení faktury nebo její část"). */
   'proplaceni.zbyva': {
-    cs: 'O dřívější úhradu můžeš letos požádat ještě {zbyva}× (celkem {zarok}× za rok).',
-    en: 'You can ask for an earlier payment {zbyva} more time(s) this year ({zarok} a year in total).',
+    cs: 'O okamžitou úhradu můžeš letos požádat ještě {zbyva}× (celkem {zarok}× za rok).',
+    en: 'You can ask for an immediate payment {zbyva} more time(s) this year ({zarok} a year in total).',
   },
   'proplaceni.vycerpano': {
-    cs: 'Žádosti o dřívější úhradu máš pro letošek vyčerpané ({zarok}× za rok).',
-    en: 'You have used up this year\u2019s earlier-payment requests ({zarok} a year).',
+    cs: 'Letos už vyčerpáno ({zarok}× za rok)',
+    en: 'Used up for this year ({zarok} a year)',
   },
-  'proplaceni.pozadat': { cs: 'Požádat o dřívější úhradu', en: 'Ask for an earlier payment' },
+  'proplaceni.pozadat': { cs: 'Požádat o okamžitou úhradu', en: 'Ask for an immediate payment' },
   'proplaceni.formulatNadpis': {
     cs: 'Kolik potřebuješ dřív? Na faktuře zbývá {zbyva}.',
     en: 'How much do you need earlier? {zbyva} is left on the invoice.',
@@ -3842,15 +3842,15 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'proplaceni.odesilam': { cs: 'Odesílám…', en: 'Sending…' },
   'proplaceni.zrusit': { cs: 'Zrušit', en: 'Cancel' },
   'proplaceni.stavCeka': {
-    cs: 'Žádost o dřívější úhradu {castka} — čeká na vyřízení',
-    en: 'Earlier payment of {castka} requested — waiting',
+    cs: 'Žádost o {castka} — čeká',
+    en: 'Asked for {castka} — waiting',
   },
   /* Schválení je jen zelený odznak (16. 12. 2026) - částka i den stojí
      o řádek výš v plánovaném termínu úhrady. */
   'proplaceni.stavSchvaleno': { cs: 'Schváleno', en: 'Approved' },
   'proplaceni.stavZamitnuto': {
-    cs: 'Dřívější úhradu se tentokrát nepodařilo zařídit',
-    en: 'An earlier payment could not be arranged this time',
+    cs: 'Tentokrát to nevyšlo',
+    en: 'Not possible this time',
   },
   'proplaceni.chybaCastka': {
     cs: 'Částka musí být větší než nula a nejvýš tolik, kolik na faktuře zbývá.',
@@ -3862,8 +3862,8 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'A request for this invoice is already waiting.',
   },
   'proplaceni.chybaVycerpano': {
-    cs: 'Žádosti o dřívější úhradu jsou pro letošek vyčerpané.',
-    en: 'This year\u2019s earlier-payment requests have been used up.',
+    cs: 'Žádosti o okamžitou úhradu jsou pro letošek vyčerpané.',
+    en: 'This year\u2019s immediate-payment requests have been used up.',
   },
   'proplaceni.chybaUzRozhodnuto': {
     cs: 'O žádosti už někdo rozhodl.',
@@ -3873,7 +3873,7 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Žádost se nepodařilo uložit. Zkuste to prosím znovu.',
     en: 'The request could not be saved. Please try again.',
   },
-  'proplaceni.adminNadpis': { cs: 'Žádost o dřívější úhradu', en: 'Request for an earlier payment' },
+  'proplaceni.adminNadpis': { cs: 'Žádost o okamžitou úhradu', en: 'Request for an immediate payment' },
   'proplaceni.adminKdoKolik': {
     cs: '{kdo} žádá o {castka}, podáno {kdy}.',
     en: '{kdo} is asking for {castka}, sent {kdy}.',
@@ -6520,6 +6520,17 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'vykazFaktura.nahrat': { cs: 'Nahrát fakturu', en: 'Upload the invoice' },
   'vykazFaktura.nahravam': { cs: 'Nahrávám…', en: 'Uploading…' },
   'vykazFaktura.zadne': { cs: 'Zatím jsi žádnou fakturu nenahrál.', en: 'You have not uploaded an invoice yet.' },
+  /* Přehled faktur jako v Nákladech (16. 12. 2026: „musí být ty faktury
+     v přehledu jako u nás v nákladech, datum nahrání, stav a pod,
+     plánovaný termín úhrady a tlačítko požádat o okamžitou úhradu"). */
+  'vykazFaktura.nahratDoklad': { cs: 'Nahrát doklad', en: 'Upload a document' },
+  'vykazFaktura.sloupecFaktura': { cs: 'Faktura', en: 'Invoice' },
+  'vykazFaktura.sloupecNahrano': { cs: 'Nahráno', en: 'Uploaded' },
+  'vykazFaktura.sloupecCastka': { cs: 'Částka', en: 'Amount' },
+  'vykazFaktura.sloupecStav': { cs: 'Stav', en: 'Status' },
+  'vykazFaktura.sloupecTermin': { cs: 'Plánovaný termín úhrady', en: 'Planned payment date' },
+  'vykazFaktura.sloupecUhrada': { cs: 'Okamžitá úhrada', en: 'Immediate payment' },
+  'vykazFaktura.zbyvaCastka': { cs: 'Zbývá {castka}', en: '{castka} left' },
   'vykazFaktura.bezNazvu': { cs: 'Faktura', en: 'Invoice' },
   'vykazFaktura.chyba': {
     cs: 'Nahrání se nepovedlo. Zkus to prosím znovu.',
