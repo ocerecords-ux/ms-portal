@@ -12,7 +12,7 @@ import { formatDatum, prelozit } from '@/lib/jazyk';
 import { DrobeckyDokladu } from '@/components/DrobeckyDokladu';
 import { HlavickaProjektu } from '@/components/HlavickaProjektu';
 import { nactiKontextProjektu } from '@/lib/kontextProjektu';
-import { smiNaKartyFirem } from '@/lib/pristupyServer';
+import { smiNaKartyFirem, jsemSuperadmin } from '@/lib/pristupyServer';
 
 // Detail prijateho dokladu.
 export const dynamic = 'force-dynamic';
@@ -47,6 +47,8 @@ export default async function ExpenseDetailPage({
   const projects = await listProjectOptions();
 
   const smiNaFirmu = await smiNaKartyFirem();
+  /* Předpokládaný termín platby posouvá jen Žůžo-labůžo (16. 12. 2026). */
+  const smiTermin = await jsemSuperadmin();
   /* Hlavicka projektu nad dokladem (zadani 7. 10. 2026) - jen kdyz se sem
      prislo z projektu; viz lib/kontextProjektu.ts. */
   const kontextProjektu = await nactiKontextProjektu(searchParams?.projekt, jazyk);
@@ -204,6 +206,14 @@ export default async function ExpenseDetailPage({
           mailPredmet: expense.mailPredmet,
           mailPrijatoAt: expense.mailPrijatoAt ? expense.mailPrijatoAt.toISOString() : null,
           navrhJson: expense.navrhJson,
+          /* Faktura od týmu a její předpokládaný termín platby (16. 12. 2026). */
+          nahralJmeno: expense.nahralJmeno,
+          odTymu: Boolean(expense.nahralId),
+          terminPlatby: expense.terminPlatby
+            ? expense.terminPlatby.toISOString().slice(0, 10)
+            : '',
+          terminPlatbyKdo: expense.terminPlatbyKdo,
+          terminPlatbyAt: expense.terminPlatbyAt ? expense.terminPlatbyAt.toISOString() : null,
         }}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
         companies={companies}
@@ -217,6 +227,7 @@ export default async function ExpenseDetailPage({
           poznamka: u.poznamka,
           kdoJmeno: u.kdoJmeno,
         }))}
+        smiTermin={smiTermin}
       />
 
       {zeSmlouvy && (

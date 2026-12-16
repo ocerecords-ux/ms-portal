@@ -3789,6 +3789,35 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'vydaj.poleNazevPlaceholder': { cs: 'za co to bylo', en: 'what it was for' },
   'vydaj.poleDatumDokladu': { cs: 'Datum dokladu', en: 'Document date' },
   'vydaj.poleSplatnost': { cs: 'Splatnost', en: 'Due date' },
+
+  /* Předpokládaný termín platby u faktury od týmu (zadání 16. 12. 2026).
+     Termín = payment date; „předpoklad" je expected, ne estimated - je to
+     slib, ne odhad. */
+  'vydaj.terminNadpis': { cs: 'Předpokládaný termín platby', en: 'Expected payment date' },
+  'vydaj.terminUvod': {
+    cs: 'Co uvidí ve Výkazech ten, kdo fakturu poslal. Nevyplněné znamená, že platí splatnost z faktury.',
+    en: 'What the person who sent the invoice sees in Timesheets. Left empty, the invoice due date applies.',
+  },
+  'vydaj.terminNahralKdo': {
+    cs: 'Fakturu nahrál {kdo} ve Výkazech.',
+    en: '{kdo} uploaded the invoice in Timesheets.',
+  },
+  'vydaj.terminPodleSplatnosti': {
+    cs: 'Podle splatnosti: {datum}',
+    en: 'By the due date: {datum}',
+  },
+  'vydaj.terminBezSplatnosti': {
+    cs: 'Faktura nemá splatnost, takže dokud termín nevyplníš, tým žádný nevidí.',
+    en: 'The invoice has no due date, so until you fill a date in, the team sees none.',
+  },
+  'vydaj.terminRucni': { cs: 'Nastavený ručně: {datum}', en: 'Set by hand: {datum}' },
+  'vydaj.terminKdoKdy': { cs: 'Posunul {kdo} {kdy}.', en: 'Moved by {kdo} on {kdy}.' },
+  'vydaj.terminZpet': { cs: 'Zpět na splatnost', en: 'Back to the due date' },
+  'vydaj.terminJenSuperadmin': {
+    cs: 'Termín nastavuje jen Žůžo-labůžo.',
+    en: 'Only an Admin sets this date.',
+  },
+  'vydaj.terminNenastaven': { cs: 'Nenastavený', en: 'Not set' },
   'vydaj.poleCisloDokladu': { cs: 'Číslo dokladu', en: 'Document number' },
   'vydaj.poleKategorie': { cs: 'Kategorie', en: 'Category' },
   'vydaj.poleProjekt': { cs: 'Projekt', en: 'Project' },
@@ -6424,6 +6453,14 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'vykazFaktura.stav.castecne': {
     cs: 'Uhrazeno částečně',
     en: 'Partly paid',
+  },
+  /* Předpokládaný termín platby u mojí faktury (zadání 16. 12. 2026).
+     Dvě věty schválně: „podle splatnosti" je výchozí stav, „domluveno"
+     říká, že na datum někdo sáhl rukou a platí víc než splatnost. */
+  'vykazFaktura.termin': { cs: 'Předpoklad platby {datum}', en: 'Payment expected {datum}' },
+  'vykazFaktura.terminRucni': {
+    cs: 'Předpoklad platby {datum} (domluveno)',
+    en: 'Payment expected {datum} (agreed)',
   },
   'vykazFaktura.uhrazenoZ': { cs: 'Uhrazeno {uhrazeno} z {celkem}', en: 'Paid {uhrazeno} of {celkem}' },
   'vykazFaktura.zbyva': { cs: 'zbývá {castka}', en: '{castka} remaining' },
@@ -12617,6 +12654,20 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'Reading documents is not set up yet.',
   },
   'chybaApi.dokladNenalezen': { cs: 'Doklad nenalezen.', en: 'Document not found.' },
+  /* Předpokládaný termín platby (zadání 16. 12. 2026) - nastavuje ho jen
+     Žůžo-labůžo a jen u faktury, kterou nahrál někdo z týmu ve Výkazech. */
+  'chybaApi.terminPlatbyJenSuperadmin': {
+    cs: 'Předpokládaný termín platby nastavuje jen Žůžo-labůžo.',
+    en: 'Only an Admin sets the expected payment date.',
+  },
+  'chybaApi.terminPlatbyJenUTymu': {
+    cs: 'Předpokládaný termín platby je jen u faktur od týmu.',
+    en: 'The expected payment date is only on invoices from the team.',
+  },
+  'chybaApi.neplatnyTerminPlatby': {
+    cs: 'Neplatný předpokládaný termín platby.',
+    en: 'Invalid expected payment date.',
+  },
   'chybaApi.dokladNeexistuje': { cs: 'Doklad neexistuje.', en: 'The document does not exist.' },
   'chybaApi.souborNeulozen': {
     cs: 'Soubor se nepodařilo uložit.',

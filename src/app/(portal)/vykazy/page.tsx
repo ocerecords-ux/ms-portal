@@ -14,6 +14,7 @@ import { FakturyZvukare, type MojeFaktura } from './FakturyZvukare';
 import { nactiNavrhy, pripravNavrhy } from '@/lib/vykazNavrhyServer';
 import type { BonusRadek } from './TimesheetEditor';
 import { nactiJazyk } from '@/lib/jazykServer';
+import { terminPlatby as spoctiTermin } from '@/lib/terminPlatby';
 import { kodJazyka, prelozit } from '@/lib/jazyk';
 
 // Výkazy zvukařů (zadani 6. 9. 2026). Vidi je zvukar (VYHRADNE svoje) a
@@ -203,6 +204,12 @@ export default async function TimesheetsPage({
           paidAt: true,
           dueDate: true,
           /**
+           * PŘEDPOKLÁDANÝ TERMÍN PLATBY (zadání 16. 12. 2026). Prázdný
+           * znamená „platí splatnost z faktury" - spočítá ho
+           * `terminPlatby()` z lib/terminPlatby.ts, stejně jako Doklady.
+           */
+          terminPlatby: true,
+          /**
            * ČÁSTEČNÁ ÚHRADA (zadání 23. 11. 2026: „dej zvukařům i stav faktury
            * jejich jako uhrazeno částečně - kolik a kdy, ať mají přehled").
            * Doklad placený na vícekrát má jednotlivé splátky; zaškrtávátko
@@ -218,6 +225,7 @@ export default async function TimesheetsPage({
     const uhrady = (f.uhrady ?? []) as { castkaMinor: number; datum: Date }[];
     const uhrazeno = uhrazenoMinor(uhrady, castkaMinor, f.paid);
     const platba = stavUhrady(castkaMinor, uhrazeno);
+    const termin = spoctiTermin(f);
 
     return {
       id: f.id,
@@ -235,6 +243,8 @@ export default async function TimesheetsPage({
               : ('zpracovana' as const),
       uhrazenoAt: f.paidAt ? f.paidAt.toISOString() : null,
       splatnost: f.dueDate ? f.dueDate.toISOString() : null,
+      terminPlatby: termin.datum ? termin.datum.toISOString() : null,
+      terminRucni: termin.zdroj === 'RUCNI',
       uhrazenoMinor: uhrazeno,
       uhrady: uhrady.map((u) => ({ castkaMinor: u.castkaMinor, datum: u.datum.toISOString() })),
     };

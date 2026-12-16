@@ -25,6 +25,14 @@ export type MojeFaktura = {
   uhrazenoAt: string | null;
   splatnost: string | null;
   /**
+   * PŘEDPOKLÁDANÝ TERMÍN PLATBY (zadání 16. 12. 2026: „u týmu nastavit
+   * předpokládaný termín platby faktury"). Výchozí je splatnost z faktury;
+   * `terminRucni` říká, že na datum někdo sáhl rukou - pak je to domluva,
+   * ne jen to, co si člověk napsal na fakturu.
+   */
+  terminPlatby: string | null;
+  terminRucni: boolean;
+  /**
    * ČÁSTEČNÁ ÚHRADA (zadání 23. 11. 2026: „dej zvukařům i stav faktury jejich
    * jako uhrazeno částečně - kolik a kdy, ať mají přehled"). Kolik už dorazilo
    * a jednotlivé splátky, od nejstarší.
@@ -123,6 +131,16 @@ export function FakturyZvukare({ faktury }: { faktury: MojeFaktura[] }) {
                   {formatDatum(jazyk, new Date(f.nahranoAt))}
                 </span>
               </span>
+
+              {/* KDY TO PODLE NÁS ODEJDE (16. 12. 2026). U zaplacené faktury
+                  už slib nikoho nezajímá - tam je vidět datum úhrady níž. */}
+              {f.stav !== 'uhrazena' && f.terminPlatby && (
+                <span className="pl-1 text-xs font-body text-muted">
+                  {t(f.terminRucni ? 'vykazFaktura.terminRucni' : 'vykazFaktura.termin', {
+                    datum: formatDatum(jazyk, new Date(f.terminPlatby)),
+                  })}
+                </span>
+              )}
 
               {/* KOLIK A KDY DORAZILO (23. 11. 2026). U částečné úhrady je
                   vidět, co už přišlo a co zbývá; u splátek i jednotlivé dny. */}

@@ -2612,6 +2612,23 @@ model Expense {
   nahralId    String?
   nahralJmeno String?
 
+  /// PŘEDPOKLÁDANÝ TERMÍN PLATBY (zadání 16. 12. 2026: „u týmu nastavit
+  /// předpokládaný termín platby faktury. Defaultně datum podle splatnosti,
+  /// kterou uvedou na faktuře, a s možností, že ho nastavím ručně, když budu
+  /// vědět, že nejsem schopen do té doby zaplatit").
+  ///
+  /// PRÁZDNÉ ZNAMENÁ „PLATÍ SPLATNOST Z FAKTURY". Výchozí termín se schválně
+  /// nekopíruje do databáze: kdyby se uložil, přestal by se hýbat, když
+  /// účetní splatnost opraví, a tým by koukal na starý slib. Ukládá se jen
+  /// ručně nastavený termín - viz lib/terminPlatby.ts.
+  ///
+  /// Nastavuje ho JEN Žůžo-labůžo (superadmin) a jen u faktur, které nahrál
+  /// někdo z týmu ve Výkazech (`nahralId`). Kdo a kdy ho posunul, zůstává
+  /// u dokladu, ať je po čase vidět, že to nebyl výpočet.
+  terminPlatby    DateTime?
+  terminPlatbyKdo String?
+  terminPlatbyAt  DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

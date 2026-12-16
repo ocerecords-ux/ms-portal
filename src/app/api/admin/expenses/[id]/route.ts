@@ -7,6 +7,8 @@ import { getRateForCurrency } from '@/lib/cnb';
 import { CURRENCIES } from '@/lib/doklady';
 import { srovnejPokladnuVydaje } from '@/lib/pokladnaServer';
 import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
+import { jeFakturaOdTymu } from '@/lib/terminPlatby';
+import { jsemSuperadmin } from '@/lib/pristupyServer';
 
 // Uprava a smazani prijateho dokladu. Prepinac uhrazeno/neuhrazeno jde taky
 // tudy - je to jen jedno pole navic.
@@ -30,6 +32,12 @@ const schema = z.object({
   issueDate: z.string().trim().optional(),
   currency: z.enum(CURRENCIES).optional(),
   paymentMethod: z.enum(['CARD', 'CASH', 'TRANSFER']).optional(),
+  /**
+   * PŘEDPOKLÁDANÝ TERMÍN PLATBY (zadání 16. 12. 2026). Prázdný řetězec
+   * i `null` znamenají „zpátky na splatnost z faktury" - v databázi leží
+   * jen ručně nastavený termín, viz lib/terminPlatby.ts.
+   */
+  terminPlatby: z.string().trim().nullable().optional(),
 });
 
 function toDate(value: string): Date | null {
@@ -76,6 +84,37 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (d.paid !== undefined) {
       data.paid = d.paid;
       data.paidAt = d.paid ? new Date() : null;
+    }
+
+    /**
+     * TERMÍN PLATBY MĚNÍ JEN ŽŮŽO-LABŮŽO A JEN U FAKTUR OD TÝMU (rozhodnutí
+     * 16. 12. 2026). Je to slib člověku, který čeká na peníze - účetní ho
+     * posouvat nemá a u dokladu ze schránky nemá komu platit slibovat.
+     */
+    if (d.terminPlatby !== undefined) {
+      // Příznak se čte z databáze, ne ze session - mění se na kartě
+      // uživatele a nikdo se kvůli tomu nebude odhlašovat (vzor
+      // z lib/pristupyServer.ts).
+      if (!(await jsemSuperadmin())) return odpovedChyby('chybaApi.terminPlatbyJenSuperadmin', 403);
+
+      const doklad = await prisma.expense.findUnique({
+        where: { id: params.id },
+        select: { nahralId: true },
+      });
+      if (!doklad) return odpovedChyby('chybaApi.dokladNenalezen', 404);
+      if (!jeFakturaOdTymu(doklad)) return odpovedChyby('chybaApi.terminPlatbyJenUTymu', 400);
+
+      if (!d.terminPlatby) {
+        data.terminPlatby = null;
+        data.terminPlatbyKdo = null;
+        data.terminPlatbyAt = null;
+      } else {
+        const date = toDate(d.terminPlatby);
+        if (!date) return odpovedChyby('chybaApi.neplatnyTerminPlatby', 400);
+        data.terminPlatby = date;
+        data.terminPlatbyKdo = session.user.name || session.user.email || null;
+        data.terminPlatbyAt = new Date();
+      }
     }
 
     if (d.stav !== undefined) data.stav = d.stav;

@@ -17,6 +17,7 @@ import { DatumPole } from '@/components/DatumPole';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { formatDatum, formatDatumCas, kodJazyka, prelozitKolem, type Jazyk } from '@/lib/jazyk';
 import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
+import { terminPlatby as spoctiTermin } from '@/lib/terminPlatby';
 
 type Expense = {
   id: string;
@@ -49,6 +50,17 @@ type Expense = {
   mailPredmet: string | null;
   mailPrijatoAt: string | null;
   navrhJson: string | null;
+  /**
+   * FAKTURA OD TÝMU (zadání 16. 12. 2026). Jméno toho, kdo ji nahrál ve
+   * Výkazech; `null` u dokladu ze schránky nebo ručně zadané účtenky -
+   * tam se předpokládaný termín platby neřeší.
+   */
+  nahralJmeno: string | null;
+  odTymu: boolean;
+  /** Ručně nastavený termín (YYYY-MM-DD), prázdné = platí splatnost. */
+  terminPlatby: string;
+  terminPlatbyKdo: string | null;
+  terminPlatbyAt: string | null;
 };
 
 /** Co model z prilohy vycetl - zajima nas jistota a pripadna chyba. */
@@ -149,6 +161,7 @@ export function ExpenseEditor({
   projects,
   dalsiPrilohy,
   uhrady,
+  smiTermin,
 }: {
   expense: Expense;
   categories: { id: string; name: string }[];
@@ -157,6 +170,11 @@ export function ExpenseEditor({
   dalsiPrilohy: DalsiPriloha[];
   /** Jednotlivé úhrady, když se doklad platí na vícekrát (25. 9. 2026). */
   uhrady: UhradaRadek[];
+  /**
+   * Smí se tu posunout předpokládaný termín platby? Jen Žůžo-labůžo
+   * (superadmin) - rozhodnutí 16. 12. 2026. Ostatní ho jen vidí.
+   */
+  smiTermin: boolean;
 }) {
   const t = usePreklad();
   const jazyk = useJazyk();
@@ -176,12 +194,25 @@ export function ExpenseEditor({
     issueDate: expense.issueDate,
     currency: expense.currency,
     paymentMethod: expense.paymentMethod,
+    // Předpokládaný termín platby u faktury od týmu (16. 12. 2026).
+    terminPlatby: expense.terminPlatby,
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cte, setCte] = useState(false);
   const nezarazeny = expense.stav === 'NEZARAZENY';
+
+  /**
+   * Předpokládaný termín platby (16. 12. 2026). Počítá se ze SPLATNOSTI
+   * V FORMULÁŘI, ne z uloženého dokladu: kdo opraví splatnost a hned se
+   * podívá na nápovědu, má vidět, co se po uložení slíbí.
+   */
+  const terminKZobrazeni = spoctiTermin({
+    dueDate: form.dueDate || null,
+    terminPlatby: form.terminPlatby || null,
+  });
+  const terminZeSplatnosti = form.dueDate ? new Date(`${form.dueDate}T00:00:00.000Z`) : null;
 
   /**
    * Přečte přílohu znovu a vyplní tím políčka. Co má rozepsané účetní, se tím
@@ -269,6 +300,9 @@ export function ExpenseEditor({
           issueDate: form.issueDate,
           paymentMethod: form.paymentMethod,
           ...(form.currency !== expense.currency ? { currency: form.currency } : {}),
+          // Termín jde na server jen od toho, kdo ho smí měnit, a jen
+          // u faktury od týmu - jinde ho routa stejně odmítne.
+          ...(smiTermin && expense.odTymu ? { terminPlatby: form.terminPlatby || null } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -557,6 +591,70 @@ export function ExpenseEditor({
             <DatumPole value={form.dueDate} onChange={(e) => set('dueDate', e.target.value)} className={inputClass} />
           </label>
         </div>
+
+        {/* PŘEDPOKLÁDANÝ TERMÍN PLATBY (zadání 16. 12. 2026). Jen u faktury,
+            kterou nahrál někdo z týmu ve Výkazech - tam ten termín taky vidí.
+            Prázdné políčko znamená „platí splatnost z faktury", proto se
+            výchozí datum jen napovídá a neukládá. */}
+        {expense.odTymu && (
+          <div className="rounded-lg border border-line bg-field px-4 py-3 flex flex-col gap-2">
+            <div>
+              <span className="text-sm font-heading font-semibold text-ink">
+                {t('vydaj.terminNadpis')}
+              </span>
+              <p className="text-xs font-body text-muted m-0 mt-0.5">
+                {t('vydaj.terminUvod')}
+                {expense.nahralJmeno
+                  ? ` ${t('vydaj.terminNahralKdo', { kdo: expense.nahralJmeno })}`
+                  : ''}
+              </p>
+            </div>
+
+            {smiTermin ? (
+              <div className="flex items-end gap-3 flex-wrap">
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs font-body text-muted">
+                    {terminZeSplatnosti
+                      ? t('vydaj.terminPodleSplatnosti', {
+                          datum: formatDatum(jazyk, terminZeSplatnosti),
+                        })
+                      : t('vydaj.terminBezSplatnosti')}
+                  </span>
+                  <DatumPole
+                    value={form.terminPlatby}
+                    onChange={(e) => set('terminPlatby', e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+                {form.terminPlatby && (
+                  <button
+                    type="button"
+                    onClick={() => set('terminPlatby', '')}
+                    className="text-sm font-heading font-semibold text-muted hover:text-ink bg-transparent border-0 cursor-pointer pb-2"
+                  >
+                    {t('vydaj.terminZpet')}
+                  </button>
+                )}
+              </div>
+            ) : (
+              <span className="text-sm font-body text-ink">
+                {terminKZobrazeni.datum
+                  ? formatDatum(jazyk, terminKZobrazeni.datum)
+                  : t('vydaj.terminNenastaven')}
+                <span className="text-xs text-muted"> · {t('vydaj.terminJenSuperadmin')}</span>
+              </span>
+            )}
+
+            {expense.terminPlatbyKdo && expense.terminPlatbyAt && (
+              <span className="text-xs font-body text-muted">
+                {t('vydaj.terminKdoKdy', {
+                  kdo: expense.terminPlatbyKdo,
+                  kdy: formatDatumCas(jazyk, new Date(expense.terminPlatbyAt)),
+                })}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <label className="flex flex-col gap-1.5">
