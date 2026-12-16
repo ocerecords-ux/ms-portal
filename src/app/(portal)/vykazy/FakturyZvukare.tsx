@@ -90,14 +90,12 @@ export function FakturyZvukare({
   /** U které faktury je zrovna rozepsaná žádost, a s čím. */
   const [zadam, setZadam] = useState<string | null>(null);
   const [castkaZadosti, setCastkaZadosti] = useState('');
-  const [duvod, setDuvod] = useState('');
   const [odesilam, setOdesilam] = useState(false);
   const [chybaZadosti, setChybaZadosti] = useState<string | null>(null);
 
   function otevriZadost(f: MojeFaktura) {
     setZadam(f.id);
     setCastkaZadosti((f.zbyvaMinor / 100).toFixed(2));
-    setDuvod('');
     setChybaZadosti(null);
   }
 
@@ -113,7 +111,7 @@ export function FakturyZvukare({
     const res = await fetch('/api/vykazy/proplaceni', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ expenseId: f.id, castkaMinor, duvod }),
+      body: JSON.stringify({ expenseId: f.id, castkaMinor }),
     }).catch(() => null);
     setOdesilam(false);
     if (!res?.ok) {
@@ -248,12 +246,6 @@ export function FakturyZvukare({
                           onChange={(e) => setCastkaZadosti(e.target.value)}
                           inputMode="decimal"
                           className="w-28 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink tabular-nums"
-                        />
-                        <input
-                          value={duvod}
-                          onChange={(e) => setDuvod(e.target.value)}
-                          placeholder={t('proplaceni.duvodPlaceholder')}
-                          className="grow min-w-[12rem] rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink"
                         />
                         <button
                           type="button"

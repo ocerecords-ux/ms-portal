@@ -4681,9 +4681,11 @@ model ZadostOProplaceni {
   jmeno  String?
 
   /// Kolik žádá, v nejmenší jednotce měny dokladu (haléře).
+  ///
+  /// DŮVOD SE NEPTÁ (16. 12. 2026: „ten důvod dřívější úhrady dej pryč").
+  /// Tři pokusy za rok si člověk rozdělí sám; vysvětlovat se z nich ještě
+  /// navíc nemusí.
   castkaMinor Int
-  /// Proč to potřebuje dřív - nepovinné, ale většinou tam něco bude.
-  duvod       String?
 
   stav StavZadostiOProplaceni @default(CEKA)
 

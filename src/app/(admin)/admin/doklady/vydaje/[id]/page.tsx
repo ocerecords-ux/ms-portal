@@ -238,7 +238,6 @@ export default async function ExpenseDetailPage({
             stav: z.stav as 'CEKA' | 'SCHVALENO' | 'ZAMITNUTO',
             jmeno: z.jmeno,
             castkaMinor: z.castkaMinor,
-            duvod: z.duvod,
             podanoAt: z.podanoAt.toISOString(),
             odpoved: z.odpoved,
             slibenoNa: z.slibenoNa ? z.slibenoNa.toISOString().slice(0, 10) : null,

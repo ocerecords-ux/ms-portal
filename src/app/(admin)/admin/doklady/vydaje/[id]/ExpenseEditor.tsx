@@ -186,7 +186,6 @@ export function ExpenseEditor({
     stav: 'CEKA' | 'SCHVALENO' | 'ZAMITNUTO';
     jmeno: string | null;
     castkaMinor: number;
-    duvod: string | null;
     podanoAt: string;
     odpoved: string | null;
     slibenoNa: string | null;
@@ -655,7 +654,6 @@ export function ExpenseEditor({
                   castka: formatMoney(zadost.castkaMinor, expense.currency, jazyk),
                   kdy: formatDatum(jazyk, new Date(zadost.podanoAt)),
                 })}
-                {zadost.duvod ? ` — ${zadost.duvod}` : ''}
               </p>
             </div>
 

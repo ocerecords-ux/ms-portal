@@ -30,12 +30,10 @@ export async function POST(req: NextRequest) {
   const telo = (await req.json().catch(() => null)) as {
     expenseId?: unknown;
     castkaMinor?: unknown;
-    duvod?: unknown;
   } | null;
 
   const expenseId = typeof telo?.expenseId === 'string' ? telo.expenseId : '';
   const zadano = Number(telo?.castkaMinor);
-  const duvod = typeof telo?.duvod === 'string' ? telo.duvod.trim().slice(0, 500) : '';
   if (!expenseId) return odpovedChyby('chybaApi.neplatnaData', 400);
 
   const doklad = await prisma.expense
@@ -78,7 +76,6 @@ export async function POST(req: NextRequest) {
         userId: session.user.id,
         jmeno,
         castkaMinor: zadano,
-        duvod: duvod || null,
       },
       select: { id: true },
     })
@@ -110,9 +107,7 @@ export async function POST(req: NextRequest) {
     {
       kind: 'ZADOST_O_PROPLACENI',
       title: `${jmeno ?? 'Někdo z týmu'} žádá o dřívější úhradu`,
-      body: `${doklad.description || doklad.attachmentName || 'faktura'} — ${castkaText}${
-        duvod ? ` · ${duvod}` : ''
-      }`,
+      body: `${doklad.description || doklad.attachmentName || 'faktura'} — ${castkaText}`,
       url: `/admin/doklady/vydaje/${doklad.id}`,
     },
   ).catch(() => null);

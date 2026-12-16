@@ -3838,7 +3838,6 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Kolik potřebuješ dřív? Na faktuře zbývá {zbyva}.',
     en: 'How much do you need earlier? {zbyva} is left on the invoice.',
   },
-  'proplaceni.duvodPlaceholder': { cs: 'Proč to spěchá (nepovinné)', en: 'Why the rush (optional)' },
   'proplaceni.odeslat': { cs: 'Odeslat žádost', en: 'Send the request' },
   'proplaceni.odesilam': { cs: 'Odesílám…', en: 'Sending…' },
   'proplaceni.zrusit': { cs: 'Zrušit', en: 'Cancel' },
