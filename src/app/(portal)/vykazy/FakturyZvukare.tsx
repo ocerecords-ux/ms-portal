@@ -253,7 +253,12 @@ export function FakturyZvukare({
     },
     {
       key: 'uhrada',
-      label: t('vykazFaktura.sloupecUhrada'),
+      /**
+       * SLOUPEC BEZ NÁZVU (zadání 16. 12. 2026: „měl by zmizet i ten název
+       * pole, prostě se tam objeví jen to tlačítko"). Je v něm akce, ne
+       * údaj - nadpis by jen přidal slovo, které nikdo nečte.
+       */
+      label: '',
       trida: 'whitespace-nowrap',
       bunka: (f) => {
         if (f.stav === 'uhrazena') return null;

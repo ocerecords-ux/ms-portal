@@ -6533,7 +6533,6 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'vykazFaktura.sloupecCastka': { cs: 'Částka', en: 'Amount' },
   'vykazFaktura.sloupecStav': { cs: 'Stav', en: 'Status' },
   'vykazFaktura.sloupecTermin': { cs: 'Plánovaný termín úhrady', en: 'Planned payment date' },
-  'vykazFaktura.sloupecUhrada': { cs: 'Okamžitá úhrada', en: 'Immediate payment' },
   'vykazFaktura.zbyvaCastka': { cs: 'Zbývá {castka}', en: '{castka} left' },
   'vykazFaktura.bezNazvu': { cs: 'Faktura', en: 'Invoice' },
   'vykazFaktura.chyba': {
