@@ -161,6 +161,16 @@ export default async function TimesheetsPage({
       poznamka: b.poznamka,
     }));
   const naBonusech = searchParams?.zalozka === 'bonusy';
+  /**
+   * MOJE FAKTURY MAJÍ VLASTNÍ ZÁLOŽKU (zadání 16. 12. 2026: „moje faktury
+   * dejte pod takovouto záložku"). Do té doby seděla karta nad výkazem
+   * a tlačila tabulku pod okraj obrazovky - přitom se k ní chodí jednou
+   * za měsíc, kdežto do výkazu každý den.
+   *
+   * Vidí ji jen ten, kdo si výkazy píše: Žůžo-labůžo si faktury tudy
+   * nenahrává (pro něj jsou Doklady).
+   */
+  const naFakturach = searchParams?.zalozka === 'faktury' && canWrite;
 
   /**
    * NABÍDKA VÝKAZU Z KALENDÁŘE (zadání 20. 9. 2026). Návrhy dělá úloha
@@ -281,9 +291,14 @@ export default async function TimesheetsPage({
       {/* Zalozky nad celou strankou. Drzi se v adrese, ne ve stavu - odznak
           v liste na ni tak muze rovnou odkazat. */}
       <div className="flex items-center gap-1 flex-wrap border-b border-line">
-        <Link href="/vykazy" className={zalozkaClass(!naBonusech)}>
+        <Link href="/vykazy" className={zalozkaClass(!naBonusech && !naFakturach)}>
           {prelozit(jazyk, 'vykaz.nadpis')}
         </Link>
+        {canWrite && (
+          <Link href="/vykazy?zalozka=faktury" className={zalozkaClass(naFakturach)}>
+            {prelozit(jazyk, 'vykazFaktura.nadpis')}
+          </Link>
+        )}
         <Link href="/vykazy?zalozka=bonusy" className={zalozkaClass(naBonusech)}>
           {prelozit(jazyk, isAdmin ? 'vykaz.zalozkaBonusyKeSchvaleni' : 'vykaz.zalozkaMojeBonusy')}
           {keSchvaleni > 0 && (
@@ -294,7 +309,7 @@ export default async function TimesheetsPage({
         </Link>
       </div>
 
-      {!naBonusech && canWrite && navrhy.length > 0 && (
+      {!naBonusech && !naFakturach && canWrite && navrhy.length > 0 && (
         <NavrhyZKalendare
           navrhy={navrhy}
           projekty={projectOptions.map((p) => ({ id: p.id, label: p.label, dokonceny: p.dokonceny }))}
@@ -302,15 +317,13 @@ export default async function TimesheetsPage({
         />
       )}
 
-      {!naBonusech && canWrite && (
+      {naFakturach ? (
         <FakturyZvukare
           faktury={mojeFaktury}
           zbyvaZadosti={prehledZadosti.zbyva}
           zadostiZaRok={ZADOSTI_ZA_ROK}
         />
-      )}
-
-      {naBonusech ? (
+      ) : naBonusech ? (
         <BonusyPanel
           bonusy={bonusy}
           muzeSchvalovat={isAdmin}
