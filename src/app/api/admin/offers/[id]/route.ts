@@ -34,6 +34,11 @@ const schema = z.object({
   slevaPopis: z.string().trim().max(200).optional(),
   // Licence z projektu se maji vytisknout na nabidce (4. 12. 2026).
   zobrazitLicence: z.boolean().optional(),
+  /**
+   * Další adresy jen pro tuhle nabídku (16. 12. 2026). Přičítají se k těm,
+   * které portál najde sám; ukládá se, co prošlo kontrolou tvaru.
+   */
+  dalsiPrijemci: z.array(z.string().trim().email()).max(10).optional(),
   items: z.array(itemSchema).max(100).optional(),
 });
 
@@ -70,6 +75,10 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (d.slevaMinor !== undefined) data.slevaMinor = d.slevaMinor;
     if (d.slevaPopis !== undefined) data.slevaPopis = d.slevaPopis || null;
     if (d.zobrazitLicence !== undefined) data.zobrazitLicence = d.zobrazitLicence;
+    if (d.dalsiPrijemci !== undefined) {
+      // Duplicity a velikost písmen pryč - adresa je adresa.
+      data.dalsiPrijemci = [...new Set(d.dalsiPrijemci.map((e) => e.toLowerCase()))];
+    }
     if (d.caflouProjectId !== undefined) {
       const projekt = await resolveProject(d.caflouProjectId);
       data.caflouProjectId = projekt.caflouProjectId;

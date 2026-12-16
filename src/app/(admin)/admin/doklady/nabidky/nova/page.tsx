@@ -106,6 +106,8 @@ export default async function NovaNabidkaPage({
         slevaPopis: null,
         // Nová nabídka licence netiskne, dokud se to nezaškrtne (4. 12. 2026).
         zobrazitLicence: false,
+        // Adresy navíc se přidávají až u uložené nabídky (16. 12. 2026).
+        dalsiPrijemci: [],
         // Nova nabidka zadnou fakturu jeste nema.
         faktury: [],
         items: [],

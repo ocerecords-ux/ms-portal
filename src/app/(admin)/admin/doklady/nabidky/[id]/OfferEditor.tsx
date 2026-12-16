@@ -53,6 +53,8 @@ type Party = {
   contactEmail?: string | null;
   /** Adresy, které má firma vyplněné zvlášť na nabídky (12. 10. 2026). */
   nabidkyEmaily?: string[] | null;
+  /** Další kontaktní adresy firmy (20. 10. 2026) - `contactEmail` je první. */
+  kontaktEmaily?: string[] | null;
   addressStreet: string | null;
   addressCity: string | null;
   addressZip: string | null;
@@ -90,6 +92,11 @@ type Offer = {
   slevaPopis: string | null;
   /** Licence z projektu se mají vytisknout na nabídce (4. 12. 2026). */
   zobrazitLicence: boolean;
+  /**
+   * Další adresy jen pro tuhle nabídku (16. 12. 2026) - přičítají se k těm,
+   * které portál najde sám podle karet firmy a projektu.
+   */
+  dalsiPrijemci?: string[];
   /**
    * Faktury vystavené z téhle nabídky (zadání 15. 9. 2026: „když bude nabídka
    * na nějakou cenu a my to pak částečně vyfakturujeme"). Můžou být dvě i víc
@@ -194,7 +201,12 @@ export function OfferEditor({
     slevaPopis: offer.slevaPopis ?? '',
     // Licence z projektu na nabídce (4. 12. 2026) - viz zaškrtávátko níž.
     zobrazitLicence: offer.zobrazitLicence ?? false,
+    // Další adresy jen pro tuhle nabídku (16. 12. 2026).
+    dalsiPrijemci: offer.dalsiPrijemci ?? [],
   });
+  /** Co je zrovna rozepsané v poli „přidat adresu" - uloží se až tlačítkem. */
+  const [novyPrijemce, setNovyPrijemce] = useState('');
+  const [chybaPrijemce, setChybaPrijemce] = useState<string | null>(null);
   const [items, setItems] = useState<Item[]>(offer.items.length > 0 ? offer.items : [emptyItem()]);
   /**
    * LICENCE VYBRANÉHO PROJEKTU (4. 12. 2026). Nabídka si je neopisuje, jen
@@ -237,14 +249,34 @@ export function OfferEditor({
    */
   const naNabidky = (company.nabidkyEmaily ?? []).map((e) => e.trim()).filter(Boolean);
   const klientProjektu = form.caflouProjectId ? klientiProjektu[form.caflouProjectId] : undefined;
+  /**
+   * KONTAKT FIRMY SNESE VÍC ADRES (20. 10. 2026) a server je posílá všechny -
+   * tady se do 16. 12. 2026 ukazovala jen ta první, takže seznam v editoru
+   * neodpovídal tomu, co doopravdy odejde.
+   */
+  const firemni = [
+    ...new Set(
+      [company.contactEmail, ...(company.kontaktEmaily ?? [])]
+        .map((e) => (e ?? '').trim())
+        .filter(Boolean),
+    ),
+  ];
   const prijemce: { jmeno: string | null; email: string; zdroj: 'nabidky' | 'klient' | 'firma' } | null =
     naNabidky.length > 0
       ? { jmeno: null, email: naNabidky.join(', '), zdroj: 'nabidky' }
       : klientProjektu
         ? { ...klientProjektu, zdroj: 'klient' }
-        : company.contactEmail
-          ? { jmeno: null, email: company.contactEmail, zdroj: 'firma' }
+        : firemni.length > 0
+          ? { jmeno: null, email: firemni.join(', '), zdroj: 'firma' }
           : null;
+
+  /** Adresy, které portál najde sám - jako seznam, ať jdou vypsat pod sebe. */
+  const najdeneAdresy =
+    naNabidky.length > 0
+      ? naNabidky
+      : klientProjektu
+        ? [klientProjektu.email]
+        : firemni;
   /**
    * Jméno příjemce je uprostřed věty tučně, takže se věta dělí přes
    * prelozitKolem - viz pravidlo 7 v docs/preklad-portalu.md.
@@ -916,6 +948,49 @@ export function OfferEditor({
                 )}
               </p>
             )}
+            {/* CELÝ SEZNAM PŘÍJEMCŮ A ADRESA NAVÍC (zadání 16. 12. 2026:
+                „ať se mi to zkrátka ukáže celé hned pro dělání nabídky, komu
+                to půjde + přidat další mail").
+                Věty jsou zatím tady, ne ve slovníku: lib/jazyk.ts má
+                rozpracovanou překladovou dávku a přesunou se, až doběhne. */}
+            {form.companyId && !jesteNeulozena && (
+              <PrijemciNabidky
+                najdene={najdeneAdresy}
+                dalsi={form.dalsiPrijemci ?? []}
+                locked={locked}
+                en={jazyk === 'en'}
+                hodnota={novyPrijemce}
+                chyba={chybaPrijemce}
+                onHodnota={(v) => {
+                  setNovyPrijemce(v);
+                  setChybaPrijemce(null);
+                }}
+                onPridat={() => {
+                  const adresa = novyPrijemce.trim();
+                  if (!adresa) return;
+                  // Stejná kontrola jako na serveru; víc po člověku nechceme.
+                  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adresa)) {
+                    setChybaPrijemce(jazyk === 'en' ? 'That is not an e-mail address.' : 'Tohle není e-mailová adresa.');
+                    return;
+                  }
+                  const uzTam = new Set(
+                    [...najdeneAdresy, ...(form.dalsiPrijemci ?? [])].map((e) => e.toLowerCase()),
+                  );
+                  if (uzTam.has(adresa.toLowerCase())) {
+                    setChybaPrijemce(jazyk === 'en' ? 'That address is already here.' : 'Tahle adresa už tu je.');
+                    return;
+                  }
+                  set('dalsiPrijemci', [...(form.dalsiPrijemci ?? []), adresa]);
+                  setNovyPrijemce('');
+                }}
+                onSmazat={(adresa) =>
+                  set(
+                    'dalsiPrijemci',
+                    (form.dalsiPrijemci ?? []).filter((e) => e !== adresa),
+                  )
+                }
+              />
+            )}
           </div>
         </div>
 
@@ -1319,6 +1394,109 @@ export function OfferEditor({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * KOMU NABÍDKA PŮJDE, CELÉ A PŘED ODESLÁNÍM (zadání 16. 12. 2026: „potřebuju
+ * mít možnost, když posílám cenovou nabídku, abych mohl ručně přidat i email
+ * další. Ať se mi to zkrátka ukáže celé hned pro dělání nabídky, komu to půjde
+ * + přidat další mail").
+ *
+ * Nad tím stála jedna věta „Pošleme Janu Novákovi" - a u firmy, která má
+ * kontaktů víc, se ukazoval jen první. Teď jsou adresy vypsané pod sebou tak,
+ * jak doopravdy odejdou.
+ *
+ * ADRESA NAVÍC PATŘÍ K NABÍDCE, NE KE KARTĚ FIRMY. U konkrétní nabídky bývá
+ * někdo navíc - nákupčí, asistentka, druhá strana agentury - a kvůli jednomu
+ * mailu se nemá přepisovat karta firmy, odkud by chodil i příště. Proto se
+ * ukládá k nabídce a přičítá se k nalezeným.
+ *
+ * Ukládá se SPOLU S NABÍDKOU, ne hned: dokud se nabídka neuloží, je adresa
+ * jen rozepsaná - stejně jako cena nebo položka.
+ */
+function PrijemciNabidky({
+  najdene,
+  dalsi,
+  locked,
+  en,
+  hodnota,
+  chyba,
+  onHodnota,
+  onPridat,
+  onSmazat,
+}: {
+  najdene: string[];
+  dalsi: string[];
+  locked: boolean;
+  en: boolean;
+  hodnota: string;
+  chyba: string | null;
+  onHodnota: (v: string) => void;
+  onPridat: () => void;
+  onSmazat: (adresa: string) => void;
+}) {
+  const vse = [...najdene, ...dalsi];
+  return (
+    <div className="mt-2 flex flex-col gap-1.5">
+      {vse.length > 0 && (
+        <ul className="list-none p-0 m-0 flex flex-col gap-0.5">
+          {vse.map((adresa) => {
+            const rucne = dalsi.includes(adresa);
+            return (
+              <li key={adresa} className="flex items-center gap-2 text-xs font-body text-ink">
+                <span className="tabular-nums">{adresa}</span>
+                {rucne && (
+                  <>
+                    <span className="text-muted">{en ? 'added here' : 'přidáno u nabídky'}</span>
+                    {!locked && (
+                      <button
+                        type="button"
+                        onClick={() => onSmazat(adresa)}
+                        title={en ? 'Remove the address' : 'Odebrat adresu'}
+                        aria-label={en ? 'Remove the address' : 'Odebrat adresu'}
+                        className="text-muted hover:text-danger leading-none"
+                      >
+                        ×
+                      </button>
+                    )}
+                  </>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {!locked && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <input
+            type="email"
+            value={hodnota}
+            onChange={(e) => onHodnota(e.target.value)}
+            onKeyDown={(e) => {
+              // Enter přidá adresu, ne odešle formulář.
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onPridat();
+              }
+            }}
+            placeholder={en ? 'Another e-mail…' : 'Další e-mail…'}
+            className="rounded-lg border border-line bg-field px-2 py-1 text-ink font-body text-xs outline-none focus:border-brand-purple min-w-[200px]"
+          />
+          <button
+            type="button"
+            onClick={onPridat}
+            className="border border-line text-ink font-heading font-semibold text-xs rounded-lg px-3 py-1 hover:bg-field transition-colors"
+          >
+            {en ? 'Add' : 'Přidat'}
+          </button>
+          <span className="text-[11px] font-body text-muted">
+            {en ? 'Saved with the quote.' : 'Uloží se s nabídkou.'}
+          </span>
+        </div>
+      )}
+      {chyba && <span className="text-[11px] font-body text-danger">{chyba}</span>}
     </div>
   );
 }

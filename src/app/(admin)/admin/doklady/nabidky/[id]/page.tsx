@@ -138,6 +138,8 @@ export default async function OfferDetailPage({
           slevaPopis: offer.slevaPopis,
           // Licence z projektu na nabídce (4. 12. 2026).
           zobrazitLicence: offer.zobrazitLicence,
+          // Další adresy jen pro tuhle nabídku (16. 12. 2026).
+          dalsiPrijemci: offer.dalsiPrijemci ?? [],
           items: offer.items.map((i) => ({
             description: i.description,
             quantity: i.quantity,
@@ -162,6 +164,9 @@ export default async function OfferDetailPage({
           contactEmail: offer.company.contactEmail,
           // Adresy zvlášť na nabídky (12. 10. 2026) - ať je v editoru vidět, komu to půjde.
           nabidkyEmaily: offer.company.nabidkyEmaily,
+          // Další kontakty firmy (20. 10. 2026) - server je posílá všechny,
+          // tak ať je v editoru vidět celý seznam (16. 12. 2026).
+          kontaktEmaily: offer.company.kontaktEmaily,
           addressStreet: offer.company.addressStreet,
           addressCity: offer.company.addressCity,
           addressZip: offer.company.addressZip,

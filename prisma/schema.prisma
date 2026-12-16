@@ -2190,6 +2190,18 @@ model Offer {
   /// jmeno v "Od", podpis a fotka.
   odeslalUserId  String?
   odeslal        User?       @relation("NabidkaOdeslal", fields: [odeslalUserId], references: [id])
+
+  /// DALSI ADRESY JEN PRO TUHLE NABIDKU (zadani 16. 12. 2026: „potrebuju mit
+  /// moznost, kdyz posilam cenovou nabidku, abych mohl rucne pridat i email
+  /// dalsi").
+  ///
+  /// Komu nabidka pojede, rozhoduje lib/prijemceNabidky.ts podle karet firmy
+  /// a projektu. To je spravne nastaveni „nastalo", jenze u konkretni nabidky
+  /// casto pribyde jeden clovek navic - nakupci, asistentka, druha strana
+  /// agentury - a kvuli jednomu mailu se nema prepisovat karta firmy.
+  ///
+  /// Tyhle adresy se k najitym PRICITAJI; nenahrazuji je.
+  dalsiPrijemci  String[]  @default([])
   approvedAt     DateTime?
   approvedByName String?     // kdo na strane klienta schvalil
   rejectedAt     DateTime?

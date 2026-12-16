@@ -41,8 +41,26 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
         400,
       );
     }
+    /**
+     * DALŠÍ ADRESY JEN PRO TUHLE NABÍDKU (16. 12. 2026) se PŘIČÍTAJÍ k těm,
+     * které portál našel podle karet firmy a projektu - nenahrazují je.
+     * U konkrétní nabídky bývá někdo navíc (nákupčí, asistentka, druhá strana
+     * agentury) a kvůli jednomu mailu se nemá přepisovat karta firmy.
+     *
+     * Porovnává se malými písmeny, ať adresa nestojí v příjemcích dvakrát jen
+     * proto, že ji někdo napsal s velkým začátkem.
+     */
+    const uzTam = new Set(prijemce.emaily.map((e) => e.trim().toLowerCase()));
+    const navic: string[] = [];
+    for (const adresa of offer.dalsiPrijemci ?? []) {
+      const e = String(adresa).trim();
+      if (e && !uzTam.has(e.toLowerCase())) {
+        uzTam.add(e.toLowerCase());
+        navic.push(e);
+      }
+    }
     // Adres může být víc, když je firma má vyplněné zvlášť na nabídky (12. 10. 2026).
-    const to = prijemce.emaily.join(', ');
+    const to = [...prijemce.emaily, ...navic].join(', ');
 
     const baseUrl = (process.env.NEXTAUTH_URL || 'https://www.msportal.cz').replace(/\/$/, '');
     const totals = computeTotals(offer.items, offer);
