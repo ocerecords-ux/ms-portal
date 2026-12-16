@@ -260,19 +260,25 @@ export function FakturyZvukare({
               {f.stav !== 'uhrazena' && (
                 <span className="pl-1 flex flex-col gap-1">
                   {f.zadost ? (
-                    <span className="text-xs font-body text-muted">
-                      {f.zadost.stav === 'CEKA'
-                        ? t('proplaceni.stavCeka', { castka: penize(f.zadost.castkaMinor, f.mena) })
-                        : f.zadost.stav === 'SCHVALENO'
-                          ? t('proplaceni.stavSchvaleno', {
-                              castka: penize(f.zadost.castkaMinor, f.mena),
-                              datum: f.zadost.slibenoNa
-                                ? formatDatum(jazyk, new Date(f.zadost.slibenoNa))
-                                : '—',
-                            })
+                    /**
+                     * SCHVÁLENO JE JEN ZELENÝ ODZNAK (16. 12. 2026: „u té
+                     * informace, že je dřívější úhrada schválena, dej jen
+                     * zeleným Schváleno"). Kolik a na kdy už stojí o řádek
+                     * výš v plánovaném termínu úhrady, který se schválením
+                     * rovnou přepsal - psát to podruhé je šum.
+                     */
+                    f.zadost.stav === 'SCHVALENO' ? (
+                      <span className="self-start rounded-pill px-2.5 py-0.5 text-[11px] font-heading font-semibold bg-okTint text-status-ok">
+                        {t('proplaceni.stavSchvaleno')}
+                      </span>
+                    ) : (
+                      <span className="text-xs font-body text-muted">
+                        {f.zadost.stav === 'CEKA'
+                          ? t('proplaceni.stavCeka', { castka: penize(f.zadost.castkaMinor, f.mena) })
                           : t('proplaceni.stavZamitnuto')}
-                      {f.zadost.odpoved ? ` — ${f.zadost.odpoved}` : ''}
-                    </span>
+                        {f.zadost.odpoved ? ` — ${f.zadost.odpoved}` : ''}
+                      </span>
+                    )
                   ) : zadam === f.id ? (
                     <span className="flex flex-col gap-1.5 rounded-lg border border-line bg-field px-3 py-2">
                       <span className="text-xs font-body text-muted">

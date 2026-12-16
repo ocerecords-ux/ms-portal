@@ -3845,10 +3845,9 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Žádost o dřívější úhradu {castka} — čeká na vyřízení',
     en: 'Earlier payment of {castka} requested — waiting',
   },
-  'proplaceni.stavSchvaleno': {
-    cs: 'Dřívější úhrada {castka} schválena na {datum}',
-    en: 'Earlier payment of {castka} approved for {datum}',
-  },
+  /* Schválení je jen zelený odznak (16. 12. 2026) - částka i den stojí
+     o řádek výš v plánovaném termínu úhrady. */
+  'proplaceni.stavSchvaleno': { cs: 'Schváleno', en: 'Approved' },
   'proplaceni.stavZamitnuto': {
     cs: 'Dřívější úhradu se tentokrát nepodařilo zařídit',
     en: 'An earlier payment could not be arranged this time',
