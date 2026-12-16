@@ -25,16 +25,41 @@ export const dynamic = 'force-dynamic';
 // Zalozka "Nezarazene" pribyla 12. 9. 2026 s doklady ze schranky: co prijde
 // mailem, ceka tady na prekontrolovani a teprve zarazenim se dostane mezi
 // ostatni vydaje (a do souctu).
+/**
+ * ZÁLOŽKA TÝM (zadání 16. 12. 2026: „potřeboval bych mít asi udělané záložky,
+ * abych viděl měsíčně, co je tým v nákladech").
+ *
+ * Jsou v ní faktury, které někdo z týmu nahrál u sebe ve Výkazech - tedy ty,
+ * u kterých se řeší i předpokládaný termín platby (`Expense.nahralId`,
+ * viz lib/terminPlatby.ts). Poznávají se podle toho, kdo je nahrál, ne podle
+ * kategorie: kategorii lze přepsat, nahrál ji ten, kdo ji nahrál.
+ *
+ * Uhrazené i neuhrazené dohromady - otázka zní „kolik nás tým stál v listopadu",
+ * a na tu zaplacená faktura patří stejně jako ta, co teprve čeká.
+ */
 const TABS = [
   { key: 'nezarazene', klic: 'vydaj.zalozkaNezarazene', where: { stav: 'NEZARAZENY' as const } },
   { key: 'neuhrazene', klic: 'vydaj.zalozkaNeuhrazene', where: { stav: 'ZARAZENY' as const, paid: false } },
   { key: 'uhrazene', klic: 'vydaj.zalozkaUhrazene', where: { stav: 'ZARAZENY' as const, paid: true } },
+  {
+    key: 'tym',
+    klic: 'vydaj.zalozkaTym',
+    where: { stav: 'ZARAZENY' as const, nahralId: { not: null } },
+  },
 ] as const;
+
+/** Klíč měsíce „2026-11" z data - podle našeho pásma, ne podle UTC. */
+function klicMesice(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Kolik měsíců dozadu se v záložce Tým nabízí. */
+const MESICU_ZPET = 18;
 
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: { tab?: string; kategorie?: string; projekt?: string };
+  searchParams: { tab?: string; kategorie?: string; projekt?: string; mesic?: string };
 }) {
   await ensureExpenseCategories();
 
@@ -43,6 +68,19 @@ export default async function ExpensesPage({
   // Vychozi zustavaji Neuhrazene - je to to, co ucetni resi nejcasteji.
   const activeTab = TABS.find((t) => t.key === searchParams?.tab) ?? TABS[1];
   const categoryFilter = searchParams?.kategorie || '';
+
+  /**
+   * VYBRANÝ MĚSÍC - jen v záložce Tým (16. 12. 2026). Prázdné znamená
+   * „všechny měsíce", aby bylo nejdřív vidět celé srovnání a teprve
+   * kliknutím se zúžilo na jeden měsíc.
+   */
+  const jeTym = activeTab.key === 'tym';
+  const vybranyMesic = jeTym && /^\d{4}-\d{2}$/.test(searchParams?.mesic || '') ? searchParams!.mesic! : '';
+  const mesicOd = vybranyMesic
+    ? new Date(Number(vybranyMesic.slice(0, 4)), Number(vybranyMesic.slice(5, 7)) - 1, 1)
+    : null;
+  const mesicDo = mesicOd ? new Date(mesicOd.getFullYear(), mesicOd.getMonth() + 1, 1) : null;
+  const kdeMesic = mesicOd && mesicDo ? { issueDate: { gte: mesicOd, lt: mesicDo } } : {};
 
   /**
    * JEN VÝDAJE VYBRANÉ NAŠÍ FIRMY (12. 10. 2026) - přepínač v liště Dokladů.
@@ -62,6 +100,7 @@ export default async function ExpensesPage({
       where: {
         ...jenFirma,
         ...activeTab.where,
+        ...kdeMesic,
         ...(categoryFilter ? { categoryId: categoryFilter } : {}),
       },
       orderBy: [{ issueDate: 'desc' }, { createdAt: 'desc' }],
@@ -86,6 +125,7 @@ export default async function ExpensesPage({
       prisma.expense.count({ where: { stav: 'NEZARAZENY' } }),
       prisma.expense.count({ where: { ...jenFirmaPocet, stav: 'ZARAZENY', paid: false } }),
       prisma.expense.count({ where: { ...jenFirmaPocet, stav: 'ZARAZENY', paid: true } }),
+      prisma.expense.count({ where: { ...jenFirmaPocet, stav: 'ZARAZENY', nahralId: { not: null } } }),
     ]),
     nactiStavPosty(),
   ]);
@@ -109,7 +149,61 @@ export default async function ExpensesPage({
     .catch(() => []);
 
   const countFor = (key: (typeof TABS)[number]['key']) =>
-    key === 'nezarazene' ? pocty[0] : key === 'neuhrazene' ? pocty[1] : pocty[2];
+    key === 'nezarazene' ? pocty[0] : key === 'neuhrazene' ? pocty[1] : key === 'uhrazene' ? pocty[2] : pocty[3];
+
+  /**
+   * MĚSÍCE V ZÁLOŽCE TÝM (16. 12. 2026). Jeden dotaz přes posledních
+   * MESICU_ZPET měsíců a součet po měsících a měnách se spočítá tady -
+   * je to pár set řádků a `groupBy` by stejně nedokázalo sečíst částku
+   * s DPH, protože ta se dopočítává ze sazby u každého dokladu zvlášť.
+   */
+  const mesiceTymu: { klic: string; popis: string; pocet: number; souhrn: string }[] = [];
+  if (jeTym) {
+    const odKdy = new Date();
+    odKdy.setMonth(odKdy.getMonth() - MESICU_ZPET, 1);
+    odKdy.setHours(0, 0, 0, 0);
+    const doklady = await prisma.expense.findMany({
+      where: {
+        ...jenFirmaPocet,
+        stav: 'ZARAZENY',
+        nahralId: { not: null },
+        issueDate: { gte: odKdy },
+        ...(categoryFilter ? { categoryId: categoryFilter } : {}),
+      },
+      select: { issueDate: true, amountExVatMinor: true, vatRate: true, currency: true },
+    });
+
+    const poMesicich = new Map<string, { pocet: number; podleMeny: Map<string, number> }>();
+    for (const d of doklady) {
+      const klic = klicMesice(new Date(d.issueDate));
+      const zaznam = poMesicich.get(klic) ?? { pocet: 0, podleMeny: new Map<string, number>() };
+      zaznam.pocet += 1;
+      zaznam.podleMeny.set(
+        d.currency,
+        (zaznam.podleMeny.get(d.currency) ?? 0) + expenseTotalMinor(d.amountExVatMinor, d.vatRate),
+      );
+      poMesicich.set(klic, zaznam);
+    }
+
+    const nazevMesice = new Intl.DateTimeFormat(jazyk === 'en' ? 'en-GB' : 'cs-CZ', {
+      month: 'long',
+      year: 'numeric',
+    });
+    const klice = Array.from(poMesicich.keys()).sort().reverse();
+    for (const klic of klice) {
+      const zaznam = poMesicich.get(klic)!;
+      const castky: string[] = [];
+      for (const [mena, minor] of zaznam.podleMeny) {
+        castky.push(formatMoney(minor, mena as never, jazyk));
+      }
+      mesiceTymu.push({
+        klic,
+        popis: nazevMesice.format(new Date(Number(klic.slice(0, 4)), Number(klic.slice(5, 7)) - 1, 1)),
+        pocet: zaznam.pocet,
+        souhrn: castky.join(' + '),
+      });
+    }
+  }
 
   // Soucty za to, co je zrovna videt - po menach, at se nescitaji jablka s hruskami.
   // Od 25. 9. 2026 i "zbyva doplatit": u dokladu placenych na vicekrat neni
@@ -242,6 +336,42 @@ export default async function ExpensesPage({
         </div>
       </div>
 
+      {/* MĚSÍCE V ZÁLOŽCE TÝM (16. 12. 2026). Částka je rovnou na dlaždici,
+          takže srovnání měsíců je vidět bez klikání; kliknutím se seznam
+          pod tím zúží na ten jeden měsíc. */}
+      {jeTym && mesiceTymu.length > 0 && (
+        <div className="flex items-center gap-2 flex-nowrap sm:flex-wrap overflow-x-auto sm:overflow-visible -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0">
+          <Link
+            href={`/admin/doklady/vydaje?tab=tym${categoryFilter ? `&kategorie=${categoryFilter}` : ''}`}
+            className={`whitespace-nowrap px-3 py-1.5 text-xs font-heading font-semibold rounded-pill no-underline transition-colors ${
+              !vybranyMesic ? 'bg-bar text-white' : 'bg-surface border border-line text-muted hover:text-ink'
+            }`}
+          >
+            {prelozit(jazyk, 'vydaj.tymVsechnyMesice')}
+          </Link>
+          {mesiceTymu.map((m) => {
+            const aktivni = m.klic === vybranyMesic;
+            return (
+              <Link
+                key={m.klic}
+                href={`/admin/doklady/vydaje?tab=tym&mesic=${m.klic}${categoryFilter ? `&kategorie=${categoryFilter}` : ''}`}
+                className={`whitespace-nowrap rounded-pill no-underline px-3 py-1.5 border transition-colors ${
+                  aktivni ? 'bg-bar text-white border-bar' : 'bg-surface border-line text-ink hover:border-brand-purple'
+                }`}
+              >
+                <span className="text-xs font-heading font-semibold capitalize">{m.popis}</span>
+                <span className={`ml-2 text-xs font-body tabular-nums ${aktivni ? 'opacity-80' : 'text-muted'}`}>
+                  {m.souhrn}
+                </span>
+                <span className={`ml-1.5 text-[11px] tabular-nums ${aktivni ? 'opacity-70' : 'text-muted'}`}>
+                  ({m.pocet})
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      )}
+
       {/* Soucty za aktualni vyber */}
       {totals.size > 0 && (
         <div className="bg-surface rounded-card border border-line shadow-sm px-5 py-4 flex items-center gap-8 flex-wrap">
@@ -280,7 +410,7 @@ export default async function ExpensesPage({
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2 flex-nowrap sm:flex-wrap overflow-x-auto sm:overflow-visible -mx-4 px-4 sm:mx-0 sm:px-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0 [&>*]:whitespace-nowrap">
         <Link
-          href={`/admin/doklady/vydaje?tab=${activeTab.key}`}
+          href={`/admin/doklady/vydaje?tab=${activeTab.key}${vybranyMesic ? `&mesic=${vybranyMesic}` : ''}`}
           className={`px-3 py-1.5 text-xs font-heading font-semibold rounded-pill no-underline transition-colors ${
             !categoryFilter ? 'bg-bar text-white' : 'bg-surface border border-line text-muted hover:text-ink'
           }`}
@@ -292,7 +422,7 @@ export default async function ExpensesPage({
           .map((c) => (
             <Link
               key={c.id}
-              href={`/admin/doklady/vydaje?tab=${activeTab.key}&kategorie=${c.id}`}
+              href={`/admin/doklady/vydaje?tab=${activeTab.key}${vybranyMesic ? `&mesic=${vybranyMesic}` : ''}&kategorie=${c.id}`}
               className={`px-3 py-1.5 text-xs font-heading font-semibold rounded-pill no-underline transition-colors ${
                 categoryFilter === c.id ? 'bg-bar text-white' : 'bg-surface border border-line text-muted hover:text-ink'
               }`}

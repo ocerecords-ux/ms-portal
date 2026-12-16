@@ -3653,6 +3653,10 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'vydaj.zalozkaNezarazene': { cs: 'Nezařazené', en: 'Unfiled' },
   'vydaj.zalozkaNeuhrazene': { cs: 'Neuhrazené', en: 'Unpaid' },
   'vydaj.zalozkaUhrazene': { cs: 'Uhrazené', en: 'Paid' },
+  /* Záložka s fakturami, které si nahrál někdo z týmu ve Výkazech
+     (zadání 16. 12. 2026: „ať vidím měsíčně, co je tým v nákladech"). */
+  'vydaj.zalozkaTym': { cs: 'Tým', en: 'Team' },
+  'vydaj.tymVsechnyMesice': { cs: 'Všechny měsíce', en: 'All months' },
   'vydaj.souctyNadpis': { cs: '{zalozka} celkem ({pocet})', en: '{zalozka} total ({pocet})' },
   'vydaj.souctyBezDph': { cs: 'bez DPH {castka}', en: 'excl. VAT {castka}' },
   'vydaj.zbyvaCastka': { cs: 'zbývá {castka}', en: '{castka} outstanding' },
@@ -3793,7 +3797,7 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   /* Předpokládaný termín platby u faktury od týmu (zadání 16. 12. 2026).
      Termín = payment date; „předpoklad" je expected, ne estimated - je to
      slib, ne odhad. */
-  'vydaj.terminNadpis': { cs: 'Předpokládaný termín platby', en: 'Expected payment date' },
+  'vydaj.terminNadpis': { cs: 'Plánovaný termín úhrady', en: 'Planned payment date' },
   'vydaj.terminUvod': {
     cs: 'Co uvidí ve Výkazech ten, kdo fakturu poslal. Nevyplněné znamená, že platí splatnost z faktury.',
     en: 'What the person who sent the invoice sees in Timesheets. Left empty, the invoice due date applies.',
@@ -6454,13 +6458,14 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Uhrazeno částečně',
     en: 'Partly paid',
   },
-  /* Předpokládaný termín platby u mojí faktury (zadání 16. 12. 2026).
-     Dvě věty schválně: „podle splatnosti" je výchozí stav, „domluveno"
-     říká, že na datum někdo sáhl rukou a platí víc než splatnost. */
-  'vykazFaktura.termin': { cs: 'Předpoklad platby {datum}', en: 'Payment expected {datum}' },
-  'vykazFaktura.terminRucni': {
-    cs: 'Předpoklad platby {datum} (domluveno)',
-    en: 'Payment expected {datum} (agreed)',
+  /* Termín úhrady u mojí faktury (zadání 16. 12. 2026). Jedna věta pro
+     oba případy - ať je to výchozí splatnost, nebo datum posunuté rukou,
+     pro toho, kdo na to kouká, je to prostě den, kdy mu peníze přijdou
+     (16. 12. 2026: „a dej tam jen jednoduše Termín úhrady… nebo spíš
+     plánovaný termín úhrady"). */
+  'vykazFaktura.termin': {
+    cs: 'Plánovaný termín úhrady: {datum}',
+    en: 'Planned payment date: {datum}',
   },
   'vykazFaktura.uhrazenoZ': { cs: 'Uhrazeno {uhrazeno} z {celkem}', en: 'Paid {uhrazeno} of {celkem}' },
   'vykazFaktura.zbyva': { cs: 'zbývá {castka}', en: '{castka} remaining' },
