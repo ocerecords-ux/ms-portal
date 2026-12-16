@@ -6,6 +6,7 @@ import { VYCHOZI_NAVODY } from './vychoziNavody';
 import { GOOGLE_KALENDAR } from './importKalendare/googleKalendar';
 import { prahaNaUtc, rozeberUdalost, srovnej } from '../src/lib/importGoogleKalendar';
 import { bezTitulu } from '../src/lib/jmena';
+import { nazevFaktury } from '../src/lib/doklady';
 import { STARY_VZOR_NATACENI, VYCHOZI_VZOR_NATACENI } from '../src/lib/nataceniText';
 import { PODPIS_ONDREJ } from './podpisOndrej';
 import { VYCHOZI_SADY } from './technickeParametryVychozi';
@@ -263,6 +264,7 @@ async function main() {
   await vystupyJaecooZbytek();
   await brunoRazitkoNaStareZpravy();
   await sloucStopyPreposlechuPodleNazvu();
+  await dopisZakazkuDoNazvuFaktur();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -510,6 +512,48 @@ async function akceJenOndrejovi() {
  * i tvar e-mailu se v každé databázi liší; komu příznak chybí, ten ho
  * dostane, komu už ho někdo dal, tomu se nic nemění.
  */
+/**
+ * ZAKÁZKA DO NÁZVU STARÝCH FAKTUR (zadání 16. 12. 2026: „a u všech to uprav
+ * zpětně").
+ *
+ * Nové faktury si název skládají samy (lib/doklady.ts, nazevFaktury), tyhle
+ * vystavené dřív se tím ale neopraví - a právě u nich leží v seznamu šest
+ * řádků „Natáčení a postprodukce audioknihy" pod sebou.
+ *
+ * Jede to po stejném pravidle jako u nových, takže faktura, která zakázku
+ * v názvu už má, se nemění. Čísla dokladů se nedotýká vůbec - mění se jen
+ * předmět.
+ *
+ * POZOR, MĚNÍ TO I ODESLANÉ FAKTURY. PDF se kreslí až při stažení, takže
+ * klient, který si doklad otevře znovu, uvidí nový název. Je to záměr: jinak
+ * by se portál a doklad rozešly.
+ */
+async function dopisZakazkuDoNazvuFaktur() {
+  const ZNAMKA = 'faktury-zakazka-v-nazvu-2026-12-16';
+  try {
+    const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+    if (uz) return;
+
+    const faktury = await prisma.invoice.findMany({
+      where: { projectName: { not: null } },
+      select: { id: true, subject: true, projectName: true },
+    });
+
+    let zmeneno = 0;
+    for (const f of faktury) {
+      const novy = nazevFaktury(f.subject, f.projectName);
+      if (!novy || novy === f.subject) continue;
+      await prisma.invoice.update({ where: { id: f.id }, data: { subject: novy } });
+      zmeneno += 1;
+    }
+
+    await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+    console.log(`  faktury: zakazka dopsana do nazvu u ${zmeneno} z ${faktury.length} dokladu`);
+  } catch (err) {
+    console.warn('  zakazku do nazvu faktur se nepodarilo dopsat:', err);
+  }
+}
+
 async function akceTakyPeterKarolinaHelca() {
   const ZNAMKA = 'akce-produkce-2026-11-27';
   try {
