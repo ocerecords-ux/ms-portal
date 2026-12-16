@@ -3834,9 +3834,15 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'Used up for this year ({zarok} a year)',
   },
   'proplaceni.pozadat': { cs: 'Požádat o okamžitou úhradu', en: 'Ask for an immediate payment' },
-  'proplaceni.formulatNadpis': {
-    cs: 'Kolik potřebuješ dřív? Na faktuře zbývá {zbyva}.',
-    en: 'How much do you need earlier? {zbyva} is left on the invoice.',
+  /* Tři možnosti místo prázdného políčka (16. 12. 2026: „pak tam musí být
+     jen možnosti celá faktura, polovina a vlastní částka"). Částka je
+     rovnou na tlačítku, takže u prvních dvou není co potvrzovat. */
+  'proplaceni.volbaCela': { cs: 'Celá faktura · {castka}', en: 'Whole invoice · {castka}' },
+  'proplaceni.volbaPolovina': { cs: 'Polovina · {castka}', en: 'Half · {castka}' },
+  'proplaceni.volbaVlastni': { cs: 'Vlastní částka', en: 'Another amount' },
+  'proplaceni.chybaNezarazena': {
+    cs: 'Faktura ještě není zařazená mezi výdaje.',
+    en: 'The invoice has not been filed yet.',
   },
   'proplaceni.odeslat': { cs: 'Odeslat žádost', en: 'Send the request' },
   'proplaceni.odesilam': { cs: 'Odesílám…', en: 'Sending…' },

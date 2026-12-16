@@ -99,8 +99,10 @@ export function FakturyZvukare({
   const [pretahuje, setPretahuje] = useState(false);
   const [chyba, setChyba] = useState<string | null>(null);
 
-  /** U které faktury je zrovna rozepsaná žádost, a s jakou částkou. */
+  /** U které faktury je zrovna rozepsaná žádost. */
   const [zadam, setZadam] = useState<string | null>(null);
+  /** A jestli se u ní zrovna píše vlastní částka. */
+  const [vlastni, setVlastni] = useState<string | null>(null);
   const [castkaZadosti, setCastkaZadosti] = useState('');
   const [odesilam, setOdesilam] = useState(false);
   const [chybaZadosti, setChybaZadosti] = useState<string | null>(null);
@@ -129,13 +131,21 @@ export function FakturyZvukare({
 
   function otevriZadost(f: MojeFaktura) {
     setZadam(f.id);
+    setVlastni(null);
     setCastkaZadosti((f.zbyvaMinor / 100).toFixed(2));
     setChybaZadosti(null);
   }
 
-  async function posliZadost(f: MojeFaktura) {
+  function zavriZadost() {
+    setZadam(null);
+    setVlastni(null);
+    setChybaZadosti(null);
+  }
+
+  /** `pevna` je částka z tlačítka (celá, polovina); bez ní se bere políčko. */
+  async function posliZadost(f: MojeFaktura, pevna?: number) {
     if (odesilam) return;
-    const castkaMinor = Math.round(Number(castkaZadosti.replace(',', '.')) * 100);
+    const castkaMinor = pevna ?? Math.round(Number(castkaZadosti.replace(',', '.')) * 100);
     if (!Number.isFinite(castkaMinor) || castkaMinor <= 0 || castkaMinor > f.zbyvaMinor) {
       setChybaZadosti(t('proplaceni.chybaCastka'));
       return;
@@ -153,7 +163,7 @@ export function FakturyZvukare({
       setChybaZadosti(data?.klic ? t(data.klic) : (data?.error ?? t('proplaceni.chybaUlozeni')));
       return;
     }
-    setZadam(null);
+    zavriZadost();
     router.refresh();
   }
 
@@ -276,40 +286,92 @@ export function FakturyZvukare({
         }
 
         if (zadam === f.id) {
+          /**
+           * TŘI MOŽNOSTI, NE PRÁZDNÉ POLÍČKO (zadání 16. 12. 2026: „pak tam
+           * musí být jen možnosti celá faktura, polovina a vlastní částka").
+           * Celá i polovina odejdou jedním klepnutím - částka je rovnou na
+           * tlačítku, takže není co potvrzovat. Vlastní částka teprve
+           * vyklopí políčko.
+           */
+          const polovina = Math.round(f.zbyvaMinor / 200) * 100;
           return (
             <span className="flex flex-col gap-1.5">
-              <span className="text-[11px] font-body text-muted">
-                {t('proplaceni.formulatNadpis', { zbyva: penize(f.zbyvaMinor, f.mena) })}
-              </span>
-              <span className="flex items-center gap-2">
-                <input
-                  value={castkaZadosti}
-                  onChange={(e) => setCastkaZadosti(e.target.value)}
-                  inputMode="decimal"
-                  className="w-28 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink tabular-nums"
-                />
-                <button
-                  type="button"
-                  onClick={() => void posliZadost(f)}
-                  disabled={odesilam}
-                  className="font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
-                >
-                  {odesilam ? t('proplaceni.odesilam') : t('proplaceni.odeslat')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setZadam(null)}
-                  className="text-xs font-heading font-semibold text-muted hover:text-ink bg-transparent border-0 cursor-pointer"
-                >
-                  {t('proplaceni.zrusit')}
-                </button>
-              </span>
+              {vlastni === f.id ? (
+                <span className="flex items-center gap-2">
+                  <input
+                    value={castkaZadosti}
+                    onChange={(e) => setCastkaZadosti(e.target.value)}
+                    inputMode="decimal"
+                    autoFocus
+                    className="w-28 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink tabular-nums"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void posliZadost(f)}
+                    disabled={odesilam}
+                    className="font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {odesilam ? t('proplaceni.odesilam') : t('proplaceni.odeslat')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={zavriZadost}
+                    className="text-xs font-heading font-semibold text-muted hover:text-ink bg-transparent border-0 cursor-pointer"
+                  >
+                    {t('proplaceni.zrusit')}
+                  </button>
+                </span>
+              ) : (
+                <span className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => void posliZadost(f, f.zbyvaMinor)}
+                    disabled={odesilam}
+                    className="font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {t('proplaceni.volbaCela', { castka: penize(f.zbyvaMinor, f.mena) })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void posliZadost(f, polovina)}
+                    disabled={odesilam}
+                    className="font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-surface border border-line text-ink hover:border-brand-purple cursor-pointer"
+                  >
+                    {t('proplaceni.volbaPolovina', { castka: penize(polovina, f.mena) })}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVlastni(f.id);
+                      setCastkaZadosti((f.zbyvaMinor / 100).toFixed(2));
+                    }}
+                    disabled={odesilam}
+                    className="font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-surface border border-line text-ink hover:border-brand-purple cursor-pointer"
+                  >
+                    {t('proplaceni.volbaVlastni')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={zavriZadost}
+                    className="text-xs font-heading font-semibold text-muted hover:text-ink bg-transparent border-0 cursor-pointer"
+                  >
+                    {t('proplaceni.zrusit')}
+                  </button>
+                </span>
+              )}
               {chybaZadosti && (
                 <span className="text-[11px] font-body text-danger">{chybaZadosti}</span>
               )}
             </span>
           );
         }
+
+        /**
+         * AŽ U ZAŘAZENÉ FAKTURY (zadání 16. 12. 2026: „faktura musí být
+         * nejdříve zařazena"). Dokud ji účetní neprojde, nemá doklad
+         * vyplněnou částku - zbývalo by 0 Kč a žádat se nedalo o nic.
+         */
+        if (f.stav === 'ceka') return null;
 
         // Kdo má tři žádosti za rok vyčerpané, tlačítko prostě nemá.
         if (zbyvaZadosti <= 0) return null;

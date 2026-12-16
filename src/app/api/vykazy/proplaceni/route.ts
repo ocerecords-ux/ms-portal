@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
       where: { id: expenseId, nahralId: session.user.id },
       select: {
         id: true,
+        stav: true,
         amountExVatMinor: true,
         vatRate: true,
         currency: true,
@@ -54,6 +55,13 @@ export async function POST(req: NextRequest) {
     .catch(() => null);
 
   if (!doklad) return odpovedChyby('chybaApi.dokladNenalezen', 404);
+
+  /**
+   * AŽ U ZAŘAZENÉ FAKTURY (zadání 16. 12. 2026: „faktura musí být nejdříve
+   * zařazena"). Dokud ji účetní neprojde, nemá doklad vyplněnou částku -
+   * žádat se nedá o nic.
+   */
+  if (doklad.stav !== 'ZARAZENY') return odpovedChyby('proplaceni.chybaNezarazena', 400);
 
   const celkem = expenseTotalMinor(doklad.amountExVatMinor, doklad.vatRate);
   const zbyvaNaFakture = zbyvaMinor(celkem, uhrazenoMinor(doklad.uhrady, celkem, doklad.paid));
