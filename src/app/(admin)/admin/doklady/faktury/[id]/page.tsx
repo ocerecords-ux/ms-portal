@@ -7,7 +7,7 @@ import { nactiJazyk } from '@/lib/jazykServer';
 import { prelozit, prelozitS } from '@/lib/jazyk';
 import { prijemciUpominek, stavyUpominek } from '@/lib/upominkyServer';
 import { kdyOdesla, kdyPujde, popisPoradi } from '@/lib/upominkaStav';
-import { PoslatUpominku } from '../PoslatUpominku';
+import { PoslatUpominku, ZastavitUpominky } from '../PoslatUpominku';
 import { DrobeckyDokladu } from '@/components/DrobeckyDokladu';
 import { HlavickaProjektu } from '@/components/HlavickaProjektu';
 import { nactiKontextProjektu } from '@/lib/kontextProjektu';
@@ -57,11 +57,19 @@ export default async function InvoiceDetailPage({
   const poSplatnosti = Boolean(
     invoice.status === 'SENT' && !invoice.paidAt && invoice.dueDate && invoice.dueDate < new Date(),
   );
-  const stavUpominek = poSplatnosti ? (await stavyUpominek([invoice.id])).get(invoice.id) ?? null : null;
+  /**
+   * ZASTAVIT UPOMÍNKY (14. 12. 2026) jde u odeslané nezaplacené faktury,
+   * schválně i PŘED splatností - „tuhle neupomínejte" se domlouvá dopředu.
+   * Proto se pruh ukazuje i u faktury, která po splatnosti ještě není.
+   */
+  const lzeZastavitUpominky = invoice.status === 'SENT' && !invoice.paidAt;
+  const pruhUpominky = poSplatnosti || lzeZastavitUpominky;
+  const stavUpominek = pruhUpominky ? (await stavyUpominek([invoice.id])).get(invoice.id) ?? null : null;
   const komuUpominka = poSplatnosti
     ? (await prijemciUpominek([invoice.id])).get(invoice.id) ?? null
     : null;
   const posledniUpominka = stavUpominek?.odeslane[0] ?? null;
+  const upominkyZastaveny = invoice.upominkyZastaveny === true;
 
   const companies = await prisma.company.findMany({
     where: { active: true },
@@ -102,14 +110,39 @@ export default async function InvoiceDetailPage({
         jazyk={jazyk}
       />
 
-      {poSplatnosti && (
+      {pruhUpominky && (
         <div className="bg-surface border border-line rounded-card px-5 py-4 flex items-center justify-between gap-4 flex-wrap">
           <div>
-            <p className="font-heading font-semibold text-danger text-sm m-0 uppercase tracking-wide">
-              {prelozit(jazyk, 'upominky.poSplatnosti')}
+            <p
+              className={`font-heading font-semibold text-sm m-0 uppercase tracking-wide ${
+                poSplatnosti && !upominkyZastaveny ? 'text-danger' : 'text-muted'
+              }`}
+            >
+              {/* Nadpis říká to hlavní: zastavené upomínky přebijí i to, že
+                  je faktura po splatnosti (14. 12. 2026). Věta je zatím tady,
+                  ne ve slovníku - lib/jazyk.ts má rozpracovanou překladovou
+                  dávku a přesune se, až doběhne. */}
+              {upominkyZastaveny
+                ? jazyk === 'en'
+                  ? 'Reminders stopped'
+                  : 'Upomínky zastavené'
+                : poSplatnosti
+                  ? prelozit(jazyk, 'upominky.poSplatnosti')
+                  : jazyk === 'en'
+                    ? 'Reminders'
+                    : 'Upomínky'}
             </p>
             <p className="text-xs font-body text-muted m-0 mt-1">
               {[
+                upominkyZastaveny
+                  ? jazyk === 'en'
+                    ? `nothing goes out on its own${
+                        invoice.upominkyZastavilKdo ? ` — stopped by ${invoice.upominkyZastavilKdo}` : ''
+                      }`
+                    : `samo nic nepůjde${
+                        invoice.upominkyZastavilKdo ? ` — zastavil ${invoice.upominkyZastavilKdo}` : ''
+                      }`
+                  : null,
                 posledniUpominka
                   ? prelozitS(jazyk, 'faktura.upominkaSla', {
                       poradi: posledniUpominka.poradi,
@@ -119,13 +152,22 @@ export default async function InvoiceDetailPage({
                 stavUpominek?.dalsi
                   ? `${popisPoradi(stavUpominek.dalsi.poradi, jazyk)} ${kdyPujde(stavUpominek.dalsi, jazyk)}`
                   : null,
-                komuUpominka ?? prelozit(jazyk, 'upominky.neniKomuPoslat'),
+                poSplatnosti ? komuUpominka ?? prelozit(jazyk, 'upominky.neniKomuPoslat') : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
           </div>
-          <PoslatUpominku invoiceId={invoice.id} komu={komuUpominka} />
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* U zastavené faktury se ruční odeslání nenabízí - kdo ji
+                upomínat chce, nejdřív upomínky zase spustí. */}
+            {poSplatnosti && !upominkyZastaveny && (
+              <PoslatUpominku invoiceId={invoice.id} komu={komuUpominka} />
+            )}
+            {lzeZastavitUpominky && (
+              <ZastavitUpominky invoiceId={invoice.id} zastaveno={upominkyZastaveny} />
+            )}
+          </div>
         </div>
       )}
 

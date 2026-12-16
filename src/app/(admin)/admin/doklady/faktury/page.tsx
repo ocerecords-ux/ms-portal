@@ -150,6 +150,12 @@ export default async function InvoicesPage({ searchParams }: { searchParams: { t
       cast: invoice.interniCast ?? null,
       upominka: upominky.get(invoice.id) ?? PRAZDNY_STAV_UPOMINKY,
       komuUpominka: prijemciUpominekMapa.get(invoice.id) ?? null,
+      /**
+       * ZASTAVIT UPOMÍNKY (14. 12. 2026) jde u odeslané nezaplacené faktury -
+       * schválně i před splatností, ať se dá říct dopředu „tuhle neupomínat".
+       */
+      lzeZastavitUpominky: invoice.status === 'SENT' && !invoice.paidAt,
+      upominkaZastavilKdo: invoice.upominkyZastavilKdo ?? null,
     };
   });
 

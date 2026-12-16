@@ -31,6 +31,9 @@ type Faktura = {
   projekt: string | null;
   odeslano: number;
   posledniAt: string | null;
+  /** Upomínky u téhle faktury jsou zastavené (14. 12. 2026). */
+  zastaveno: boolean;
+  zastavilKdo: string | null;
 };
 
 type Nastaveni = {
@@ -356,6 +359,18 @@ export function UpominkyEditor() {
                       : t('upominky.upominekOdeslano', { pocet: f.odeslano })
                   }`}
                 {!f.komu && ` · ${t('upominky.neniKomuPoslat')}`}
+                {/* ZASTAVENÁ FAKTURA (14. 12. 2026) - v tomhle seznamu dál
+                    zůstává, protože po splatnosti pořád je; ranní úloha ji
+                    ale přeskočí a musí to tu být vidět. Zastavuje se u faktury
+                    v Dokladech (viz faktury/PoslatUpominku.tsx). Věta je zatím
+                    tady: lib/jazyk.ts má rozpracovanou překladovou dávku. */}
+                {f.zastaveno && (
+                  <span className="text-danger font-heading">
+                    {jazyk === 'en'
+                      ? ` · reminders stopped${f.zastavilKdo ? ` (${f.zastavilKdo})` : ''}`
+                      : ` · upomínky zastavené${f.zastavilKdo ? ` (${f.zastavilKdo})` : ''}`}
+                  </span>
+                )}
               </span>
             </span>
             <button

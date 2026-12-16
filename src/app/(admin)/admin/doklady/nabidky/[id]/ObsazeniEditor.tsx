@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useJazyk } from '@/app/(portal)/components/JazykProvider';
 import { SEKCE, ukazkyPoHercich, type UkazkaData } from '@/lib/prezentaceNabidky';
+import { VyberPole } from '@/components/VyberPole';
 
 /**
  * OBSAZENÍ A VÝBĚR HLASŮ U NABÍDKY (zadání 5. 12. 2026: „potřebuju
@@ -90,12 +91,19 @@ export function ObsazeniEditor({
   offerId,
   locked,
   herci,
+  vsichniHerci = [],
 }: {
   offerId: string;
   /** Schválená nabídka se nemění. */
   locked: boolean;
   /** Jména herců vedených u projektu - do nabídky jmen. */
   herci: string[];
+  /**
+   * Všichni herci portálu (15. 12. 2026) - do výběru u hlasu. `herci` jsou
+   * jen ti vedení u téhle zakázky, jenže do nabídky se obsazuje i někdo, kdo
+   * u ní zapsaný ještě není.
+   */
+  vsichniHerci?: string[];
 }) {
   const jazyk = useJazyk();
   const en = jazyk === 'en';
@@ -132,6 +140,40 @@ export function ObsazeniEditor({
    * prázdná, kdežto název je vyplněný vždycky, takže třídí název.
    */
   const podleHercu = useMemo(() => ukazkyPoHercich(knihovna), [knihovna]);
+
+  /**
+   * CO SE NABÍZÍ U HLASU (15. 12. 2026: „nenajde mi to všechny herce, když
+   * hledám v castingu" + „chci mít i možnost hledat").
+   *
+   * Do teď tu byli jen herci, kteří mají v knihovně nahrané demo - a protože
+   * se řadí podle křestního jména, vypadal seznam jako useknutý: po Daně
+   * Černé rovnou Martin Sláma. Kdo demo nemá, v nabídce nebyl vůbec a musel
+   * se vypsat rukou.
+   *
+   * Teď jsou tu všichni a je vidět, u koho ukázky jsou. Herci u knihovny
+   * stojí napřed - ty se vybírají nejčastěji a jde s nimi celé demo.
+   */
+  const hereckeVolby = useMemo(() => {
+    const sUkazkami = podleHercu.map((x) => ({ jmeno: x.jmeno, maUkazky: true }));
+    const znami = new Set(sUkazkami.map((x) => x.jmeno.toLocaleLowerCase('cs')));
+    const bezUkazek = Array.from(new Set([...vsichniHerci, ...herci]))
+      .map((j) => j.trim())
+      .filter((j) => j && !znami.has(j.toLocaleLowerCase('cs')))
+      .sort((a, b) => a.localeCompare(b, 'cs'))
+      .map((jmeno) => ({ jmeno, maUkazky: false }));
+    return { sUkazkami, bezUkazek };
+  }, [podleHercu, vsichniHerci, herci]);
+
+  /**
+   * Co je v poli vybrané: herec z knihovny podle připnutých ukázek, a když
+   * ukázky nejsou, jméno samo - pokud je to někdo ze seznamu.
+   */
+  function vybranyHerec(h: Hlas): string {
+    const zKnihovny = jmenoHlasu(h, podleHercu);
+    if (zKnihovny) return zKnihovny;
+    const jmeno = h.jmeno.trim();
+    return hereckeVolby.bezUkazek.some((x) => x.jmeno === jmeno) ? jmeno : '';
+  }
 
   useEffect(() => {
     if (nova) {
@@ -572,25 +614,47 @@ export function ObsazeniEditor({
                           VŠECHNY jeho ukázky a jméno se vyplní taky; počet
                           ani seznam se neukazuje, protože se s tím stejně nic
                           nedělá. */}
-                      <select
-                        value={jmenoHlasu(h, podleHercu)}
+                      {/* VYHLEDÁVACÍ POLE, NE ROLOVACÍ SEZNAM (15. 12. 2026:
+                          „chci mít i možnost hledat"). VyberPole se používá
+                          stejně jako <select>, jen si od šesti položek samo
+                          nasadí lupu - tak to má portál všude jinde. */}
+                      <VyberPole
+                        value={vybranyHerec(h)}
                         disabled={locked}
+                        placeholder={en ? 'Find an actor…' : 'Najdi herce…'}
+                        aria-label={en ? 'Actor' : 'Herec'}
                         onChange={(e) => {
                           const skupina = podleHercu.find((x) => x.jmeno === e.target.value);
+                          // Herec bez dema: ukázky žádné, ale jméno se vyplní
+                          // stejně jako u herce z knihovny.
+                          const jmeno = skupina ? skupina.jmeno : e.target.value;
                           upravHlas(i, j, {
                             ukazkaIds: skupina ? skupina.ukazky.map((u) => u.id) : [],
-                            jmeno: skupina && !h.jmeno.trim() ? skupina.jmeno : h.jmeno,
+                            jmeno: jmeno || h.jmeno,
                           });
                         }}
                         className={pole}
                       >
                         <option value="">{en ? 'No samples' : 'Bez ukázek'}</option>
-                        {podleHercu.map((x) => (
-                          <option key={x.jmeno} value={x.jmeno}>
-                            {x.jmeno}
-                          </option>
-                        ))}
-                      </select>
+                        {hereckeVolby.sUkazkami.length > 0 && (
+                          <optgroup label={en ? 'With samples' : 'S ukázkami'}>
+                            {hereckeVolby.sUkazkami.map((x) => (
+                              <option key={x.jmeno} value={x.jmeno}>
+                                {x.jmeno}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                        {hereckeVolby.bezUkazek.length > 0 && (
+                          <optgroup label={en ? 'Without samples' : 'Bez ukázek'}>
+                            {hereckeVolby.bezUkazek.map((x) => (
+                              <option key={x.jmeno} value={x.jmeno}>
+                                {x.jmeno}
+                              </option>
+                            ))}
+                          </optgroup>
+                        )}
+                      </VyberPole>
                       <div className="flex items-center gap-2">
                         {/* Bez účtu herce se vybraný hlas nepropíše mezi herce
                             projektu - párujeme podle jména, tak ať je vidět,
@@ -656,8 +720,11 @@ export function ObsazeniEditor({
           </div>
 
           {/* Jména herců z projektu - ať se nepřeklepne příjmení. */}
+          {/* Našeptávač u pole Jméno. Herci zakázky napřed, za nimi všichni
+              ostatní (15. 12. 2026) - do nabídky se obsazuje i někdo, kdo
+              u téhle zakázky ještě zapsaný není. */}
           <datalist id="obsazeni-herci">
-            {herci.map((h) => (
+            {Array.from(new Set([...herci, ...vsichniHerci])).map((h) => (
               <option key={h} value={h} />
             ))}
           </datalist>

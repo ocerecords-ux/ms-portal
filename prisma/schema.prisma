@@ -860,6 +860,19 @@ model User {
   /// se to dava jen tem, kdo prijdou novou pozvankou.
   udajeDoplneny Boolean @default(true)
 
+  /// NABIDKA „DEJ SI PORTAL NA PLOCHU" (zadani 16. 12. 2026: „at se tam po
+  /// prvnim prihlaseni nekde ukaze postup, jak ulozit jako webovou aplikaci
+  /// do mobilu. Spousta lidi na to neprijde hned a musim jim posilat navod").
+  ///
+  /// Drzi se den, kdy to clovek odklepl, ne jen true/false - pri pristim
+  /// vetsim zasahu do aplikace se da nabidnout znovu, a zaroven je videt,
+  /// kolik lidi se k tomu vubec dostalo.
+  ///
+  /// Prazdno znamena „jeste neodklepl" a prouzek se ukazuje. Sam od sebe
+  /// zmizi i bez odklepnuti, kdyz uz clovek portal z plochy pousti - to
+  /// pozna az prohlizec, viz components/NabidkaAplikace.tsx.
+  navodAplikaceOdkliknut DateTime?
+
   // --- Pozvanka do portalu (zadani 5. 9. 2026) ---
   // Misto rucniho rozesilani hesel posle admin uzivateli pozvanku; odkaz v
   // e-mailu obsahuje jednorazovy token, kterym si uzivatel sam nastavi heslo.
@@ -2343,6 +2356,20 @@ model Invoice {
 
   /// Odeslane upominky po splatnosti (25. 9. 2026).
   upominky UpominkaOdeslana[]
+
+  /// ZASTAVENE UPOMINKY U TETO FAKTURY (zadani 14. 12. 2026: „jeste potrebuji
+  /// zastavit upominky mit moznost u faktur").
+  ///
+  /// Do ted se upominky daly vypnout jen VSECHNY naraz, prepinacem
+  /// v nastaveni. Jenze duvod byva u jedne faktury: klient se domluvil na
+  /// splatkach, ceka se na dobropis, faktura visi schvalne. Kvuli jedne se
+  /// vypinaly vsem a pak se to zapomnelo zapnout zpatky.
+  ///
+  /// Tohle zastavi jen RANNI AUTOMAT. Rucni tlacitko u faktury posle
+  /// upominku dal - kdo na nej klikne, dela to zamerne.
+  upominkyZastaveny   Boolean   @default(false)
+  upominkyZastavilKdo String?
+  upominkyZastavenoAt DateTime?
 
   // Vazba na projekt v Caflou (zadani 8. 9. 2026: "chtel bych mit Doklady
   // navazane na projekty"). Nazev drzime i textove, aby doklad zustal

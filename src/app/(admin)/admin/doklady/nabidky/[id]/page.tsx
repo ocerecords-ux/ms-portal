@@ -60,6 +60,23 @@ export default async function OfferDetailPage({
   // Komu nabidka poleti - viz lib/prijemceNabidky.ts (zadani 17. 9. 2026).
   const [klientiProjektu, herciProjektu] = await Promise.all([mapaKlientuProjektu(), mapaHercuProjektu()]);
 
+  /**
+   * VŠICHNI HERCI DO CASTINGU (zadání 15. 12. 2026: „nenajde mi to všechny
+   * herce, když hledám v castingu").
+   *
+   * V poli u hlasu se do teď nabízeli jen herci, kteří mají v knihovně
+   * nahrané demo - ostatní se museli vypsat rukou a nebylo poznat, že
+   * existují. Seznam je tu celý; u koho demo je, se přidá samo.
+   */
+  const vsichniHerci = await prisma.user
+    .findMany({
+      where: { role: 'HEREC', active: true, name: { not: null } },
+      select: { name: true },
+      orderBy: { name: 'asc' },
+    })
+    .then((r) => r.map((u) => (u.name ?? '').trim()).filter(Boolean))
+    .catch(() => [] as string[]);
+
   const bankAccounts = await prisma.bankAccount.findMany({
     where: { issuerCompanyId: offer.issuerCompanyId, currency: offer.currency },
     orderBy: [{ isDefault: 'desc' }, { sortOrder: 'asc' }],
@@ -159,6 +176,7 @@ export default async function OfferDetailPage({
         projects={projects.map((p) => ({ id: p.id, label: p.label, finished: p.finished }))}
         klientiProjektu={klientiProjektu}
         herciProjektu={herciProjektu}
+        vsichniHerci={vsichniHerci}
       />
     </div>
   );

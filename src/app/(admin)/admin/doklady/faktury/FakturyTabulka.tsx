@@ -19,7 +19,7 @@ import {
   type StavUpominky,
 } from '@/lib/upominkaStav';
 import { KalendarSplatnosti } from './KalendarSplatnosti';
-import { PoslatUpominku } from './PoslatUpominku';
+import { PoslatUpominku, StitekZastaveno, ZastavitUpominky } from './PoslatUpominku';
 
 /**
  * Tabulka vydaných faktur, řaditelná kliknutím na název sloupce (zadání
@@ -62,6 +62,14 @@ export type FakturaRadek = {
    * která po splatnosti není, se neplní vůbec - tam tlačítko není.
    */
   komuUpominka?: string | null;
+  /**
+   * ZASTAVENÍ UPOMÍNEK U JEDNÉ FAKTURY (14. 12. 2026). Nabízí se u odeslané
+   * nezaplacené faktury - i před splatností, ať se dá říct dopředu „tuhle
+   * neupomínat".
+   */
+  lzeZastavitUpominky?: boolean;
+  /** Kdo upomínky zastavil - do bubliny u štítku. */
+  upominkaZastavilKdo?: string | null;
 };
 
 export function FakturyTabulka({
@@ -186,12 +194,15 @@ export function FakturyTabulka({
       trida: 'whitespace-nowrap',
       bunka: (r) => {
         const posledni = r.upominka.odeslane[0];
-        if (!r.upominka.dalsi && !posledni && !r.poSplatnosti) {
+        if (!r.upominka.dalsi && !posledni && !r.poSplatnosti && !r.lzeZastavitUpominky) {
           return <span className="text-muted">—</span>;
         }
         const sviti = upominkaNaSpadnuti(r.upominka);
         return (
           <span className="flex flex-col gap-0.5">
+            {/* ZASTAVENÉ UPOMÍNKY (14. 12. 2026) stojí na místě termínu - je
+                to ta jediná podstatná věc: tady samo nic nepůjde. */}
+            {r.upominka.zastaveno && <StitekZastaveno kdo={r.upominkaZastavilKdo} />}
             {/* Ve štítku stojí KDY, ne kolikátá - „1. 5. 10." se četlo jako
                 jedno rozsypané datum. Pořadí je vedlejší údaj a patří pod to. */}
             {r.upominka.dalsi && (
@@ -217,9 +228,16 @@ export function FakturyTabulka({
             </span>
             {/* RUČNÍ UPOMÍNKA (10. 12. 2026): u faktury po splatnosti rovnou
                 tady, ať se kvůli jednomu mailu nechodí na jinou obrazovku.
-                Jinde ne - routa posílá jen fakturám po splatnosti. */}
-            {r.poSplatnosti && (
+                Jinde ne - routa posílá jen fakturám po splatnosti.
+                U zastavené se tlačítko neukazuje (14. 12. 2026): kdo ji
+                upomínat chce, nejdřív upomínky zase spustí. */}
+            {r.poSplatnosti && !r.upominka.zastaveno && (
               <PoslatUpominku invoiceId={r.id} komu={r.komuUpominka} drobne />
+            )}
+            {/* Zastavit / spustit jde u každé nezaplacené odeslané faktury -
+                i před splatností, ať se dá říct dopředu „tuhle neupomínat". */}
+            {r.lzeZastavitUpominky && (
+              <ZastavitUpominky invoiceId={r.id} zastaveno={r.upominka.zastaveno} drobne />
             )}
           </span>
         );

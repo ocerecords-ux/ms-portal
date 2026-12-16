@@ -54,9 +54,20 @@ export type StavUpominky = {
   dalsi: { poradi: number; kdy: string; zaDnu: number } | null;
   /** Upomínky jsou v nastavení vypnuté - nic nepůjde, ať nesvítí termín. */
   vypnuto: boolean;
+  /**
+   * Upomínky jsou zastavené U TÉHLE FAKTURY (14. 12. 2026) - na rozdíl od
+   * `vypnuto`, které platí pro celý portál. Automat ji přeskočí; ruční
+   * tlačítko funguje dál.
+   */
+  zastaveno: boolean;
 };
 
-export const PRAZDNY_STAV_UPOMINKY: StavUpominky = { odeslane: [], dalsi: null, vypnuto: false };
+export const PRAZDNY_STAV_UPOMINKY: StavUpominky = {
+  odeslane: [],
+  dalsi: null,
+  vypnuto: false,
+  zastaveno: false,
+};
 
 export function stavUpominky(vstup: {
   /** Splatnost faktury; bez ní se nemá od čeho počítat. */
@@ -66,6 +77,11 @@ export function stavUpominky(vstup: {
   /** Prahy ze nastavení: [3, 10, 21] = třetí, desátý a jednadvacátý den po splatnosti. */
   dny: number[];
   zapnuto: boolean;
+  /**
+   * Upomínky zastavené u téhle jedné faktury (14. 12. 2026). Termín další
+   * upomínky se pak nepočítá - nic samo nepůjde.
+   */
+  zastaveno?: boolean;
   /** Co už odešlo. Pořadí nerozhoduje, setřídí se tady. */
   odeslane: { poradi: number; kdy: Date }[];
   /** Kdy se počítá - do testů; jinak teď. */
@@ -76,8 +92,9 @@ export function stavUpominky(vstup: {
     .sort((a, b) => b.kdy.getTime() - a.kdy.getTime())
     .map((o) => ({ poradi: o.poradi, kdy: o.kdy.toISOString() }));
 
-  const hotovo = { odeslane, dalsi: null, vypnuto: !vstup.zapnuto };
-  if (!vstup.zapnuto || !vstup.posilaSe || !vstup.splatnost) return hotovo;
+  const zastaveno = vstup.zastaveno === true;
+  const hotovo = { odeslane, dalsi: null, vypnuto: !vstup.zapnuto, zastaveno };
+  if (zastaveno || !vstup.zapnuto || !vstup.posilaSe || !vstup.splatnost) return hotovo;
 
   const poradi = vstup.odeslane.length + 1;
   if (poradi > vstup.dny.length) return hotovo;
@@ -108,7 +125,12 @@ export function stavUpominky(vstup: {
   kdy = naPracovniDen(kdy);
 
   const zaDnu = Math.round((kdy.getTime() - dnes.getTime()) / 86_400_000);
-  return { odeslane, dalsi: { poradi, kdy: kdy.toISOString(), zaDnu }, vypnuto: false };
+  return {
+    odeslane,
+    dalsi: { poradi, kdy: kdy.toISOString(), zaDnu },
+    vypnuto: false,
+    zastaveno: false,
+  };
 }
 
 /** „1. upomínka", „2. upomínka" - do věty i do štítku. */

@@ -36,6 +36,7 @@ import { maStudioSRezervacemi } from '@/lib/bookingServer';
 import { maVanocniVyzdobu } from '@/lib/vanoceServer';
 import { zkratkaNaAkci } from '@/lib/akceServer';
 import { VanocniOzdoby } from './components/VanocniOzdoby';
+import { NabidkaAplikace } from './components/NabidkaAplikace';
 import { bezTitulu } from '@/lib/jmena';
 
 // Jediné místo, které chrání celou klientskou sekci portálu. Session je
@@ -82,6 +83,7 @@ export default async function PortalLayout({ children }: { children: React.React
         tabulePristup?: { id: string }[];
         superadmin?: boolean;
         pristupy?: string[];
+        navodAplikaceOdkliknut?: Date | null;
       }
     | null = null;
   let quickActions: Awaited<ReturnType<typeof loadQuickActions>> = [];
@@ -108,6 +110,9 @@ export default async function PortalLayout({ children }: { children: React.React
             tabulePristup: { select: { id: true } },
             superadmin: true,
             pristupy: true,
+            // Nabídka „dejte si portál na plochu" (16. 12. 2026) - ukazuje se,
+            // dokud ji člověk neodklepne; viz components/NabidkaAplikace.tsx.
+            navodAplikaceOdkliknut: true,
           },
         }) as Promise<{
           maFotku: boolean;
@@ -115,6 +120,7 @@ export default async function PortalLayout({ children }: { children: React.React
           tabulePristup?: { id: string }[];
           superadmin?: boolean;
           pristupy?: string[];
+          navodAplikaceOdkliknut?: Date | null;
         } | null>,
         // Rychle volby v levem panelu (zadani 9. 9. 2026).
         loadQuickActions(session.user.id, role),
@@ -291,6 +297,12 @@ export default async function PortalLayout({ children }: { children: React.React
         // (viz nize), takze by z nich zbyl jen prazdny pruh po stranach.
         className={`obsah-portalu w-full px-4 sm:px-6 pt-3 pb-8 sm:py-12 md:pl-16 ${internal ? 'md:pr-20' : ''}`}
       >
+        {/* DEJTE SI PORTÁL NA PLOCHU (16. 12. 2026: „ať se tam po prvním
+            přihlášení někde ukáže postup, jak uložit jako webovou aplikaci
+            do mobilu"). Nad obsahem, ne jako okno přes obrazovku - kdo přijde
+            pozvánkou, většinou někam míří a vyskakovací okno by jen zavazelo.
+            Zmizí po odklepnutí, a sám i tomu, kdo portál pouští z plochy. */}
+        {!ucet?.navodAplikaceOdkliknut && <NabidkaAplikace />}
         {internal ? <RozdeleneOkno>{children}</RozdeleneOkno> : children}
       </div>
       {/* Úkoly po ruce na každé stránce - vysouvací panel na pravé hraně

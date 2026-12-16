@@ -81,6 +81,12 @@ export type FakturaPoSplatnosti = {
   /** Kolik upomínek už odešlo a kdy ta poslední. */
   odeslano: number;
   posledniAt: string | null;
+  /**
+   * Upomínky u téhle faktury jsou zastavené (14. 12. 2026). Ranní úloha ji
+   * přeskočí; ruční tlačítko posílá dál.
+   */
+  zastaveno: boolean;
+  zastavilKdo: string | null;
 };
 
 function dnuPo(due: Date, ted: Date): number {
@@ -155,6 +161,8 @@ export async function fakturyPoSplatnosti(): Promise<FakturaPoSplatnosti[]> {
         slevaMinor: true,
         projectName: true,
         caflouProjectId: true,
+        upominkyZastaveny: true,
+        upominkyZastavilKdo: true,
         company: { select: { name: true, contactEmail: true, contactName: true } },
         items: { select: { quantity: true, unitPriceMinor: true, vatRate: true } },
         upominky: { orderBy: { odeslanoAt: 'desc' }, select: { poradi: true, odeslanoAt: true } },
@@ -187,6 +195,8 @@ export async function fakturyPoSplatnosti(): Promise<FakturaPoSplatnosti[]> {
       projekt: f.projectName,
       odeslano: f.upominky.length,
       posledniAt: f.upominky[0]?.odeslanoAt.toISOString() ?? null,
+      zastaveno: f.upominkyZastaveny === true,
+      zastavilKdo: f.upominkyZastavilKdo ?? null,
     };
   });
 }
@@ -216,6 +226,8 @@ export async function stavyUpominek(invoiceIds: string[]): Promise<Map<string, S
           status: true,
           paidAt: true,
           dueDate: true,
+          // Zastavené upomínky u jedné faktury (14. 12. 2026).
+          upominkyZastaveny: true,
           upominky: { select: { poradi: true, odeslanoAt: true } },
         },
       })
@@ -226,6 +238,7 @@ export async function stavyUpominek(invoiceIds: string[]): Promise<Map<string, S
             status: string;
             paidAt: Date | null;
             dueDate: Date | null;
+            upominkyZastaveny: boolean;
             upominky: { poradi: number; odeslanoAt: Date }[];
           }[],
       ),
@@ -240,6 +253,7 @@ export async function stavyUpominek(invoiceIds: string[]): Promise<Map<string, S
         posilaSe: f.status === 'SENT' && !f.paidAt,
         dny: nastaveni.dny,
         zapnuto: nastaveni.zapnuto,
+        zastaveno: f.upominkyZastaveny,
         odeslane: f.upominky.map((u) => ({ poradi: u.poradi, kdy: u.odeslanoAt })),
         ted,
       }),
@@ -338,6 +352,16 @@ export async function posliUpominky(): Promise<VysledekUpominek> {
   let preskoceno = 0;
 
   for (const f of faktury) {
+    /**
+     * ZASTAVENÁ FAKTURA SE PŘESKOČÍ (14. 12. 2026: „ještě potřebuji zastavit
+     * upomínky mít možnost u faktur"). Klient se domluvil na splátkách nebo
+     * se čeká na dobropis - upomínat ho ráno automatem je ta nejhorší možná
+     * zpráva. Ruční tlačítko u faktury posílá dál, to je vědomé rozhodnutí.
+     */
+    if (f.zastaveno) {
+      preskoceno += 1;
+      continue;
+    }
     const vysledek = await posliUpominku(f);
     if (vysledek.stav === 'odeslano') {
       odeslano.push({ cislo: f.cislo, komu: vysledek.komu, poradi: vysledek.poradi });

@@ -131,6 +131,7 @@ export function OfferEditor({
   projects,
   klientiProjektu,
   herciProjektu = {},
+  vsichniHerci = [],
 }: {
   offer: Offer;
   issuer: Party;
@@ -146,6 +147,12 @@ export function OfferEditor({
   klientiProjektu: Record<string, { jmeno: string | null; email: string }>;
   /** Herci projektu (ID projektu → jména) pro tlačítko „Přidat herce z projektu". */
   herciProjektu?: Record<string, string[]>;
+  /**
+   * Všichni herci portálu do castingu (15. 12. 2026) - `herciProjektu` jsou
+   * jen ti u téhle zakázky, a do nabídky se obsazuje i někdo, kdo u ní ještě
+   * zapsaný není.
+   */
+  vsichniHerci?: string[];
 }) {
   const router = useRouter();
   const t = usePreklad();
@@ -1252,6 +1259,7 @@ export function OfferEditor({
           offerId={offer.id}
           locked={locked}
           herci={herciProjektu[form.caflouProjectId] ?? []}
+          vsichniHerci={vsichniHerci}
         />
       </div>
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
@@ -103,6 +104,118 @@ export function PoslatUpominku({
       </button>
       {hlaska && <span className="text-[11px] font-body text-status-done">{hlaska}</span>}
       {chyba && <span className="text-[11px] font-body text-danger">{chyba}</span>}
+    </span>
+  );
+}
+
+/**
+ * ZASTAVENÍ UPOMÍNEK U JEDNÉ FAKTURY (zadání 14. 12. 2026: „ještě potřebuji
+ * zastavit upomínky mít možnost u faktur").
+ *
+ * Do teď se daly vypnout jen všechny naráz, přepínačem v nastavení - jenže
+ * důvod bývá u jedné faktury: klient se domluvil na splátkách, čeká se na
+ * dobropis, faktura visí schválně. Kvůli jedné se vypínaly všem a pak se
+ * zapomnělo zapnout je zpátky.
+ *
+ * Zastaví to jen ranní automat. Ruční tlačítko vedle posílá dál - kdo na něj
+ * klikne, dělá to záměrně. Zpátky se to pustí týmž tlačítkem.
+ */
+const ZASTAVIT = {
+  cs: {
+    zastavit: 'Zastavit upomínky',
+    spustit: 'Spustit upomínky',
+    pracuji: 'Měním…',
+    zastaveno: 'Upomínky zastavené',
+    zastavenoKdo: 'Upomínky zastavil {kdo}',
+    titulZastavit: 'Ranní úloha už tuhle fakturu upomínat nebude. Poslat upomínku ručně jde dál.',
+    titulSpustit: 'Upomínky u téhle faktury zase půjdou samy, podle nastavení.',
+    selhalo: 'Nepodařilo se to přepnout.',
+  },
+  en: {
+    zastavit: 'Stop reminders',
+    spustit: 'Resume reminders',
+    pracuji: 'Changing…',
+    zastaveno: 'Reminders stopped',
+    zastavenoKdo: 'Reminders stopped by {kdo}',
+    titulZastavit: 'The morning job will stop reminding about this invoice. Sending one by hand still works.',
+    titulSpustit: 'Reminders for this invoice will go out again, as set up.',
+    selhalo: 'It could not be switched.',
+  },
+};
+
+export function ZastavitUpominky({
+  invoiceId,
+  zastaveno,
+  /** Kompaktní podoba do tabulky; jinak plnohodnotné tlačítko do detailu. */
+  drobne = false,
+}: {
+  invoiceId: string;
+  zastaveno: boolean;
+  drobne?: boolean;
+}) {
+  const jazyk = useJazyk();
+  const router = useRouter();
+  const texty = ZASTAVIT[jazyk];
+  const [pracuji, setPracuji] = useState(false);
+  const [chyba, setChyba] = useState<string | null>(null);
+
+  async function prepni() {
+    setPracuji(true);
+    setChyba(null);
+    try {
+      const res = await fetch('/api/admin/upominky/zastavit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoiceId, zastavit: !zastaveno }),
+      });
+      if (!res.ok) {
+        setChyba(texty.selhalo);
+        return;
+      }
+      // Stav drží server (sloupec Upomínka i pruh v detailu) - překreslí se sám.
+      router.refresh();
+    } catch {
+      setChyba(texty.selhalo);
+    } finally {
+      setPracuji(false);
+    }
+  }
+
+  return (
+    <span className="flex flex-col gap-0.5 items-start">
+      <button
+        type="button"
+        onClick={(e) => {
+          // Stejně jako u odeslání: řádek tabulky sám vede na fakturu.
+          e.preventDefault();
+          e.stopPropagation();
+          void prepni();
+        }}
+        disabled={pracuji}
+        title={zastaveno ? texty.titulSpustit : texty.titulZastavit}
+        className={
+          drobne
+            ? 'self-start border border-line text-muted hover:text-ink hover:border-brand-purple font-heading text-[11px] rounded-pill px-2 py-0.5 transition-colors disabled:opacity-40'
+            : 'self-start border border-line text-ink font-heading font-semibold text-sm rounded-lg px-3 py-1.5 hover:bg-field transition-colors disabled:opacity-40'
+        }
+      >
+        {pracuji ? texty.pracuji : zastaveno ? texty.spustit : texty.zastavit}
+      </button>
+      {chyba && <span className="text-[11px] font-body text-danger">{chyba}</span>}
+    </span>
+  );
+}
+
+/** Štítek „Upomínky zastavené" - do sloupce i do pruhu v detailu. */
+export function StitekZastaveno({ kdo }: { kdo?: string | null }) {
+  const jazyk = useJazyk();
+  const texty = ZASTAVIT[jazyk];
+  return (
+    <span
+      title={kdo ? texty.zastavenoKdo.replace('{kdo}', kdo) : undefined}
+      className="inline-flex items-center self-start text-[11px] font-heading font-semibold px-2 py-0.5 rounded-pill whitespace-nowrap bg-field text-muted border border-line"
+    >
+      {texty.zastaveno}
     </span>
   );
 }
