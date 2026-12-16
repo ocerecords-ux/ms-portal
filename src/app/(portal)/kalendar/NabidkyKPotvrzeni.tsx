@@ -10,6 +10,14 @@ import { formatDatumCas, prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
  * Výběr termínů od herce se drží jen pár desítek hodin a pak propadne zpátky
  * do nabídky. Zvonek na to nestačil — viz lib/nabidkyNaPotvrzeni.ts. Tady to
  * svítí tak dlouho, dokud se s tím něco neudělá, a nejde to zavřít.
+ *
+ * POZOR: OD 16. 12. 2026 SE TENHLE PRUH NIKDE NEVYKRESLUJE (prosba Helči:
+ * „může se odstranit to ‚výběr herce čeká na potvrzení'?"). Svítil jediné
+ * člověku pořád dokola, takže z upozornění byla tapeta. Hlídání zůstalo na
+ * ranní úloze (api/cron/terminy → `pripomenNepotvrzeneVybery`), která den
+ * před propadnutím zacinká zvonečkem a pošle upozornění do telefonu. Soubor
+ * tu necháváme, kdyby se měl pruh někdy vrátit — pak ale jako zavíratelný,
+ * ne jako natvrdo svítící.
  */
 export function NabidkyKPotvrzeni({
   nabidky,

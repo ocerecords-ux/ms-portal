@@ -18,8 +18,6 @@ import {
   type CalendarView,
 } from '@/lib/calendar';
 import { CalendarBrowser, type CalendarEvent, type CalendarDay } from './CalendarBrowser';
-import { NabidkyKPotvrzeni } from './NabidkyKPotvrzeni';
-import { nabidkyKPotvrzeni } from '@/lib/nabidkyNaPotvrzeni';
 import { KALENDAR_MIMO, KALENDAR_PORADY, KALENDAR_SCHUZKY } from '@/lib/vychoziKalendare';
 import { bezTitulu } from '@/lib/jmena';
 import { nactiRozliseniHercu } from '@/lib/rozliseniHercu';
@@ -690,30 +688,23 @@ export default async function KalendarPage({
   ];
 
   /**
-   * VÝBĚRY HERCŮ, KTERÉ ČEKAJÍ NA NÁS (16. 11. 2026). Červený pruh nad
-   * kalendářem - viz lib/nabidkyNaPotvrzeni.ts.
+   * ČERVENÝ PRUH „VÝBĚR HERCE ČEKÁ NA POTVRZENÍ" NAD KALENDÁŘEM UŽ NENÍ
+   * (16. 12. 2026, prosba Helči: „může se odstranit to ‚výběr herce čeká na
+   * potvrzení'?").
    *
-   * JEN TOMU, KDO TERMÍNY HLÍDÁ (19. 11. 2026: „ty červené hlášky ohledně
-   * herců nech jen Helčí"). Rozhoduje zaškrtávátko *Dostává výběr termínů* na
-   * kartě uživatele - tedy ten, komu o hercově výběru chodí i mail. Ostatním
-   * červený pruh přes půl obrazovky jen překážel; potvrdit to stejně nejde
-   * odnikud jinud než z nabídky.
+   * Přidali jsme ho 16. 11. 2026, aby hercův výběr termínu nepropadl bez
+   * povšimnutí, a schválně nešel zavřít. Jenže svítil pořád dokola jedinému
+   * člověku, a tak se z upozornění stala tapeta přes půl obrazovky.
+   *
+   * HLÍDÁNÍ ZŮSTÁVÁ: ranní úloha (api/cron/terminy →
+   * lib/nabidkyNaPotvrzeni.ts, funkce `pripomenNepotvrzeneVybery`) pošle
+   * den před propadnutím zvoneček a upozornění do telefonu tomu, kdo nabídku
+   * termínů poslal. Mail u tohohle druhu upozornění nechodí. Tedy stav před
+   * 16. 11. 2026, jen s tou připomínkou den předem navíc.
    */
-  const hlidaTerminy = muzeZapisovat
-    ? ((
-        await prisma.user
-          .findUnique({
-            where: { id: session.user.id },
-            select: { dostavaVyberTerminu: true },
-          })
-          .catch(() => null)
-      )?.dostavaVyberTerminu ?? false)
-    : false;
-  const cekajiciNabidky = hlidaTerminy ? await nabidkyKPotvrzeni() : [];
 
   return (
     <div className="flex flex-col gap-4">
-      <NabidkyKPotvrzeni nabidky={cekajiciNabidky} jazyk={jazyk} />
     <CalendarBrowser
       studios={studios.map((s) => ({
         id: s.id,
