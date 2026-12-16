@@ -324,57 +324,56 @@ export function FakturyZvukare({
   ];
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="rounded-card border border-line bg-surface p-4 flex flex-col gap-3">
-        {/* ŽÁDNÉ POPISKY (16. 12. 2026: „a toto pryč", „žádné debilní
-            popisky"). Nadpis karty, vysvětlující věty ani počítadlo
-            žádostí tu nejsou - záložka se jmenuje Moje faktury, tlačítko
-            říká, co dělá, a zbytek je v tabulce. Zůstává jen hláška,
-            když se nahrání nepovede. */}
-        {/* ZELENÉ TLAČÍTKO A PŘETAŽENÍ (zadání 16. 12. 2026: „musí tam být
-            zelené tlačítko nahrát doklad"). Celá plocha bere přetažený
-            soubor, tlačítko je pro ty, kdo hledají, kam kliknout. Na zelené
-            je tmavé písmo (text-onAccent) - bílé na zelenou nikdy. */}
-        <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            if (!pretahuje) setPretahuje(true);
-          }}
-          onDragLeave={(e) => {
-            // Přechod na vnitřní prvek není odchod z plochy.
-            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-            setPretahuje(false);
-          }}
-          onDrop={(e) => {
-            e.preventDefault();
-            setPretahuje(false);
-            const soubor = e.dataTransfer.files?.[0];
+    /**
+     * PŘETAŽENÍ BEZ RÁMEČKU (16. 12. 2026: „a tohle je jako co? proč tam je
+     * ten obdélník kolem? Normálně dej to tlačítko s + ikonou někam na
+     * stranu").
+     *
+     * Soubor se dá pustit kamkoliv do téhle záložky - cíl tedy není potřeba
+     * kreslit, dokud nikdo nic netáhne. Teprve při tažení se kolem objeví
+     * fialový rámeček, aby bylo vidět, kam se pouští.
+     */
+    <div
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!pretahuje) setPretahuje(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        setPretahuje(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setPretahuje(false);
+        const soubor = e.dataTransfer.files?.[0];
+        if (soubor) void nahraj(soubor);
+      }}
+      className={`flex flex-col gap-3 rounded-card transition-colors ${
+        pretahuje ? 'outline outline-2 outline-dashed outline-brand-purple outline-offset-4' : ''
+      }`}
+    >
+      {/* Tlačítko stranou nad tabulkou - tam, kde ho má i zbytek portálu.
+          Na zelené je tmavé písmo (text-onAccent), bílé na zelenou nikdy. */}
+      <div className="flex items-center justify-end gap-3 flex-wrap">
+        {chyba && <span className="text-xs font-body text-danger">{chyba}</span>}
+        <input
+          ref={vstup}
+          type="file"
+          accept="application/pdf,image/*"
+          onChange={(e) => {
+            const soubor = e.target.files?.[0];
             if (soubor) void nahraj(soubor);
           }}
-          className={`rounded-card border-2 border-dashed px-4 py-5 flex flex-col items-center gap-2 text-center transition-colors ${
-            pretahuje ? 'border-brand-purple bg-tint' : 'border-line bg-field'
-          }`}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => vstup.current?.click()}
+          disabled={posilam}
+          className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
         >
-          <input
-            ref={vstup}
-            type="file"
-            accept="application/pdf,image/*"
-            onChange={(e) => {
-              const soubor = e.target.files?.[0];
-              if (soubor) void nahraj(soubor);
-            }}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => vstup.current?.click()}
-            disabled={posilam}
-            className="font-heading font-semibold text-sm rounded-lg px-5 py-2.5 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
-          >
-            {posilam ? t('vykazFaktura.nahravam') : t('vykazFaktura.nahratDoklad')}
-          </button>
-          {chyba && <span className="text-xs font-body text-danger">{chyba}</span>}
-        </div>
+          {posilam ? t('vykazFaktura.nahravam') : t('vykazFaktura.nahratDoklad')}
+        </button>
       </div>
 
       <RaditelnaTabulka

@@ -6523,7 +6523,7 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   /* Přehled faktur jako v Nákladech (16. 12. 2026: „musí být ty faktury
      v přehledu jako u nás v nákladech, datum nahrání, stav a pod,
      plánovaný termín úhrady a tlačítko požádat o okamžitou úhradu"). */
-  'vykazFaktura.nahratDoklad': { cs: 'Nahrát doklad', en: 'Upload a document' },
+  'vykazFaktura.nahratDoklad': { cs: '+ Nahrát doklad', en: '+ Upload a document' },
   'vykazFaktura.sloupecFaktura': { cs: 'Faktura', en: 'Invoice' },
   'vykazFaktura.sloupecNahrano': { cs: 'Nahráno', en: 'Uploaded' },
   'vykazFaktura.sloupecCastka': { cs: 'Částka', en: 'Amount' },
