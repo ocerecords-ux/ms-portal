@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { kodJazyka } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
 /**
@@ -45,7 +46,7 @@ export function PrirukaForm({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError((data as { error?: string })?.error || t('brunoAdmin.nejdeUlozit'));
+        setError(hlaskaChyby(data, t, t('brunoAdmin.nejdeUlozit')));
         return;
       }
       setSaved(true);

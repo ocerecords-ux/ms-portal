@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireAdmin } from '@/lib/adminGuard';
 import { doplnDotocenoZpetne } from '@/lib/dotoceniZpetneServer';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * Doplnění „Dotočeno" zpětně, bez jediné odeslané zprávy (zadání
@@ -10,6 +11,10 @@ import { doplnDotocenoZpetne } from '@/lib/dotoceniZpetneServer';
  *
  * JEN ŽŮŽO-LABŮŽO. Běžné tlačítko „Dotočeno" smí i produkce, tohle ne:
  * je to zásah do historie dat, ne denní provoz.
+ *
+ * HLÁŠKY CHODÍ KLÍČEM (dávka 7ar, 16. 12. 2026) - vzor z dávky 7o. Schéma má
+ * jen technické hranice (`min`, `max`), tedy žádnou vlastní větu: zůstává bez
+ * klíče jako v dávkách 7ai a 7aj a routa pošle `chybaApi.neplatnaData`.
  */
 export const dynamic = 'force-dynamic';
 
@@ -29,11 +34,12 @@ const schema = z.object({
 
 export async function POST(req: NextRequest) {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+    const klic = parsed.error.issues[0]?.message ?? '';
+    return odpovedChyby(klic.startsWith('chybaApi.') ? klic : 'chybaApi.neplatnaData', 400);
   }
 
   const puvodce = { id: session.user.id, jmeno: session.user.name || session.user.email || null };

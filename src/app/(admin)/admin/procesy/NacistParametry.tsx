@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * NAČTENÍ TECHNICKÝCH PARAMETRŮ DO PROCESŮ (zadání 28. 9. 2026).
@@ -25,7 +26,7 @@ export function NacistParametry() {
       const res = await fetch('/api/admin/procesy/z-parametru', { method: 'POST' });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setZprava(data?.error || t('procesyAdmin.parametryNejdou'));
+        setZprava(hlaskaChyby(data, t, t('procesyAdmin.parametryNejdou')));
         return;
       }
       setZprava(

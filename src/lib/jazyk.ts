@@ -13695,6 +13695,16 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Šablona s tímhle názvem už existuje.',
     en: 'A template with this name already exists.',
   },
+
+  /* Prirucka pro Bruna - routa `api/admin/bruno/prirucka` (davka 7ar,
+     16. 12. 2026). Jedina vlastni veta ze `zod` schematu, klic podle vzoru
+     z davky 7ao. Termin: prirucka = handbook (shodne s
+     `brunoAdmin.pametUvod`). Zbyle dve vety routy maji klice, ktere
+     obrazovka uz drzi jako sve zalozni (`brunoAdmin.nejdeUlozit`). */
+  'chybaApi.prirukaPrazdna': {
+    cs: 'Příručka nesmí být prázdná.',
+    en: 'The handbook cannot be empty.',
+  },
 };
 
 /**

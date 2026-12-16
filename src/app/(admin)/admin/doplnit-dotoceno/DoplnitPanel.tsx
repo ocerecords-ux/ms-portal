@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { nazevStavu } from '@/lib/stavyProjektu';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 
 export type ProjektKDoplneni = {
@@ -92,7 +93,7 @@ export function DoplnitPanel({ projekty }: { projekty: ProjektKDoplneni[] }) {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba((data as { error?: string })?.error || t('doplnit.nejdeUlozit'));
+        setChyba(hlaskaChyby(data, t, t('doplnit.nejdeUlozit')));
         return;
       }
       setHotovo({ hercu: (data as { hercu: number }).hercu, stavu: (data as { stavu: number }).stavu });
