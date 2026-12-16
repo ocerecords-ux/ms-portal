@@ -83,8 +83,9 @@ export function FakturyZvukare({
   const jazyk = useJazyk();
   const router = useRouter();
   const vstup = useRef<HTMLInputElement | null>(null);
-  const [vybrany, setVybrany] = useState<File | null>(null);
   const [posilam, setPosilam] = useState(false);
+  /** Táhne zrovna někdo soubor nad plochou? Jen kvůli zvýraznění. */
+  const [pretahuje, setPretahuje] = useState(false);
   const [chyba, setChyba] = useState<string | null>(null);
 
   /** U které faktury je zrovna rozepsaná žádost, a s čím. */
@@ -123,20 +124,23 @@ export function FakturyZvukare({
     router.refresh();
   }
 
-  async function nahraj() {
-    if (!vybrany || posilam) return;
+  /**
+   * Nahraje JEDEN soubor - ať přišel z přetažení, nebo z výběru. Jedna
+   * cesta pro obojí, aby se chování nerozešlo.
+   */
+  async function nahraj(soubor: File) {
+    if (posilam) return;
     setPosilam(true);
     setChyba(null);
     const telo = new FormData();
-    telo.append('soubor', vybrany);
+    telo.append('soubor', soubor);
     const res = await fetch('/api/vykazy/faktura', { method: 'POST', body: telo }).catch(() => null);
     setPosilam(false);
+    if (vstup.current) vstup.current.value = '';
     if (!res?.ok) {
       setChyba(t('vykazFaktura.chyba'));
       return;
     }
-    setVybrany(null);
-    if (vstup.current) vstup.current.value = '';
     router.refresh();
   }
 
@@ -163,25 +167,59 @@ export function FakturyZvukare({
         </p>
       </div>
 
-      <div className="flex items-center gap-2 flex-wrap">
+      {/* PŘETAŽENÍ SOUBORU (zadání 16. 12. 2026: „tady u zvukařů to musí být
+          jinak, musí tam být i možnost drag and drop"). Systémové „Vybrat
+          soubor" je schované - celá plocha je zároveň tlačítko, takže kdo
+          přetahovat nechce, klikne na ni a vybere soubor jako dřív.
+          Faktura se nahraje rovnou po puštění; druhé tlačítko by tu bylo
+          jen proto, aby se na něj zapomnělo. */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => vstup.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            vstup.current?.click();
+          }
+        }}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!pretahuje) setPretahuje(true);
+        }}
+        onDragLeave={(e) => {
+          // Přechod na vnitřní prvek není odchod z plochy.
+          if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+          setPretahuje(false);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setPretahuje(false);
+          const soubor = e.dataTransfer.files?.[0];
+          if (soubor) void nahraj(soubor);
+        }}
+        className={`rounded-card border-2 border-dashed px-4 py-6 flex flex-col items-center gap-1 text-center cursor-pointer transition-colors ${
+          pretahuje ? 'border-brand-purple bg-tint' : 'border-line bg-field hover:border-brand-purple'
+        }`}
+      >
         <input
           ref={vstup}
           type="file"
           accept="application/pdf,image/*"
           onChange={(e) => {
-            setVybrany(e.target.files?.[0] ?? null);
-            setChyba(null);
+            const soubor = e.target.files?.[0];
+            if (soubor) void nahraj(soubor);
           }}
-          className="text-xs font-body text-muted file:mr-3 file:rounded-lg file:border file:border-line file:bg-field file:px-3 file:py-1.5 file:text-xs file:font-heading file:text-ink"
+          className="hidden"
         />
-        <button
-          type="button"
-          onClick={() => void nahraj()}
-          disabled={!vybrany || posilam}
-          className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-purple text-white border-0 cursor-pointer disabled:opacity-50"
-        >
-          {posilam ? t('vykazFaktura.nahravam') : t('vykazFaktura.nahrat')}
-        </button>
+        <span className="font-heading font-semibold text-sm text-ink">
+          {posilam
+            ? t('vykazFaktura.nahravam')
+            : pretahuje
+              ? t('vykazFaktura.pustTady')
+              : t('vykazFaktura.pretahni')}
+        </span>
+        <span className="text-xs font-body text-muted">{t('vykazFaktura.pretahniPod')}</span>
         {chyba && <span className="text-xs font-body text-danger">{chyba}</span>}
       </div>
 

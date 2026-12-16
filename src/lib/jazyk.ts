@@ -6509,6 +6509,15 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Nahraj fakturu a objeví se nám v dokladech. Pak tu uvidíš, kde stojí.',
     en: 'Upload your invoice and it lands in our documents. You will see its status here.',
   },
+  /* Plocha na přetažení faktury (16. 12. 2026: „musí tam být i možnost
+     drag and drop"). Nahrává se rovnou po puštění, proto je text výzva,
+     ne popisek políčka. */
+  'vykazFaktura.pretahni': {
+    cs: 'Přetáhni sem fakturu, nebo klepni a vyber',
+    en: 'Drag your invoice here, or click to choose one',
+  },
+  'vykazFaktura.pustTady': { cs: 'Pusť to tady', en: 'Drop it here' },
+  'vykazFaktura.pretahniPod': { cs: 'PDF nebo fotka', en: 'PDF or a photo' },
   'vykazFaktura.nahrat': { cs: 'Nahrát fakturu', en: 'Upload the invoice' },
   'vykazFaktura.nahravam': { cs: 'Nahrávám…', en: 'Uploading…' },
   'vykazFaktura.zadne': { cs: 'Zatím jsi žádnou fakturu nenahrál.', en: 'You have not uploaded an invoice yet.' },
