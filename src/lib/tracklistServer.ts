@@ -40,6 +40,31 @@ export async function generovaniZTextuPovoleno(caflouProjectId: string): Promise
   return meta?.company?.tracklistZTextu === true;
 }
 
+/**
+ * PATŘÍ „Cast X" I DO NÁZVU STOPY? (připomínka Petera Dratvy 16. 12. 2026:
+ * „pri Albatrose nesmie po rozdelení tracku vkladať názvy častí (Cast 1,
+ * Cast 2 a pod.) do názvov trackov. Len do názvov kapitol - to robí
+ * správne.")
+ *
+ * Do názvu kapitoly se část píše vždycky, tam dělení patří. Do názvu STOPY
+ * si ji přáli zvukaři (Richard Hanula a Tomáš Ilavský, 12. a 17. 11. 2026),
+ * protože se název stopy lepí do markeru v Cubase a dopisovali ji ručně.
+ * U Albatrosu se ale název stopy rovná jménu souboru a část v něm být nesmí.
+ *
+ * Rozhoduje PŘÍZNAK U KARTY FIRMY, ne název firmy v kódu - viz
+ * Company.castDoNazvuStopy. Výchozí je `true`: tak se portál choval dosud.
+ */
+export async function castPatriDoNazvuStopy(caflouProjectId: string): Promise<boolean> {
+  const meta = await prisma.projectMeta
+    .findUnique({
+      where: { caflouProjectId },
+      select: { company: { select: { castDoNazvuStopy: true } } },
+    })
+    .catch(() => null);
+  // Projekt bez klienta se chová jako dosud.
+  return meta?.company?.castDoNazvuStopy !== false;
+}
+
 export async function nactiTracklist(caflouProjectId: string): Promise<Track[]> {
   const radky = await prisma.trackProjektu
     .findMany({ where: { caflouProjectId }, orderBy: { poradi: 'asc' } })

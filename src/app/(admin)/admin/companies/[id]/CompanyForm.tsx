@@ -121,6 +121,15 @@ export function CompanyForm({
   const [tracklistZTextu, setTracklistZTextu] = useState<boolean>(
     Boolean((company as { tracklistZTextu?: boolean }).tracklistZTextu),
   );
+  /**
+   * PATŘÍ „Cast X" I DO NÁZVU STOPY? (připomínka Petera Dratvy 16. 12. 2026:
+   * „pri Albatrose nesmie po rozdelení tracku vkladať názvy častí do názvov
+   * trackov. Len do názvov kapitol"). Výchozí ANO - tak to portál dělal dosud
+   * a zvukaři si to přáli, protože se název stopy lepí do markeru v Cubase.
+   */
+  const [castDoNazvuStopy, setCastDoNazvuStopy] = useState<boolean>(
+    (company as { castDoNazvuStopy?: boolean }).castDoNazvuStopy !== false,
+  );
   const [mena, setMena] = useState<Currency>(
     ((company as { mena?: Currency }).mena ?? 'CZK') as Currency,
   );
@@ -272,6 +281,7 @@ export function CompanyForm({
                 tagyPovoleny,
                 tagyVydavatel: tagyPovoleny ? tagyVydavatel : '',
                 tracklistZTextu: dealsAudiobooks ? tracklistZTextu : false,
+                castDoNazvuStopy: dealsAudiobooks ? castDoNazvuStopy : true,
                 nabidkyEmaily: nabidkyEmaily.map((e) => e.trim()).filter(Boolean),
                 fakturyEmaily: fakturyEmaily.map((e) => e.trim()).filter(Boolean),
               }
@@ -609,6 +619,29 @@ export function CompanyForm({
                   {t('firma.tracklistZTextuVolba')}
                 </Volba>
                 <span className="text-xs font-body text-muted">{t('firma.tracklistZTextuPopis')}</span>
+              </div>
+            </AdminField>
+          )}
+
+          {/* ČÁST DO NÁZVU STOPY (připomínka Petera Dratvy 16. 12. 2026:
+              „pri Albatrose nesmie po rozdelení tracku vkladať názvy častí
+              do názvov trackov. Len do názvov kapitol - to robí správne.")
+              Do kapitoly se část píše vždycky, tohle je jen o názvu stopy.
+              Věty jsou zatím tady, ne ve slovníku: lib/jazyk.ts má
+              rozpracovanou překladovou dávku a přesunou se, až doběhne. */}
+          {dealsAudiobooks && (
+            <AdminField label={jeAnglicky ? 'Part in the track name' : 'Část v názvu stopy'}>
+              <div className="flex flex-col gap-1.5">
+                <Volba vybrano={castDoNazvuStopy} onZmena={setCastDoNazvuStopy}>
+                  {jeAnglicky
+                    ? 'After splitting, add “Cast 1”, “Cast 2” to the track name too'
+                    : 'Po rozdělení stopy připsat „Cast 1", „Cast 2" i do názvu stopy'}
+                </Volba>
+                <span className="text-xs font-body text-muted">
+                  {jeAnglicky
+                    ? 'Into the chapter name the part is always written. Turn this off for a client whose track name is the file name and must not carry the part (Albatros).'
+                    : 'Do názvu kapitoly se část píše vždycky. Vypněte u klienta, jehož název stopy je zároveň jménem souboru a část v něm být nesmí (Albatros).'}
+                </span>
               </div>
             </AdminField>
           )}

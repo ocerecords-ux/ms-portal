@@ -63,6 +63,7 @@ export function Tracklist({
   sBrunem = true,
   brunoAdresa,
   sDelenim = true,
+  castDoNazvuStopy = true,
 }: {
   caflouProjectId: string;
   nazevProjektu: string;
@@ -88,6 +89,13 @@ export function Tracklist({
    * vyjdou časově"). Klientovi se tlačítko u řádku vůbec nevykreslí.
    */
   sDelenim?: boolean;
+  /**
+   * PATŘÍ „Cast X" I DO NÁZVU STOPY? (připomínka Petera Dratvy 16. 12. 2026).
+   * Do názvu kapitoly se část píše vždycky; do názvu stopy jen tam, kde si to
+   * klient přeje - u Albatrosu se název stopy rovná jménu souboru a část
+   * v něm být nesmí. Příznak je na kartě firmy (Company.castDoNazvuStopy).
+   */
+  castDoNazvuStopy?: boolean;
 }) {
   const t = usePreklad();
   const router = useRouter();
@@ -368,8 +376,21 @@ export function Tracklist({
      * ručně. Píše se bez diakritiky, stejně jako zbytek názvu stopy, a ve
      * stejném tvaru, jaký vypisuje generátor tracklistu („, Cast 1").
      */
+    /**
+     * ALE NE U KAŽDÉHO KLIENTA (připomínka Petera Dratvy 16. 12. 2026: „pri
+     * Albatrose nesmie po rozdelení tracku vkladať názvy častí do názvov
+     * trackov. Len do názvov kapitol - to robí správne.")
+     *
+     * U Albatrosu se název stopy rovná jménu odevzdaného souboru, takže část
+     * v něm být nesmí. Rozhoduje příznak u karty firmy, ne jméno firmy
+     * v kódu - viz Company.castDoNazvuStopy. Z názvu se část i ODEBÍRÁ:
+     * přečíslovává se celá skupina, a kdyby tam zůstala po dřívějším
+     * rozdělení, nesedělo by to.
+     */
     const castTracku = (nazev: string, poradi: number) =>
-      `${zakladKapitoly(nazev)}, ${bezDiakritiky(t('tracklist.cast', { cislo: poradi }))}`;
+      castDoNazvuStopy
+        ? `${zakladKapitoly(nazev)}, ${bezDiakritiky(t('tracklist.cast', { cislo: poradi }))}`
+        : zakladKapitoly(nazev);
 
     const nove = [...tracky];
     // Nova stopa je kopie te puvodni - vsechno ostatni zustava, meni se jen

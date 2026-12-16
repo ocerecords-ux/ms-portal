@@ -52,7 +52,7 @@ import { srovnejSerii } from '@/lib/hudbaSerieServer';
 import { firmaDodavaHudbu, vyzvaPujdeSama } from '@/lib/hudbaOdKlienta';
 import { jeTypBezHudby } from '@/lib/priceList';
 import { dropboxNastaven } from '@/lib/dropbox';
-import { nactiTracklist, generovaniZTextuPovoleno } from '@/lib/tracklistServer';
+import { nactiTracklist, generovaniZTextuPovoleno, castPatriDoNazvuStopy } from '@/lib/tracklistServer';
 import { jeReklamaProjekt } from '@/lib/reklamniProjektServer';
 import { nactiTagy, tagovaniPovoleno } from '@/lib/tagyServer';
 import { NazevProjektu } from './NazevProjektu';
@@ -1435,6 +1435,8 @@ export default async function ProjectDetailPage({ params }: { params: { id: stri
               nazevProjektu={metaPoSync?.name || project?.name || ''}
               pocatecni={tracky}
               zTextu={await generovaniZTextuPovoleno(caflouProjectId)}
+              // Část do názvu stopy jen tam, kde ji klient chce (16. 12. 2026).
+              castDoNazvuStopy={await castPatriDoNazvuStopy(caflouProjectId)}
             />
           </div>
         );

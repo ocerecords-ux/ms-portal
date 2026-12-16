@@ -298,6 +298,21 @@ model Company {
   /// Rucni zalozeni naraz zustava vsem; tohle je jen zkratka navic.
   tracklistZTextu Boolean @default(false)
 
+  /// PATRI „CAST X" I DO NAZVU STOPY? (pripominka Petera Dratvy 16. 12. 2026:
+  /// „pri Albatrose nesmie po rozdeleni tracku vkladat nazvy casti (Cast 1,
+  /// Cast 2 a pod.) do nazvov trackov. Len do nazvov kapitol - to robi
+  /// spravne.")
+  ///
+  /// Do nazvu kapitoly se cast pise vzdycky - tam deleni patri. Do nazvu
+  /// STOPY si ji pral Richard Hanula a Tomas Ilavsky (12. a 17. 11. 2026),
+  /// protoze se nazev stopy lepi do markeru v Cubase a dopisovali ji rucne.
+  /// Albatros to ma naopak: nazev stopy se u nej rovna jmenu souboru a cast
+  /// v nem byt nesmi.
+  ///
+  /// Je to tedy PRIZNAK U KARTY FIRMY, ne jmeno v kodu - stejne jako
+  /// `tracklistZTextu`. Vychozi je true, protoze tak se to chovalo doted.
+  castDoNazvuStopy Boolean @default(true)
+
   active         Boolean   @default(true)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
