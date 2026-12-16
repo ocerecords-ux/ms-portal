@@ -93,6 +93,8 @@ export function FakturyZvukare({
   const router = useRouter();
   const vstup = useRef<HTMLInputElement | null>(null);
   const [posilam, setPosilam] = useState(false);
+  /** Je otevřené okno na nahrání? (16. 12. 2026: „stisknu tlačítko a vyjede vyskakovací okno".) */
+  const [okno, setOkno] = useState(false);
   /** Táhne zrovna někdo soubor nad plochou? Jen kvůli zvýraznění. */
   const [pretahuje, setPretahuje] = useState(false);
   const [chyba, setChyba] = useState<string | null>(null);
@@ -120,6 +122,8 @@ export function FakturyZvukare({
       setChyba(t('vykazFaktura.chyba'));
       return;
     }
+    setOkno(false);
+    setPretahuje(false);
     router.refresh();
   }
 
@@ -324,55 +328,23 @@ export function FakturyZvukare({
   ];
 
   return (
-    /**
-     * PŘETAŽENÍ BEZ RÁMEČKU (16. 12. 2026: „a tohle je jako co? proč tam je
-     * ten obdélník kolem? Normálně dej to tlačítko s + ikonou někam na
-     * stranu").
-     *
-     * Soubor se dá pustit kamkoliv do téhle záložky - cíl tedy není potřeba
-     * kreslit, dokud nikdo nic netáhne. Teprve při tažení se kolem objeví
-     * fialový rámeček, aby bylo vidět, kam se pouští.
-     */
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        if (!pretahuje) setPretahuje(true);
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-        setPretahuje(false);
-      }}
-      onDrop={(e) => {
-        e.preventDefault();
-        setPretahuje(false);
-        const soubor = e.dataTransfer.files?.[0];
-        if (soubor) void nahraj(soubor);
-      }}
-      className={`flex flex-col gap-3 rounded-card transition-colors ${
-        pretahuje ? 'outline outline-2 outline-dashed outline-brand-purple outline-offset-4' : ''
-      }`}
-    >
+    <div className="flex flex-col gap-3 lg:pr-24 xl:pr-28">
       {/* Tlačítko stranou nad tabulkou - tam, kde ho má i zbytek portálu.
-          Na zelené je tmavé písmo (text-onAccent), bílé na zelenou nikdy. */}
+          Na zelené je tmavé písmo (text-onAccent), bílé na zelenou nikdy.
+          Vpravo se ubírá místo, protože u pravé hrany okna visí bubliny
+          MS chatu a jinak by ležely na posledním sloupci tabulky
+          (16. 12. 2026: „když se to překrývá bublinami"). */}
       <div className="flex items-center justify-end gap-3 flex-wrap">
-        {chyba && <span className="text-xs font-body text-danger">{chyba}</span>}
-        <input
-          ref={vstup}
-          type="file"
-          accept="application/pdf,image/*"
-          onChange={(e) => {
-            const soubor = e.target.files?.[0];
-            if (soubor) void nahraj(soubor);
-          }}
-          className="hidden"
-        />
+        {chyba && !okno && <span className="text-xs font-body text-danger">{chyba}</span>}
         <button
           type="button"
-          onClick={() => vstup.current?.click()}
-          disabled={posilam}
-          className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
+          onClick={() => {
+            setChyba(null);
+            setOkno(true);
+          }}
+          className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-green text-onAccent border-0 cursor-pointer"
         >
-          {posilam ? t('vykazFaktura.nahravam') : t('vykazFaktura.nahratDoklad')}
+          {t('vykazFaktura.nahratDoklad')}
         </button>
       </div>
 
@@ -386,6 +358,84 @@ export function FakturyZvukare({
         minSirka={820}
         jazyk={jazyk}
       />
+
+      {/* OKNO NA NAHRÁNÍ (zadání 16. 12. 2026: „prostě stisknu tlačítko
+          a vyjede vyskakovací okno"). Plocha na přetažení je uvnitř něj,
+          takže na stránce nic nepřekáží a přetahování nikam nezmizelo.
+          Soubor se nahraje hned, jak se pustí nebo vybere, a okno se
+          zavře samo. */}
+      {okno && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4 sm:p-6 bg-black/25 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('vykazFaktura.nahratDoklad')}
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !posilam) setOkno(false);
+          }}
+        >
+          <div className="w-full max-w-[520px] rounded-card border border-line bg-surface shadow-lg p-5 flex flex-col gap-4">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!pretahuje) setPretahuje(true);
+              }}
+              onDragLeave={(e) => {
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                setPretahuje(false);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                setPretahuje(false);
+                const soubor = e.dataTransfer.files?.[0];
+                if (soubor) void nahraj(soubor);
+              }}
+              className={`rounded-card border-2 border-dashed px-4 py-10 flex flex-col items-center gap-3 text-center transition-colors ${
+                pretahuje ? 'border-brand-purple bg-tint' : 'border-line bg-field'
+              }`}
+            >
+              <input
+                ref={vstup}
+                type="file"
+                accept="application/pdf,image/*"
+                onChange={(e) => {
+                  const soubor = e.target.files?.[0];
+                  if (soubor) void nahraj(soubor);
+                }}
+                className="hidden"
+              />
+              <span className="font-heading font-semibold text-sm text-ink">
+                {posilam
+                  ? t('vykazFaktura.nahravam')
+                  : pretahuje
+                    ? t('vykazFaktura.pustTady')
+                    : t('vykazFaktura.pretahni')}
+              </span>
+              <button
+                type="button"
+                onClick={() => vstup.current?.click()}
+                disabled={posilam}
+                className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
+              >
+                {t('vykazFaktura.vybratSoubor')}
+              </button>
+            </div>
+
+            {chyba && <span className="text-xs font-body text-danger">{chyba}</span>}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setOkno(false)}
+                disabled={posilam}
+                className="font-heading font-semibold text-sm text-muted hover:text-ink bg-transparent border-0 cursor-pointer disabled:opacity-50"
+              >
+                {t('proplaceni.zrusit')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
