@@ -3822,6 +3822,73 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'Only an Admin sets this date.',
   },
   'vydaj.terminNenastaven': { cs: 'Nenastavený', en: 'Not set' },
+  /* ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU FAKTURY (zadání 16. 12. 2026: „ještě bych
+     nastavil, že si můžou třikrát za rok požádat zvukaři o okamžité
+     proplacení faktury nebo její část"). */
+  'proplaceni.zbyva': {
+    cs: 'O dřívější úhradu můžeš letos požádat ještě {zbyva}× (celkem {zarok}× za rok).',
+    en: 'You can ask for an earlier payment {zbyva} more time(s) this year ({zarok} a year in total).',
+  },
+  'proplaceni.vycerpano': {
+    cs: 'Žádosti o dřívější úhradu máš pro letošek vyčerpané ({zarok}× za rok).',
+    en: 'You have used up this year\u2019s earlier-payment requests ({zarok} a year).',
+  },
+  'proplaceni.pozadat': { cs: 'Požádat o dřívější úhradu', en: 'Ask for an earlier payment' },
+  'proplaceni.formulatNadpis': {
+    cs: 'Kolik potřebuješ dřív? Na faktuře zbývá {zbyva}.',
+    en: 'How much do you need earlier? {zbyva} is left on the invoice.',
+  },
+  'proplaceni.duvodPlaceholder': { cs: 'Proč to spěchá (nepovinné)', en: 'Why the rush (optional)' },
+  'proplaceni.odeslat': { cs: 'Odeslat žádost', en: 'Send the request' },
+  'proplaceni.odesilam': { cs: 'Odesílám…', en: 'Sending…' },
+  'proplaceni.zrusit': { cs: 'Zrušit', en: 'Cancel' },
+  'proplaceni.stavCeka': {
+    cs: 'Žádost o dřívější úhradu {castka} — čeká na vyřízení',
+    en: 'Earlier payment of {castka} requested — waiting',
+  },
+  'proplaceni.stavSchvaleno': {
+    cs: 'Dřívější úhrada {castka} schválena na {datum}',
+    en: 'Earlier payment of {castka} approved for {datum}',
+  },
+  'proplaceni.stavZamitnuto': {
+    cs: 'Dřívější úhradu se tentokrát nepodařilo zařídit',
+    en: 'An earlier payment could not be arranged this time',
+  },
+  'proplaceni.chybaCastka': {
+    cs: 'Částka musí být větší než nula a nejvýš tolik, kolik na faktuře zbývá.',
+    en: 'The amount must be above zero and at most what is left on the invoice.',
+  },
+  'proplaceni.chybaZaplacena': { cs: 'Faktura je už zaplacená.', en: 'The invoice is already paid.' },
+  'proplaceni.chybaUzCeka': {
+    cs: 'U téhle faktury už jedna žádost čeká.',
+    en: 'A request for this invoice is already waiting.',
+  },
+  'proplaceni.chybaVycerpano': {
+    cs: 'Žádosti o dřívější úhradu jsou pro letošek vyčerpané.',
+    en: 'This year\u2019s earlier-payment requests have been used up.',
+  },
+  'proplaceni.chybaUzRozhodnuto': {
+    cs: 'O žádosti už někdo rozhodl.',
+    en: 'The request has already been decided.',
+  },
+  'proplaceni.chybaUlozeni': {
+    cs: 'Žádost se nepodařilo uložit. Zkuste to prosím znovu.',
+    en: 'The request could not be saved. Please try again.',
+  },
+  'proplaceni.adminNadpis': { cs: 'Žádost o dřívější úhradu', en: 'Request for an earlier payment' },
+  'proplaceni.adminKdoKolik': {
+    cs: '{kdo} žádá o {castka}, podáno {kdy}.',
+    en: '{kdo} is asking for {castka}, sent {kdy}.',
+  },
+  'proplaceni.adminSlibNa': { cs: 'Zaplatíme', en: 'We will pay on' },
+  'proplaceni.adminOdpoved': { cs: 'Odpověď (nepovinná)', en: 'Reply (optional)' },
+  'proplaceni.adminSchvalit': { cs: 'Schválit', en: 'Approve' },
+  'proplaceni.adminZamitnout': { cs: 'Teď to nejde', en: 'Not possible now' },
+  'proplaceni.adminSchvalenoKdy': {
+    cs: 'Schváleno na {datum} ({kdo}).',
+    en: 'Approved for {datum} ({kdo}).',
+  },
+  'proplaceni.adminZamitnutoKdo': { cs: 'Zamítnuto ({kdo}).', en: 'Declined ({kdo}).' },
   'vydaj.poleCisloDokladu': { cs: 'Číslo dokladu', en: 'Document number' },
   'vydaj.poleKategorie': { cs: 'Kategorie', en: 'Category' },
   'vydaj.poleProjekt': { cs: 'Projekt', en: 'Project' },

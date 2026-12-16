@@ -37,6 +37,8 @@ export default async function ExpenseDetailPage({
         prilohy: { orderBy: { createdAt: 'asc' }, select: { id: true, nazev: true } },
         // Castecne uhrady (25. 9. 2026) - od nejstarsi, jak se plativalo.
         uhrady: { orderBy: { datum: 'asc' } },
+        /* Žádost o dřívější úhradu (16. 12. 2026) - stačí ta poslední. */
+        zadostiOProplaceni: { orderBy: { podanoAt: 'desc' }, take: 1 },
       },
     }),
     prisma.expenseCategory.findMany({ where: { active: true }, orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }] }),
@@ -228,6 +230,21 @@ export default async function ExpenseDetailPage({
           kdoJmeno: u.kdoJmeno,
         }))}
         smiTermin={smiTermin}
+        zadost={(() => {
+          const z = expense.zadostiOProplaceni[0];
+          if (!z) return null;
+          return {
+            id: z.id,
+            stav: z.stav as 'CEKA' | 'SCHVALENO' | 'ZAMITNUTO',
+            jmeno: z.jmeno,
+            castkaMinor: z.castkaMinor,
+            duvod: z.duvod,
+            podanoAt: z.podanoAt.toISOString(),
+            odpoved: z.odpoved,
+            slibenoNa: z.slibenoNa ? z.slibenoNa.toISOString().slice(0, 10) : null,
+            rozhodlJmeno: z.rozhodlJmeno,
+          };
+        })()}
       />
 
       {zeSmlouvy && (

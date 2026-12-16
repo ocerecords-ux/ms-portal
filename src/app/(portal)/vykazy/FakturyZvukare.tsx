@@ -43,6 +43,19 @@ export type MojeFaktura = {
    */
   uhrazenoMinor: number;
   uhrady: { castkaMinor: number; datum: string }[];
+  /** Kolik na faktuře ještě zbývá zaplatit - o víc se žádat nedá. */
+  zbyvaMinor: number;
+  /**
+   * ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU (zadání 16. 12. 2026). Poslední žádost
+   * u téhle faktury, nebo nic. Čekající se dá jen koukat, rozhodnutá
+   * zůstává vidět i s odpovědí.
+   */
+  zadost: {
+    stav: 'CEKA' | 'SCHVALENO' | 'ZAMITNUTO';
+    castkaMinor: number;
+    odpoved: string | null;
+    slibenoNa: string | null;
+  } | null;
 };
 
 const BAREVNOST: Record<MojeFaktura['stav'], string> = {
@@ -52,7 +65,20 @@ const BAREVNOST: Record<MojeFaktura['stav'], string> = {
   uhrazena: 'bg-okTint text-status-ok',
 };
 
-export function FakturyZvukare({ faktury }: { faktury: MojeFaktura[] }) {
+export function FakturyZvukare({
+  faktury,
+  zbyvaZadosti,
+  zadostiZaRok,
+}: {
+  faktury: MojeFaktura[];
+  /**
+   * Kolik žádostí o dřívější úhradu letos zbývá (16. 12. 2026). Počítá se
+   * na serveru, tady se jen ukazuje a schovává tlačítko - routa si to
+   * stejně ověří znovu.
+   */
+  zbyvaZadosti: number;
+  zadostiZaRok: number;
+}) {
   const t = usePreklad();
   const jazyk = useJazyk();
   const router = useRouter();
@@ -60,6 +86,44 @@ export function FakturyZvukare({ faktury }: { faktury: MojeFaktura[] }) {
   const [vybrany, setVybrany] = useState<File | null>(null);
   const [posilam, setPosilam] = useState(false);
   const [chyba, setChyba] = useState<string | null>(null);
+
+  /** U které faktury je zrovna rozepsaná žádost, a s čím. */
+  const [zadam, setZadam] = useState<string | null>(null);
+  const [castkaZadosti, setCastkaZadosti] = useState('');
+  const [duvod, setDuvod] = useState('');
+  const [odesilam, setOdesilam] = useState(false);
+  const [chybaZadosti, setChybaZadosti] = useState<string | null>(null);
+
+  function otevriZadost(f: MojeFaktura) {
+    setZadam(f.id);
+    setCastkaZadosti((f.zbyvaMinor / 100).toFixed(2));
+    setDuvod('');
+    setChybaZadosti(null);
+  }
+
+  async function posliZadost(f: MojeFaktura) {
+    if (odesilam) return;
+    const castkaMinor = Math.round(Number(castkaZadosti.replace(',', '.')) * 100);
+    if (!Number.isFinite(castkaMinor) || castkaMinor <= 0 || castkaMinor > f.zbyvaMinor) {
+      setChybaZadosti(t('proplaceni.chybaCastka'));
+      return;
+    }
+    setOdesilam(true);
+    setChybaZadosti(null);
+    const res = await fetch('/api/vykazy/proplaceni', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ expenseId: f.id, castkaMinor, duvod }),
+    }).catch(() => null);
+    setOdesilam(false);
+    if (!res?.ok) {
+      const data = (await res?.json().catch(() => null)) as { klic?: string; error?: string } | null;
+      setChybaZadosti(data?.klic ? t(data.klic) : (data?.error ?? t('proplaceni.chybaUlozeni')));
+      return;
+    }
+    setZadam(null);
+    router.refresh();
+  }
 
   async function nahraj() {
     if (!vybrany || posilam) return;
@@ -91,6 +155,14 @@ export function FakturyZvukare({ faktury }: { faktury: MojeFaktura[] }) {
       <div>
         <h2 className="font-heading font-semibold text-sm text-ink m-0">{t('vykazFaktura.nadpis')}</h2>
         <p className="text-xs font-body text-muted m-0 mt-1">{t('vykazFaktura.popis')}</p>
+        {/* Kolik žádostí o dřívější úhradu letos zbývá (16. 12. 2026).
+            Je to nad seznamem, ne u každé faktury - je to počítadlo na
+            člověka, ne na doklad. */}
+        <p className="text-xs font-body text-muted m-0 mt-1">
+          {zbyvaZadosti > 0
+            ? t('proplaceni.zbyva', { zbyva: zbyvaZadosti, zarok: zadostiZaRok })
+            : t('proplaceni.vycerpano', { zarok: zadostiZaRok })}
+        </p>
       </div>
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -143,6 +215,75 @@ export function FakturyZvukare({ faktury }: { faktury: MojeFaktura[] }) {
                   {t('vykazFaktura.termin', {
                     datum: formatDatum(jazyk, new Date(f.terminPlatby)),
                   })}
+                </span>
+              )}
+
+              {/* ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU (16. 12. 2026). U zaplacené faktury
+                  nemá o co žádat; u té, kde žádost visí nebo je rozhodnutá,
+                  je vidět, jak dopadla. */}
+              {f.stav !== 'uhrazena' && (
+                <span className="pl-1 flex flex-col gap-1">
+                  {f.zadost ? (
+                    <span className="text-xs font-body text-muted">
+                      {f.zadost.stav === 'CEKA'
+                        ? t('proplaceni.stavCeka', { castka: penize(f.zadost.castkaMinor, f.mena) })
+                        : f.zadost.stav === 'SCHVALENO'
+                          ? t('proplaceni.stavSchvaleno', {
+                              castka: penize(f.zadost.castkaMinor, f.mena),
+                              datum: f.zadost.slibenoNa
+                                ? formatDatum(jazyk, new Date(f.zadost.slibenoNa))
+                                : '—',
+                            })
+                          : t('proplaceni.stavZamitnuto')}
+                      {f.zadost.odpoved ? ` — ${f.zadost.odpoved}` : ''}
+                    </span>
+                  ) : zadam === f.id ? (
+                    <span className="flex flex-col gap-1.5 rounded-lg border border-line bg-field px-3 py-2">
+                      <span className="text-xs font-body text-muted">
+                        {t('proplaceni.formulatNadpis', { zbyva: penize(f.zbyvaMinor, f.mena) })}
+                      </span>
+                      <span className="flex items-center gap-2 flex-wrap">
+                        <input
+                          value={castkaZadosti}
+                          onChange={(e) => setCastkaZadosti(e.target.value)}
+                          inputMode="decimal"
+                          className="w-28 rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink tabular-nums"
+                        />
+                        <input
+                          value={duvod}
+                          onChange={(e) => setDuvod(e.target.value)}
+                          placeholder={t('proplaceni.duvodPlaceholder')}
+                          className="grow min-w-[12rem] rounded-lg border border-line bg-surface px-2 py-1 text-sm text-ink"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void posliZadost(f)}
+                          disabled={odesilam}
+                          className="font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-brand-purple text-white border-0 cursor-pointer disabled:opacity-50"
+                        >
+                          {odesilam ? t('proplaceni.odesilam') : t('proplaceni.odeslat')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setZadam(null)}
+                          className="text-xs font-heading font-semibold text-muted hover:text-ink bg-transparent border-0 cursor-pointer"
+                        >
+                          {t('proplaceni.zrusit')}
+                        </button>
+                      </span>
+                      {chybaZadosti && <span className="text-xs font-body text-danger">{chybaZadosti}</span>}
+                    </span>
+                  ) : (
+                    zbyvaZadosti > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => otevriZadost(f)}
+                        className="self-start text-xs font-heading font-semibold text-brand-purple bg-transparent border-0 p-0 cursor-pointer underline"
+                      >
+                        {t('proplaceni.pozadat')}
+                      </button>
+                    )
+                  )}
                 </span>
               )}
 

@@ -792,6 +792,10 @@ model User {
   /// (zadani 15. 9. 2026 - viz model BonusZvukare).
   bonusy BonusZvukare[] @relation("BonusZvukare")
 
+  /// Žádosti o dřívější úhradu faktury (16. 12. 2026 - viz model
+  /// ZadostOProplaceni). Tři za kalendářní rok, viz lib/proplaceni.ts.
+  zadostiOProplaceni ZadostOProplaceni[] @relation("ZadostiOProplaceni")
+
   /// Pripominky k portalu, ktere tenhle clovek poslal (zadani 15. 9. 2026).
   pripominky PripominkaPortalu[] @relation("PripominkyPortalu")
 
@@ -2587,6 +2591,9 @@ model Expense {
   /// Jednotlive uhrady, kdyz se doklad plati na vicekrat (25. 9. 2026).
   /// Prazdne = plati se postaru podle `paid`.
   uhrady UhradaVydaje[]
+
+  /// Žádosti o dřívější úhradu, které k téhle faktuře přišly (16. 12. 2026).
+  zadostiOProplaceni ZadostOProplaceni[]
 
   /// Pokladni doklady, ktere z tohoto vydaje vznikly, kdyz se platil
   /// hotove (23. 10. 2026). Drzi si je portal sam, viz lib/pokladnaServer.ts.
@@ -4639,6 +4646,59 @@ model BonusZvukare {
   @@unique([caflouProjectId, userId])
   @@index([stav])
   @@index([userId])
+}
+
+enum StavZadostiOProplaceni {
+  CEKA
+  SCHVALENO
+  ZAMITNUTO
+}
+
+/// ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU FAKTURY (zadání 16. 12. 2026: „ještě bych
+/// nastavil, že si můžou třikrát za rok požádat zvukaři o okamžité
+/// proplacení faktury nebo její část").
+///
+/// Žádá se u KONKRÉTNÍ faktury, kterou si člověk nahrál ve Výkazech, a jen
+/// dokud není celá zaplacená. Částka je nepovinně nižší než zbytek dokladu -
+/// odtud „nebo její část"; výchozí je celý zbytek.
+///
+/// TŘI ZA KALENDÁŘNÍ ROK (viz lib/proplaceni.ts). Počítají se žádosti, které
+/// čekají nebo byly schválené - ZAMÍTNUTÁ se nepočítá. Kdyby zamítnutá brala
+/// pokus, znamenalo by „ne" dvojí trest a nikdo by se radši neptal.
+///
+/// Portál sám nic neplatí ani nepřeúčtovává: schválení jen posune
+/// `Expense.terminPlatby` na domluvený den, tedy na totéž místo, kam se
+/// termín píše ručně. Peníze pošle člověk z banky jako vždycky.
+model ZadostOProplaceni {
+  id String @id @default(cuid())
+
+  expenseId String
+  expense   Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  userId String
+  user   User   @relation("ZadostiOProplaceni", fields: [userId], references: [id], onDelete: Cascade)
+  /// Jméno textem, ať řádek zůstane čitelný i po smazání účtu.
+  jmeno  String?
+
+  /// Kolik žádá, v nejmenší jednotce měny dokladu (haléře).
+  castkaMinor Int
+  /// Proč to potřebuje dřív - nepovinné, ale většinou tam něco bude.
+  duvod       String?
+
+  stav StavZadostiOProplaceni @default(CEKA)
+
+  podanoAt     DateTime  @default(now())
+  rozhodnutoAt DateTime?
+  rozhodlId    String?
+  rozhodlJmeno String?
+  /// Co jsme odpověděli - u zamítnutí důvod, u schválení poznámka.
+  odpoved      String?
+  /// Den, na který se při schválení posunul termín úhrady.
+  slibenoNa    DateTime?
+
+  @@index([userId])
+  @@index([expenseId])
+  @@index([stav])
 }
 
 /// Polozkove naklady projektu (zadani 11. 9. 2026: „do te karty mi dej treba

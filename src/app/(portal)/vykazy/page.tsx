@@ -15,6 +15,7 @@ import { nactiNavrhy, pripravNavrhy } from '@/lib/vykazNavrhyServer';
 import type { BonusRadek } from './TimesheetEditor';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { terminPlatby as spoctiTermin } from '@/lib/terminPlatby';
+import { ZADOSTI_ZA_ROK, zbyvaZadosti } from '@/lib/proplaceni';
 import { kodJazyka, prelozit } from '@/lib/jazyk';
 
 // Výkazy zvukařů (zadani 6. 9. 2026). Vidi je zvukar (VYHRADNE svoje) a
@@ -216,6 +217,16 @@ export default async function TimesheetsPage({
            * `paid` samo o sobě o částce nic neříká.
            */
           uhrady: { select: { castkaMinor: true, datum: true }, orderBy: { datum: 'asc' } },
+          /**
+           * ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU (zadání 16. 12. 2026). Stačí ta
+           * poslední - starší jsou historie, kterou na téhle obrazovce
+           * nikdo nehledá.
+           */
+          zadostiOProplaceni: {
+            orderBy: { podanoAt: 'desc' },
+            take: 1,
+            select: { stav: true, castkaMinor: true, odpoved: true, slibenoNa: true },
+          },
         },
       })
       .catch(() => [])
@@ -226,6 +237,7 @@ export default async function TimesheetsPage({
     const uhrazeno = uhrazenoMinor(uhrady, castkaMinor, f.paid);
     const platba = stavUhrady(castkaMinor, uhrazeno);
     const termin = spoctiTermin(f);
+    const posledniZadost = (f.zadostiOProplaceni ?? [])[0] ?? null;
 
     return {
       id: f.id,
@@ -247,8 +259,22 @@ export default async function TimesheetsPage({
       terminRucni: termin.zdroj === 'RUCNI',
       uhrazenoMinor: uhrazeno,
       uhrady: uhrady.map((u) => ({ castkaMinor: u.castkaMinor, datum: u.datum.toISOString() })),
+      zbyvaMinor: Math.max(0, castkaMinor - uhrazeno),
+      zadost: posledniZadost
+        ? {
+            stav: posledniZadost.stav as 'CEKA' | 'SCHVALENO' | 'ZAMITNUTO',
+            castkaMinor: posledniZadost.castkaMinor,
+            odpoved: posledniZadost.odpoved,
+            slibenoNa: posledniZadost.slibenoNa ? posledniZadost.slibenoNa.toISOString() : null,
+          }
+        : null,
     };
   });
+
+  /** Kolik žádostí o dřívější úhradu člověku letos zbývá (16. 12. 2026). */
+  const prehledZadosti = canWrite
+    ? await zbyvaZadosti(session.user.id)
+    : { pouzito: 0, zbyva: 0, rok: new Date().getFullYear() };
 
   return (
     <div className="flex flex-col gap-6">
@@ -276,7 +302,13 @@ export default async function TimesheetsPage({
         />
       )}
 
-      {!naBonusech && canWrite && <FakturyZvukare faktury={mojeFaktury} />}
+      {!naBonusech && canWrite && (
+        <FakturyZvukare
+          faktury={mojeFaktury}
+          zbyvaZadosti={prehledZadosti.zbyva}
+          zadostiZaRok={ZADOSTI_ZA_ROK}
+        />
+      )}
 
       {naBonusech ? (
         <BonusyPanel

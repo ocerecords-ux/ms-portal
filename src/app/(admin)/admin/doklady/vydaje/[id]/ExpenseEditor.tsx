@@ -162,6 +162,7 @@ export function ExpenseEditor({
   dalsiPrilohy,
   uhrady,
   smiTermin,
+  zadost,
 }: {
   expense: Expense;
   categories: { id: string; name: string }[];
@@ -175,6 +176,22 @@ export function ExpenseEditor({
    * (superadmin) - rozhodnutí 16. 12. 2026. Ostatní ho jen vidí.
    */
   smiTermin: boolean;
+  /**
+   * ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU (zadání 16. 12. 2026: „ještě bych nastavil, že
+   * si můžou třikrát za rok požádat zvukaři o okamžité proplacení faktury
+   * nebo její část"). Poslední žádost u tohohle dokladu, nebo nic.
+   */
+  zadost: {
+    id: string;
+    stav: 'CEKA' | 'SCHVALENO' | 'ZAMITNUTO';
+    jmeno: string | null;
+    castkaMinor: number;
+    duvod: string | null;
+    podanoAt: string;
+    odpoved: string | null;
+    slibenoNa: string | null;
+    rozhodlJmeno: string | null;
+  } | null;
 }) {
   const t = usePreklad();
   const jazyk = useJazyk();
@@ -213,6 +230,32 @@ export function ExpenseEditor({
     terminPlatby: form.terminPlatby || null,
   });
   const terminZeSplatnosti = form.dueDate ? new Date(`${form.dueDate}T00:00:00.000Z`) : null;
+
+  /**
+   * ROZHODNUTÍ O ŽÁDOSTI O DŘÍVĚJŠÍ ÚHRADU (16. 12. 2026). Schválení je
+   * slib na konkrétní den - přepíše se tím i termín úhrady, takže se den
+   * objeví ve Výkazech u toho, kdo žádal. Výchozí je dnešek.
+   */
+  const [slibDatum, setSlibDatum] = useState(() => new Date().toISOString().slice(0, 10));
+  const [odpovedText, setOdpovedText] = useState('');
+  const [rozhoduji, setRozhoduji] = useState(false);
+
+  async function rozhodni(schvalit: boolean) {
+    if (!zadost || rozhoduji) return;
+    setRozhoduji(true);
+    const res = await fetch(`/api/admin/proplaceni/${zadost.id}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ schvalit, datum: slibDatum, odpoved: odpovedText }),
+    }).catch(() => null);
+    setRozhoduji(false);
+    if (!res?.ok) {
+      const data = await res?.json().catch(() => null);
+      setError(hlaskaChyby(data, t, t('proplaceni.chybaUlozeni')));
+      return;
+    }
+    router.refresh();
+  }
 
   /**
    * Přečte přílohu znovu a vyplní tím políčka. Co má rozepsané účetní, se tím
@@ -591,6 +634,85 @@ export function ExpenseEditor({
             <DatumPole value={form.dueDate} onChange={(e) => set('dueDate', e.target.value)} className={inputClass} />
           </label>
         </div>
+
+        {/* ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU (zadání 16. 12. 2026). Stojí nad termínem
+            úhrady schválně: schválení ten termín rovnou přepíše, takže je
+            to tatáž věc, jen z druhé strany. Čekající žádost má rámeček
+            v barvě upozornění, ať se nepřehlédne. */}
+        {zadost && (
+          <div
+            className={`rounded-lg border px-4 py-3 flex flex-col gap-2 ${
+              zadost.stav === 'CEKA' ? 'border-status-progress bg-warnTint' : 'border-line bg-field'
+            }`}
+          >
+            <div>
+              <span className="text-sm font-heading font-semibold text-ink">
+                {t('proplaceni.adminNadpis')}
+              </span>
+              <p className="text-xs font-body text-muted m-0 mt-0.5">
+                {t('proplaceni.adminKdoKolik', {
+                  kdo: zadost.jmeno ?? '—',
+                  castka: formatMoney(zadost.castkaMinor, expense.currency, jazyk),
+                  kdy: formatDatum(jazyk, new Date(zadost.podanoAt)),
+                })}
+                {zadost.duvod ? ` — ${zadost.duvod}` : ''}
+              </p>
+            </div>
+
+            {zadost.stav === 'CEKA' ? (
+              smiTermin ? (
+                <div className="flex items-end gap-3 flex-wrap">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs font-body text-muted">{t('proplaceni.adminSlibNa')}</span>
+                    <DatumPole
+                      value={slibDatum}
+                      onChange={(e) => setSlibDatum(e.target.value)}
+                      className={inputClass}
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1.5 grow min-w-[14rem]">
+                    <span className="text-xs font-body text-muted">{t('proplaceni.adminOdpoved')}</span>
+                    <input
+                      value={odpovedText}
+                      onChange={(e) => setOdpovedText(e.target.value)}
+                      className={inputClass}
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => void rozhodni(true)}
+                    disabled={rozhoduji}
+                    className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
+                  >
+                    {t('proplaceni.adminSchvalit')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void rozhodni(false)}
+                    disabled={rozhoduji}
+                    className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-surface border border-line text-ink cursor-pointer disabled:opacity-50"
+                  >
+                    {t('proplaceni.adminZamitnout')}
+                  </button>
+                </div>
+              ) : (
+                <span className="text-sm font-body text-ink">{t('vydaj.terminJenSuperadmin')}</span>
+              )
+            ) : (
+              <span className="text-sm font-body text-ink">
+                {zadost.stav === 'SCHVALENO'
+                  ? t('proplaceni.adminSchvalenoKdy', {
+                      datum: zadost.slibenoNa
+                        ? formatDatum(jazyk, new Date(`${zadost.slibenoNa}T00:00:00.000Z`))
+                        : '—',
+                      kdo: zadost.rozhodlJmeno ?? '—',
+                    })
+                  : t('proplaceni.adminZamitnutoKdo', { kdo: zadost.rozhodlJmeno ?? '—' })}
+                {zadost.odpoved ? <span className="text-xs text-muted"> · {zadost.odpoved}</span> : null}
+              </span>
+            )}
+          </div>
+        )}
 
         {/* PŘEDPOKLÁDANÝ TERMÍN PLATBY (zadání 16. 12. 2026). Jen u faktury,
             kterou nahrál někdo z týmu ve Výkazech - tam ten termín taky vidí.
