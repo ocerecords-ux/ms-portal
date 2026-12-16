@@ -1,3 +1,4 @@
+import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
@@ -20,6 +21,13 @@ export default async function NahravkyPage({
   searchParams?: { projekt?: string; slozka?: string };
 }) {
   const session = await getServerSession(authOptions);
+  /**
+   * HERCI SEM NEPATŘÍ (16. 12. 2026: „herec nemá mít žádné nahrávky").
+   * Z lišty je sekce pryč (lib/menu.ts), ale stránka se hlídá i sama -
+   * stejně jako Výkazy nebo Honoráře. Herec nemá a nebude mít přidělenou
+   * složku na Disku, takže by tu našel jen prázdnou hlášku.
+   */
+  if (session?.user?.role === 'HEREC') redirect('/moje-terminy');
   const jazyk = nactiJazyk();
   const companyId = session!.user.companyId;
   const company = companyId ? await prisma.company.findUnique({ where: { id: companyId } }) : null;

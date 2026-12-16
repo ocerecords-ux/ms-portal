@@ -57,8 +57,15 @@ export const PAGE_ACCESS: Record<string, Role[]> = {
    * Disku, takze uz to neni klientska agenda. Kdo zadnou slozku pridelenou
    * nema, uvidi stejnou prazdnou hlasku jako driv - odkaz v liste si kazdy
    * prida nebo odebere sam (tri tecky vpravo, „Upravit").
+   *
+   * HEREC TU ALE NEMA CO DELAT (16. 12. 2026: „herec nemá mít žádné
+   * nahrávky"). Pri tehle zmene se misto vyctu roli napsalo ALL_ROLES a
+   * herce to smetlo s sebou: slozku na Disku prirazenou nema a mit nebude,
+   * takze v liste videl polozku, za kterou byla jen hlaska „Zatim vam nebyla
+   * prirazena slozka na Google Disku. Ozvete se prosim Mediaspace."
+   * Herec ma svoje Moje terminy a Honorare, nahravky ne.
    */
-  '/nahravky': ALL_ROLES,
+  '/nahravky': ['CLIENT', 'ADMIN', 'ZVUKAR', 'PRODUKCE'],
   // Vykazy: zvukar svoje, Zuzo-labuzo prehled celeho tymu.
   '/vykazy': ['ADMIN', 'ZVUKAR'],
   // Kalendare studii (zadani 8. 9. 2026): Produkce a Zuzo-labuzo zapisuji,
