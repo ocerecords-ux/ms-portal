@@ -128,7 +128,13 @@ export default async function HonorarePage() {
       castkaText: castka ? null : s.odmenaText?.trim() || null,
       // Smlouva je dostupna vzdy - i podepsana (zadani 19. 9. 2026: „meli by
       // se tam dostat i na smlouvy podepsane").
-      odkaz: `/smlouva/${s.accessToken}`,
+      /**
+       * Z PORTÁLU SE MÁ KAM VRÁTIT (17. 12. 2026: „když herec podepíše
+       * smlouvu v portálu, tak se pak nedostane zpět"). Podpisová stránka
+       * je veřejná, takže o portálu sama neví - tenhle údaj jí řekne, že
+       * člověk přišel odsud, a ona ho po podpisu pošle zpátky.
+       */
+      odkaz: `/smlouva/${s.accessToken}?zpet=honorare`,
       token: s.accessToken,
       kPodpisu: s.status === 'SENT',
     };

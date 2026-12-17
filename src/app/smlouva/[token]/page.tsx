@@ -12,7 +12,13 @@ import { prelozit, prelozitS } from '@/lib/jazyk';
  */
 export const dynamic = 'force-dynamic';
 
-export default async function PublicContractPage({ params }: { params: { token: string } }) {
+export default async function PublicContractPage({
+  params,
+  searchParams,
+}: {
+  params: { token: string };
+  searchParams?: { zpet?: string };
+}) {
   const jazyk = nactiJazyk();
   const contract = await prisma.contract.findUnique({
     where: { accessToken: params.token },
@@ -67,6 +73,7 @@ export default async function PublicContractPage({ params }: { params: { token: 
           rejectedAt={contract.rejectedAt ? contract.rejectedAt.toISOString() : null}
           issuerName={contract.issuer.name}
           jazyk={jazyk}
+          zpet={searchParams?.zpet ?? null}
         />
       </div>
     </main>

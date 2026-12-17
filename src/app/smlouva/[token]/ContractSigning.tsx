@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatSignedAt } from '@/lib/contracts';
 import { PodpisVyber } from '@/app/(admin)/admin/doklady/smlouvy/PodpisVyber';
@@ -19,6 +19,7 @@ export function ContractSigning({
   rejectedAt,
   issuerName,
   jazyk,
+  zpet,
 }: {
   token: string;
   status: string;
@@ -29,6 +30,8 @@ export function ContractSigning({
   issuerName: string;
   /** Veřejná stránka stojí mimo JazykProvider - jazyk chodí propem. */
   jazyk: Jazyk;
+  /** „honorare" = člověk sem přišel z portálu a má se kam vrátit. */
+  zpet: string | null;
 }) {
   const t = (klic: string, hodnoty?: Record<string, string | number>) =>
     hodnoty ? prelozitS(jazyk, klic, hodnoty) : prelozit(jazyk, klic);
@@ -40,6 +43,24 @@ export function ContractSigning({
   const [duvod, setDuvod] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Podepsal právě teď? Pak se to má říct nahlas a vrátit ho do portálu. */
+  const [pravePodepsal, setPravePodepsal] = useState(false);
+
+  /**
+   * ZPÁTKY DO PORTÁLU (zadání 17. 12. 2026: „když herec podepíše smlouvu
+   * v portálu, tak se pak nedostane zpět. Mělo by to zařvat, že je podepsaná,
+   * a hodit ho pak zpět na přehled").
+   *
+   * Adresa se bere z pevného seznamu, ne z toho, co stojí v odkazu - veřejná
+   * stránka nesmí posílat lidi, kam jim kdo napíše.
+   */
+  const kamZpet = zpet === 'honorare' ? '/honorare' : null;
+
+  useEffect(() => {
+    if (!pravePodepsal || !kamZpet) return;
+    const casovac = window.setTimeout(() => router.push(kamZpet), 4000);
+    return () => window.clearTimeout(casovac);
+  }, [pravePodepsal, kamZpet, router]);
 
   async function posli(payload: Record<string, unknown>) {
     setBusy(true);
@@ -55,6 +76,7 @@ export function ContractSigning({
         setError(data?.error || t('smlouvaVerejna.chyba'));
         return;
       }
+      if (payload.action === 'sign') setPravePodepsal(true);
       router.refresh();
     } catch {
       setError(t('smlouvaVerejna.chyba'));
@@ -86,16 +108,44 @@ export function ContractSigning({
   }
 
   if (alreadySigned) {
+    /**
+     * PODPIS MÁ ZAŘVAT (17. 12. 2026). Do té doby to byla tichá zelená
+     * cedulka a člověk nevěděl, jestli se něco stalo - velká fajfka
+     * a velké písmo říkají na první pohled, že je hotovo.
+     */
     return (
-      <div className="bg-okTint border border-line rounded-card p-6 text-center">
-        <p className="font-display text-2xl text-ink m-0">
+      <div className="bg-okTint border-2 border-status-done rounded-card p-8 text-center flex flex-col items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="inline-flex items-center justify-center w-14 h-14 rounded-pill bg-brand-green text-onAccent font-display text-3xl"
+        >
+          ✓
+        </span>
+        <p className="font-display text-3xl sm:text-4xl text-ink m-0">
           {t(status === 'SIGNED' ? 'smlouvaVerejna.podepsana' : 'smlouvaVerejna.podpisUlozeny')}
         </p>
-        <p className="text-sm font-body text-muted m-0 mt-2">
+        <p className="text-sm font-body text-muted m-0">
           {status === 'SIGNED'
             ? t('smlouvaVerejna.uzavreno', { kdy: formatSignedAt(completedAt, jazyk) })
             : t('smlouvaVerejna.cekaNaNas', { firma: issuerName })}
         </p>
+
+        {/* Kdo přišel z portálu, má se kam vrátit - a po chvíli ho tam
+            stránka pošle sama, ať na nic klikat nemusí. */}
+        {kamZpet && (
+          <>
+            <button
+              type="button"
+              onClick={() => router.push(kamZpet)}
+              className="mt-1 bg-brand-green text-onAccent font-heading font-semibold text-sm rounded-lg px-5 py-2.5 border-0 cursor-pointer"
+            >
+              {t('smlouvaVerejna.zpetDoPortalu')}
+            </button>
+            {pravePodepsal && (
+              <p className="text-xs font-body text-muted m-0">{t('smlouvaVerejna.vracimVas')}</p>
+            )}
+          </>
+        )}
       </div>
     );
   }

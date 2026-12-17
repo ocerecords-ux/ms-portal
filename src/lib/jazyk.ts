@@ -1962,6 +1962,13 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'Declined {kdy}. {firma} knows about it and will be in touch.',
   },
   'smlouvaVerejna.podepsana': { cs: 'Smlouva je podepsaná', en: 'The contract is signed' },
+  /* Návrat do portálu po podpisu (17. 12. 2026) - jen pro toho, kdo sem
+     z portálu přišel; z mailu se vracet není kam. */
+  'smlouvaVerejna.zpetDoPortalu': { cs: 'Zpět na Honoráře', en: 'Back to Fees' },
+  'smlouvaVerejna.vracimVas': {
+    cs: 'Za chvíli vás tam vrátíme sami.',
+    en: 'We will take you back in a moment.',
+  },
   'smlouvaVerejna.podpisUlozeny': { cs: 'Váš podpis je uložený', en: 'Your signature is saved' },
   'smlouvaVerejna.uzavreno': {
     cs: 'Uzavřeno {kdy}. Podepsanou smlouvu máte výše i s doložkou — stránku si můžete uložit jako PDF přes tisk prohlížeče.',

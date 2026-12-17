@@ -28,6 +28,7 @@ export function SmlouvaKPodpisu({
   rejectedAt,
   issuerName,
   jazyk,
+  zpet,
 }: {
   token: string;
   title: string;
@@ -43,6 +44,13 @@ export function SmlouvaKPodpisu({
   issuerName: string;
   /** Stránka stojí mimo JazykProvider, jazyk proto chodí propem (pravidlo 8). */
   jazyk: Jazyk;
+  /**
+   * Přišel sem člověk z portálu? (17. 12. 2026: „když herec podepíše smlouvu
+   * v portálu, tak se pak nedostane zpět"). Honoráře přidávají do odkazu
+   * `?zpet=honorare`; z mailu ten údaj nechodí, protože ten člověk žádný
+   * portál otevřený nemá.
+   */
+  zpet: string | null;
 }) {
   return (
     <>
@@ -65,6 +73,7 @@ export function SmlouvaKPodpisu({
         rejectedAt={rejectedAt}
         issuerName={issuerName}
         jazyk={jazyk}
+        zpet={zpet}
       />
     </>
   );
