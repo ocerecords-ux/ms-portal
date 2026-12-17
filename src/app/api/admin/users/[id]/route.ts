@@ -37,6 +37,8 @@ const schema = z.object({
   birthDate: z.string().trim().optional(),
   // Hodinova sazba zvukare (zadani 6. 9. 2026) - pocita se z ni vykaz prace.
   hourlyRate: z.string().trim().optional(),
+  /** Od kdy nová sazba platí (YYYY-MM-DD). Prázdné = ode dneška. */
+  sazbaPlatiOd: z.string().trim().optional(),
   /** "1" / "0" - je na dohodu (18. 11. 2026); jinak fakturuje. */
   naDohodu: z.string().trim().optional(),
   /** "1" / "0" - navrhy vykazu jen u audioknih (19. 11. 2026). */
@@ -118,6 +120,7 @@ function readFormData(formData: FormData) {
     removePhoto: formData.get('removePhoto') === 'true',
     birthDate: has('birthDate') ? formData.get('birthDate') : undefined,
     hourlyRate: has('hourlyRate') ? formData.get('hourlyRate') : undefined,
+    sazbaPlatiOd: has('sazbaPlatiOd') ? formData.get('sazbaPlatiOd') : undefined,
     naDohodu: has('naDohodu') ? formData.get('naDohodu') : undefined,
     vykazyJenAudioknihy: has('vykazyJenAudioknihy') ? formData.get('vykazyJenAudioknihy') : undefined,
     mzdyEmail: has('mzdyEmail') ? formData.get('mzdyEmail') : undefined,
@@ -467,6 +470,48 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
    */
   if (data.name !== undefined) {
     void srovnejJmenaVKalendari(params.id).catch(() => undefined);
+  }
+
+  /**
+   * ZMĚNA SAZBY SE ZAPÍŠE DO HISTORIE A MŮŽE PLATIT ZPĚTNĚ (zadání
+   * 17. 12. 2026: „potřebuju u Tomáše Ilavského změnit sazbu na 280. Ale
+   * potřebuju upravit i zpětně předělat všechny výkazy, které jsou od
+   * 1. prosince" + „a ještě chci vidět nějakou historii u toho uživatele,
+   * od kdy jsme to změnili").
+   *
+   * Výkaz si sazbu nese jako otisk, takže se změnou na kartě se starší
+   * výkazy samy nepřepočítají - to je správně, loňské peníze se měnit
+   * nemají. Když se ale člověku zvedne sazba od nějakého data zpětně,
+   * musí se otisky od toho dne přepsat; kolik jich bylo, zůstane
+   * v historii, ať je za půl roku vidět, co se stalo.
+   */
+  const novaSazba =
+    data.hourlyRate !== undefined ? parseInt(data.hourlyRate, 10) || null : undefined;
+  if (novaSazba !== undefined && novaSazba !== null && novaSazba !== existingUser.hourlyRate) {
+    const platiOd = /^\d{4}-\d{2}-\d{2}$/.test(data.sazbaPlatiOd ?? '')
+      ? new Date(`${data.sazbaPlatiOd}T00:00:00.000Z`)
+      : new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z');
+
+    try {
+      const prepsano = await prisma.timesheetEntry.updateMany({
+        where: { userId: params.id, date: { gte: platiOd } },
+        data: { hourlyRateSnapshot: novaSazba },
+      });
+      await prisma.sazbaZvukare.create({
+        data: {
+          userId: params.id,
+          sazba: novaSazba,
+          predchozi: existingUser.hourlyRate,
+          platiOd,
+          prepsanoVykazu: prepsano.count,
+          zapsalId: session?.user?.id ?? null,
+          zapsalJmeno: session?.user?.name || session?.user?.email || null,
+        },
+      });
+    } catch (err) {
+      // Historie nesmí shodit uložení karty - sazba je uložená tak jako tak.
+      console.error('Zápis historie sazby selhal:', err);
+    }
   }
 
   return NextResponse.json(user);

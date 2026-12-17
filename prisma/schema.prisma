@@ -796,6 +796,9 @@ model User {
   /// ZadostOProplaceni). Tři za kalendářní rok, viz lib/proplaceni.ts.
   zadostiOProplaceni ZadostOProplaceni[] @relation("ZadostiOProplaceni")
 
+  /// Historie hodinové sazby (17. 12. 2026 - viz model SazbaZvukare).
+  historieSazby SazbaZvukare[] @relation("HistorieSazby")
+
   /// Pripominky k portalu, ktere tenhle clovek poslal (zadani 15. 9. 2026).
   pripominky PripominkaPortalu[] @relation("PripominkyPortalu")
 
@@ -4646,6 +4649,41 @@ model BonusZvukare {
   @@unique([caflouProjectId, userId])
   @@index([stav])
   @@index([userId])
+}
+
+/// HISTORIE HODINOVÉ SAZBY (zadání 17. 12. 2026: „a ještě chci vidět nějakou
+/// historii u toho uživatele, od kdy jsme to změnili").
+///
+/// Na kartě člověka je vždycky jen SOUČASNÁ sazba (`User.hourlyRate`) a každý
+/// výkaz si nese tu svoji jako otisk (`TimesheetEntry.hourlyRateSnapshot`).
+/// Co tam do teď chybělo, byla odpověď na otázku „odkdy platí ta nová" - a bez
+/// ní se po půl roce nedalo poznat, jestli je starý výkaz spočítaný špatně,
+/// nebo podle tehdejší sazby správně.
+///
+/// Jeden řádek = jedna změna: kolik, od kdy to platí, kdo to zapsal a kolik
+/// hotových výkazů se tím přepsalo zpětně.
+model SazbaZvukare {
+  id String @id @default(cuid())
+
+  userId String
+  user   User   @relation("HistorieSazby", fields: [userId], references: [id], onDelete: Cascade)
+
+  /// Nová sazba v celých korunách za hodinu.
+  sazba Int
+  /// Jaká byla do té doby. Null u první zapsané změny - starší sazbu portál nezná.
+  predchozi Int?
+
+  /// Od kdy nová sazba platí. Může být i zpětně.
+  platiOd DateTime
+
+  /// Kolik už hotových výkazů se tím přepsalo (0 = nic zpětně).
+  prepsanoVykazu Int @default(0)
+
+  zapsalId    String?
+  zapsalJmeno String?
+  zapsanoAt   DateTime @default(now())
+
+  @@index([userId, platiOd])
 }
 
 enum StavZadostiOProplaceni {

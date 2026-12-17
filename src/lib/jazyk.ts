@@ -1816,6 +1816,29 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Při prvním otevření portálu vyskočí okno s programem dne — natáčení a střihy, kde jste zvukař nebo herec, porady a schůzky, na které jste pozvaní, a otevřené úkoly. Do telefonu ráno nic nechodí; Bruno se ozve až patnáct minut před každou událostí, do chatu i do telefonu.',
     en: 'The first time you open the portal a window pops up with the day ahead — recordings and editing where you are the sound engineer or the narrator, meetings you are invited to, and open tasks. Nothing reaches your phone in the morning; Bruno only gets in touch fifteen minutes before each event, in the chat and on your phone.',
   },
+  /* MOJE ÚDAJE U HERCE (17. 12. 2026: „nastav, aby herci viděli své
+     kompletní údaje… abychom mohli kdyžtak měnit, když se jim to změní"). */
+  'mojeUdaje.nadpis': { cs: 'Moje údaje', en: 'My details' },
+  'mojeUdaje.popis': {
+    cs: 'Co o vás máme na smlouvy a k výplatě. Když se něco změní, opravte to tady.',
+    en: 'What we have on file for contracts and payments. If anything changes, fix it here.',
+  },
+  'mojeUdaje.studia': { cs: 'Kde umím natáčet', en: 'Where I can record' },
+  'mojeUdaje.ulice': { cs: 'Ulice a číslo', en: 'Street and number' },
+  'mojeUdaje.mesto': { cs: 'Město', en: 'City' },
+  'mojeUdaje.psc': { cs: 'PSČ', en: 'Postcode' },
+  'mojeUdaje.zeme': { cs: 'Země', en: 'Country' },
+  'mojeUdaje.ic': { cs: 'IČ', en: 'Company ID' },
+  'mojeUdaje.dic': { cs: 'DIČ', en: 'VAT ID' },
+  'mojeUdaje.ucet': { cs: 'Číslo účtu', en: 'Bank account' },
+  'mojeUdaje.platceDph': { cs: 'Jsem plátce DPH', en: 'I am VAT registered' },
+  'mojeUdaje.ulozit': { cs: 'Uložit údaje', en: 'Save details' },
+  'mojeUdaje.ukladam': { cs: 'Ukládám…', en: 'Saving…' },
+  'mojeUdaje.ulozeno': { cs: 'Uloženo', en: 'Saved' },
+  'mojeUdaje.neulozeno': {
+    cs: 'Uložení se nepovedlo. Zkuste to prosím znovu.',
+    en: 'Saving failed. Please try again.',
+  },
   'mujUcet.podpisNadpis': { cs: 'Můj podpis na smlouvy', en: 'My signature for contracts' },
   'mujUcet.podpisPodepisujete': {
     cs: 'Smlouvy za Mediaspace podepisujete vy — tímhle podpisem odcházejí klientům.',
@@ -4929,6 +4952,21 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'uzivatel.hodinovaSazbaHint': {
     cs: 'z ní se počítají výkazy práce',
     en: 'timesheets are calculated from it',
+  },
+  /* Zpětná změna sazby a její historie (17. 12. 2026). */
+  'uzivatel.sazbaPlatiOd': { cs: 'Nová sazba platí od', en: 'New rate applies from' },
+  'uzivatel.sazbaPlatiOdHint': {
+    cs: 'prázdné = ode dneška; datum zpětně přepíše i hotové výkazy od toho dne',
+    en: 'empty = from today; a past date also rewrites finished timesheets from that day',
+  },
+  'uzivatel.historieSazby': { cs: 'Historie sazby', en: 'Rate history' },
+  'uzivatel.historieSazbyRadek': {
+    cs: '{sazba} Kč/h od {platiOd} — zapsal {kdo} {kdy}',
+    en: '{sazba} CZK/h from {platiOd} — set by {kdo} on {kdy}',
+  },
+  'uzivatel.historieSazbyPrepsano': {
+    cs: '(přepsáno {pocet} výkazů)',
+    en: '({pocet} timesheets rewritten)',
   },
   /* Které naše firmy účet vidí v Dokladech (12. 10. 2026). */
   /* Přepínání mezi firmami u jednoho účtu (zadání 15. 10. 2026). */

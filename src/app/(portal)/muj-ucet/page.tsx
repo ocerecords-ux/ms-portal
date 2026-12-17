@@ -11,6 +11,7 @@ import { UpozorneniKarta } from './UpozorneniKarta';
 import { RanniPrehledKarta } from './RanniPrehledKarta';
 import { PripominkyKarta } from './PripominkyKarta';
 import { PodpisKarta } from './PodpisKarta';
+import { UdajeHerceKarta } from './UdajeHerceKarta';
 import { VanoceKarta } from './VanoceKarta';
 import { mojePripominky, vsechnyPripominky } from '@/lib/pripominkyServer';
 import Link from 'next/link';
@@ -109,6 +110,27 @@ export default async function MyAccountPage() {
         // (20. 9. 2026).
         photoUrl={user.photoUrl ? `/api/uzivatele/${user.id}/fotka` : null}
       />
+
+      {/* MOJE ÚDAJE U HERCE (zadání 17. 12. 2026: „nastav, aby herci viděli
+          své kompletní údaje… abychom mohli kdyžtak měnit, když se jim to
+          změní"). Vyplnil je jednou v průvodci po prvním přihlášení a pak
+          se k nim nedostal; stěhování nebo nové číslo účtu se muselo hlásit
+          mailem. */}
+      {user.role === 'HEREC' && (
+        <UdajeHerceKarta
+          initial={{
+            studioLocations: user.studioLocations ?? [],
+            addressStreet: user.addressStreet ?? '',
+            addressCity: user.addressCity ?? '',
+            addressZip: user.addressZip ?? '',
+            addressCountry: user.addressCountry ?? '',
+            ic: user.ic ?? '',
+            dic: user.dic ?? '',
+            vatPayer: user.vatPayer ?? false,
+            bankAccount: user.bankAccount ?? '',
+          }}
+        />
+      )}
 
       {/* Fakturaci si spravuje klient sam (zadani 13. 9. 2026) - u internich
           uctu ani hercu nema co delat, ti pod zadnou firmou nejsou. */}

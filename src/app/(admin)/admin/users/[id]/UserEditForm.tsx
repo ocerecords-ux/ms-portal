@@ -138,6 +138,7 @@ export function UserEditForm({
   slozkyDisku,
   naseFirmy,
   jsemSuperadmin,
+  historieSazby,
 }: {
   user: EditableUser;
   companies: { id: string; name: string }[];
@@ -152,6 +153,18 @@ export function UserEditForm({
   naseFirmy: { id: string; name: string }[];
   /** Přístupy do sekcí rozdává jen superadmin (28. 9. 2026). */
   jsemSuperadmin: boolean;
+  /**
+   * HISTORIE SAZBY (17. 12. 2026). Datumy chodí už naformátované ze serveru -
+   * formulář je jen vypíše.
+   */
+  historieSazby: {
+    id: string;
+    sazba: number;
+    platiOd: string;
+    zapsalJmeno: string | null;
+    zapsanoAt: string;
+    prepsanoVykazu: number;
+  }[];
 }) {
   const t = usePreklad();
   const jazyk = useJazyk();
@@ -163,6 +176,11 @@ export function UserEditForm({
   const [phone, setPhone] = useState(user.phone ?? '');
   const [role, setRole] = useState<Role>(user.role);
   const [hourlyRate, setHourlyRate] = useState(String(user.hourlyRate ?? ''));
+  /**
+   * OD KDY NOVÁ SAZBA PLATÍ (zadání 17. 12. 2026). Prázdné = ode dneška;
+   * datum v minulosti přepíše otisky sazby u výkazů od toho dne.
+   */
+  const [sazbaPlatiOd, setSazbaPlatiOd] = useState('');
   const [mzdyEmail, setMzdyEmail] = useState(user.mzdyEmail ?? '');
   /**
    * FAKTURUJE / NA DOHODU (zadání 17. 11. 2026: „tady bych dal rozlišení
@@ -339,7 +357,10 @@ export function UserEditForm({
         fd.set('birthDate', birthDate);
         // Sazba se uklada i tomu, kdo jen obcas toci - pole se mu od
         // 17. 11. 2026 nabizi, takze by jinak odeslani zahodilo, co vyplnil.
-        if (role === 'ZVUKAR' || takyZvukar) fd.set('hourlyRate', hourlyRate);
+        if (role === 'ZVUKAR' || takyZvukar) {
+          fd.set('hourlyRate', hourlyRate);
+          fd.set('sazbaPlatiOd', sazbaPlatiOd);
+        }
         if (isMediaspace) fd.set('naDohodu', naDohodu ? '1' : '0');
         // Kdo fakturuje, nemá kam posílat podklady pro mzdy - pole se mu
         // neukazuje, takže se při přepnutí na „Fakturuje" vyprázdní.
@@ -572,6 +593,48 @@ export function UserEditForm({
                 className="admin-input"
               />
             </AdminField>
+            {/* OD KDY SAZBA PLATÍ (17. 12. 2026). Prázdné znamená ode dneška
+                a starších výkazů se to nedotkne; datum zpětně přepíše otisk
+                sazby u všech jeho výkazů od toho dne. Pole se nabízí, jen
+                když se sazba opravdu mění - jinak by jen mátlo. */}
+            {String(user.hourlyRate ?? '') !== hourlyRate && hourlyRate.trim() !== '' && (
+              <AdminField
+                label={t('uzivatel.sazbaPlatiOd')}
+                hint={t('uzivatel.sazbaPlatiOdHint')}
+              >
+                <input
+                  type="date"
+                  value={sazbaPlatiOd}
+                  onChange={(e) => setSazbaPlatiOd(e.target.value)}
+                  className="admin-input"
+                />
+              </AdminField>
+            )}
+
+            {/* HISTORIE SAZBY (17. 12. 2026: „chci vidět nějakou historii
+                u toho uživatele, od kdy jsme to změnili"). */}
+            {historieSazby.length > 0 && (
+              <div className="sm:col-span-2 flex flex-col gap-1">
+                <span className="text-xs font-heading text-muted uppercase tracking-wide">
+                  {t('uzivatel.historieSazby')}
+                </span>
+                <ul className="list-none p-0 m-0 flex flex-col gap-1">
+                  {historieSazby.map((h) => (
+                    <li key={h.id} className="text-xs font-body text-muted tabular-nums">
+                      {t('uzivatel.historieSazbyRadek', {
+                        sazba: h.sazba,
+                        platiOd: h.platiOd,
+                        kdo: h.zapsalJmeno ?? '—',
+                        kdy: h.zapsanoAt,
+                      })}
+                      {h.prepsanoVykazu > 0
+                        ? ` ${t('uzivatel.historieSazbyPrepsano', { pocet: h.prepsanoVykazu })}`
+                        : ''}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
         )}
         {/* FAKTURUJE / NA DOHODU (zadání 17. 11. 2026). Dvě tlačítka místo

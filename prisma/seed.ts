@@ -265,6 +265,7 @@ async function main() {
   await brunoRazitkoNaStareZpravy();
   await sloucStopyPreposlechuPodleNazvu();
   await dopisZakazkuDoNazvuFaktur();
+  await sazbaTomaseIlavskeho();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -528,6 +529,58 @@ async function akceJenOndrejovi() {
  * klient, který si doklad otevře znovu, uvidí nový název. Je to záměr: jinak
  * by se portál a doklad rozešly.
  */
+/**
+ * JEDNORÁZOVÁ OPRAVA SAZBY (zadání 17. 12. 2026: „potřebuju u Tomáše
+ * Ilavského změnit sazbu na 280. V profilu jsme už teď nastavili. Ale
+ * potřebuju upravit i zpětně předělat všechny výkazy, které jsou
+ * od 1. prosince").
+ *
+ * Jméno v kódu je tu schválně, a jen tady: je to jednorázová oprava dat,
+ * ne pravidlo. Příště se totéž udělá na kartě člověka - sazba má vedle sebe
+ * políčko „platí od" a zpětný přepis i zápis do historie si portál udělá sám
+ * (viz model SazbaZvukare). Běží jednou, pak to drží známka v Counteru.
+ */
+async function sazbaTomaseIlavskeho() {
+  const ZNAMKA = 'sazba-ilavsky-280-od-2026-12-01';
+  const SAZBA = 280;
+  const OD = new Date('2026-12-01T00:00:00.000Z');
+  try {
+    const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+    if (uz) return;
+
+    const lide = await prisma.user.findMany({
+      where: { name: { contains: 'Ilavsk', mode: 'insensitive' } },
+      select: { id: true, name: true, hourlyRate: true },
+    });
+    if (lide.length !== 1) {
+      console.log(`  sazba Ilavsky: preskoceno, nasel jsem ${lide.length} uctu`);
+      return;
+    }
+    const clovek = lide[0];
+
+    const prepsano = await prisma.timesheetEntry.updateMany({
+      where: { userId: clovek.id, date: { gte: OD } },
+      data: { hourlyRateSnapshot: SAZBA },
+    });
+    await prisma.user.update({ where: { id: clovek.id }, data: { hourlyRate: SAZBA } });
+    await prisma.sazbaZvukare.create({
+      data: {
+        userId: clovek.id,
+        sazba: SAZBA,
+        predchozi: clovek.hourlyRate,
+        platiOd: OD,
+        prepsanoVykazu: prepsano.count,
+        zapsalJmeno: 'nastaveno hromadně',
+      },
+    });
+
+    await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+    console.log(`  sazba Ilavsky: ${SAZBA} Kc/h od 1. 12., prepsano ${prepsano.count} vykazu`);
+  } catch (err) {
+    console.error('Oprava sazby selhala:', err);
+  }
+}
+
 async function dopisZakazkuDoNazvuFaktur() {
   const ZNAMKA = 'faktury-zakazka-v-nazvu-2026-12-16';
   try {

@@ -109,6 +109,24 @@ export default async function UserEditPage({ params }: { params: { id: string } 
    */
   if (session?.user?.role !== 'ADMIN' && user.role !== 'HEREC') notFound();
 
+  /**
+   * HISTORIE SAZBY (zadání 17. 12. 2026: „chci vidět nějakou historii u toho
+   * uživatele, od kdy jsme to změnili"). Od nejnovější; datumy se formátují
+   * tady, formulář je jen vypíše.
+   */
+  const historieSazby = (
+    await prisma.sazbaZvukare
+      .findMany({ where: { userId: params.id }, orderBy: { platiOd: 'desc' }, take: 20 })
+      .catch(() => [])
+  ).map((h) => ({
+    id: h.id,
+    sazba: h.sazba,
+    platiOd: formatDatum(jazyk, h.platiOd),
+    zapsalJmeno: h.zapsalJmeno,
+    zapsanoAt: formatDatum(jazyk, h.zapsanoAt),
+    prepsanoVykazu: h.prepsanoVykazu,
+  }));
+
   return (
     <section className="flex flex-col gap-6 max-w-2xl">
       <div>
@@ -180,6 +198,7 @@ export default async function UserEditPage({ params }: { params: { id: string } 
       </div>
 
       <UserEditForm
+        historieSazby={historieSazby}
         // key = user.id: bez toho by pri prechodu z editace jednoho uzivatele
         // na druheho (Link, ne plny reload) klientsky formular mohl zustat s
         // puvodnimi hodnotami - stejna trida bugu jako na /admin/users (viz
