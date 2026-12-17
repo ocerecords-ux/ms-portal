@@ -459,7 +459,13 @@ export function FakturyZvukare({
             if (e.target === e.currentTarget && !posilam) setOkno(false);
           }}
         >
-          <div className="w-full max-w-[520px] rounded-card border border-line bg-surface shadow-lg p-5 flex flex-col gap-4">
+          <div className="w-full max-w-[720px] rounded-card border border-line bg-surface shadow-lg p-6 flex flex-col gap-4">
+            {/* VĚTŠÍ OKNO, TLAČÍTKO AŽ POD PLOCHOU (zadání 16. 12. 2026:
+                „musí se otevřít větší vyskakovací pole a tam místo na
+                přetažení a pod tím tlačítko přidat soubor"). Tlačítko uvnitř
+                čárkované plochy bylo matoucí - vypadalo to, že plocha je jen
+                jeho rámeček. Teď je plocha jen na přetažení a výběr souboru
+                je samostatný krok pod ní. */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -475,7 +481,7 @@ export function FakturyZvukare({
                 const soubor = e.dataTransfer.files?.[0];
                 if (soubor) void nahraj(soubor);
               }}
-              className={`rounded-card border-2 border-dashed px-4 py-10 flex flex-col items-center gap-3 text-center transition-colors ${
+              className={`rounded-card border-2 border-dashed px-6 py-20 flex items-center justify-center text-center transition-colors ${
                 pretahuje ? 'border-brand-purple bg-tint' : 'border-line bg-field'
               }`}
             >
@@ -489,22 +495,23 @@ export function FakturyZvukare({
                 }}
                 className="hidden"
               />
-              <span className="font-heading font-semibold text-sm text-ink">
+              <span className="font-heading font-semibold text-base text-ink">
                 {posilam
                   ? t('vykazFaktura.nahravam')
                   : pretahuje
                     ? t('vykazFaktura.pustTady')
                     : t('vykazFaktura.pretahni')}
               </span>
-              <button
-                type="button"
-                onClick={() => vstup.current?.click()}
-                disabled={posilam}
-                className="font-heading font-semibold text-sm rounded-lg px-4 py-2 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
-              >
-                {t('vykazFaktura.vybratSoubor')}
-              </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => vstup.current?.click()}
+              disabled={posilam}
+              className="self-center font-heading font-semibold text-sm rounded-lg px-5 py-2.5 bg-brand-green text-onAccent border-0 cursor-pointer disabled:opacity-50"
+            >
+              {t('vykazFaktura.pridatSoubor')}
+            </button>
 
             {chyba && <span className="text-xs font-body text-danger">{chyba}</span>}
 

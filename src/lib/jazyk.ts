@@ -6519,7 +6519,7 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
      ne popisek políčka. */
   'vykazFaktura.pretahni': { cs: 'Přetáhni sem fakturu', en: 'Drag your invoice here' },
   'vykazFaktura.pustTady': { cs: 'Pusť to tady', en: 'Drop it here' },
-  'vykazFaktura.vybratSoubor': { cs: 'Vybrat soubor', en: 'Choose a file' },
+  'vykazFaktura.pridatSoubor': { cs: 'Přidat soubor', en: 'Add a file' },
   'vykazFaktura.pretahniPod': { cs: 'PDF nebo fotka', en: 'PDF or a photo' },
   'vykazFaktura.nahrat': { cs: 'Nahrát fakturu', en: 'Upload the invoice' },
   'vykazFaktura.nahravam': { cs: 'Nahrávám…', en: 'Uploading…' },
