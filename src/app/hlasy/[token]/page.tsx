@@ -22,7 +22,18 @@ import { Obsazeni } from '@/app/nabidka/[token]/Obsazeni';
  */
 export const dynamic = 'force-dynamic';
 
-export default async function HlasyProKlientaPage({ params }: { params: { token: string } }) {
+export default async function HlasyProKlientaPage({
+  params,
+  searchParams,
+}: {
+  params: { token: string };
+  /**
+   * JEDEN HLAS MÍSTO VŠECH (zadání 17. 12. 2026: „potřebuju, ať hlasy
+   * v nabídce může klient přeposlat dál i jednotlivě"). `?hlas=<id>`, víc
+   * id se odděluje čárkou. Bez něj se ukážou všechny, jako dosud.
+   */
+  searchParams?: { hlas?: string };
+}) {
   const jazyk = nactiJazyk();
   const en = jazyk === 'en';
 
@@ -32,8 +43,29 @@ export default async function HlasyProKlientaPage({ params }: { params: { token:
   });
   if (!offer) notFound();
 
-  const obsazeni = await nactiObsazeni(offer.id);
-  if (obsazeni.length === 0) notFound();
+  const vsechno = await nactiObsazeni(offer.id);
+  if (vsechno.length === 0) notFound();
+
+  /**
+   * Vybrané hlasy se z adresy jen PROSEJÍ tím, co u nabídky doopravdy je -
+   * z adresy se nikam nepropisuje žádné id a cizí hlas tudy nevyjede.
+   * Když ani jeden nesedí (hlas se mezitím smazal), ukážou se všechny:
+   * prázdná stránka by vypadala jako rozbitý odkaz.
+   */
+  const chteneIds = (searchParams?.hlas ?? '')
+    .split(',')
+    .map((x) => x.trim())
+    .filter(Boolean);
+
+  const prosete = chteneIds.length
+    ? vsechno
+        .map((r) => ({ ...r, hlasy: r.hlasy.filter((h) => chteneIds.includes(h.id)) }))
+        .filter((r) => r.hlasy.length > 0)
+    : [];
+
+  const obsazeni = prosete.length > 0 ? prosete : vsechno;
+  /** Jeden hlas = jiný nadpis; není z čeho vybírat, je to ukázka jednoho člověka. */
+  const jedenHlas = obsazeni.length === 1 && obsazeni[0].hlasy.length === 1;
 
   /*
    * Název projektu, ne předmět nabídky. Předmět bývá „Výroba rádiového spotu
@@ -54,7 +86,7 @@ export default async function HlasyProKlientaPage({ params }: { params: { token:
       <div className="mx-auto max-w-2xl px-6 sm:px-10 py-8 sm:py-12 flex flex-col gap-6">
         <div>
           <p className="text-xs font-heading text-muted uppercase tracking-wide m-0">
-            {en ? 'Voice casting' : 'Výběr hlasů'}
+            {jedenHlas ? (en ? 'Voice' : 'Hlas') : en ? 'Voice casting' : 'Výběr hlasů'}
           </p>
           {nadpis && <h1 className="font-display text-3xl sm:text-4xl text-ink m-0 mt-1">{nadpis}</h1>}
         </div>

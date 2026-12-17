@@ -342,6 +342,7 @@ export default async function PublicOfferPage({ params }: { params: { token: str
               lzeVybirat={offer.status !== 'APPROVED'}
               rozhodnutoAt={offer.castingRozhodnutoAt ? offer.castingRozhodnutoAt.toISOString() : null}
               bezVyberu={offer.castingBezVyberu}
+              hlasyToken={hlasyToken}
             />
             {/* Pro agentury, které nabídku posílají dál svému klientovi
                 (6. 12. 2026). Pod castingem, ne nad ním - je to krok, který

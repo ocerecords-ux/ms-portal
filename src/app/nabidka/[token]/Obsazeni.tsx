@@ -52,6 +52,7 @@ export function Obsazeni({
   rozhodnutoAt,
   bezVyberu,
   jenPoslech = false,
+  hlasyToken = null,
 }: {
   token: string;
   role: RoleVNabidce[];
@@ -73,8 +74,36 @@ export function Obsazeni({
    * její věc, ne jejího klienta.
    */
   jenPoslech?: boolean;
+  /**
+   * TOKEN PŘEPOSLANÉ STRÁNKY (17. 12. 2026: „potřebuju, ať hlasy v nabídce
+   * může klient přeposlat dál i jednotlivě").
+   *
+   * S ním se u každého hlasu nabídne vlastní odkaz - `?hlas=<id>` otevře
+   * přeposlanou stránku jen s tím jedním. Na samotné přeposlané stránce
+   * token nechodí: tam už se dál neposílá.
+   */
+  hlasyToken?: string | null;
 }) {
   const en = jazyk === 'en';
+  /** U kterého hlasu se právě zkopíroval odkaz - jen kvůli popisku. */
+  const [zkopirovanyHlas, setZkopirovanyHlas] = useState<string | null>(null);
+
+  /**
+   * Odkaz na JEDEN hlas. Adresa se skládá v prohlížeči, ne na serveru:
+   * portál běží na víc adresách a odkaz má vést tam, odkud se člověk dívá.
+   */
+  async function posliHlasDal(hlasId: string) {
+    if (!hlasyToken || typeof window === 'undefined') return;
+    const odkaz = `${window.location.origin}/hlasy/${hlasyToken}?hlas=${hlasId}`;
+    try {
+      await navigator.clipboard.writeText(odkaz);
+      setZkopirovanyHlas(hlasId);
+      window.setTimeout(() => setZkopirovanyHlas(null), 2500);
+    } catch {
+      // Když schránka nejde, otevře se aspoň stránka a adresa je v řádku.
+      window.open(odkaz, '_blank', 'noopener');
+    }
+  }
   const [role, setRole] = useState(pocatecni);
   const [hraje, setHraje] = useState<string | null>(null);
   const [pracuje, setPracuje] = useState<string | null>(null);
@@ -264,6 +293,27 @@ export function Obsazeni({
                         <span className="text-xs font-body text-muted truncate">{h.poznamka}</span>
                       )}
                     </span>
+
+                    {/* POSLAT JEDEN HLAS DÁL (17. 12. 2026). Vedle odkazu
+                        na všechny hlasy pod castingem - někdy se posílá celý
+                        výběr, jindy jediné jméno. Na přeposlané stránce
+                        tlačítko není, ta se dál neposílá. */}
+                    {hlasyToken && !jenPoslech && (
+                      <button
+                        type="button"
+                        onClick={() => void posliHlasDal(h.id)}
+                        title={en ? 'Copy a link to this voice' : 'Zkopírovat odkaz na tenhle hlas'}
+                        className="shrink-0 rounded-pill font-heading font-semibold text-xs px-3 py-1.5 cursor-pointer border border-line bg-surface text-muted hover:border-brand-purple hover:text-ink transition-colors"
+                      >
+                        {zkopirovanyHlas === h.id
+                          ? en
+                            ? 'Copied'
+                            : 'Zkopírováno'
+                          : en
+                            ? 'Forward'
+                            : 'Poslat dál'}
+                      </button>
+                    )}
 
                     {vybiratelne ? (
                       <button
