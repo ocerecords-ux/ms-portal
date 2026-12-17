@@ -1,4 +1,5 @@
 import { ZalozkyLista } from '@/components/ZalozkyLista';
+import { prisma } from '@/lib/db';
 import { poradiZalozek } from '@/lib/zalozkyServer';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { prelozit } from '@/lib/jazyk';
@@ -28,12 +29,27 @@ export async function DokladyTabs({
   pokladna?: boolean;
 }) {
   const jazyk = nactiJazyk();
+
+  /**
+   * ODZNAK U VÝDAJŮ (zadání 17. 12. 2026: „kdyby mi ve Výdajích u nápisu
+   * záložky visel nějaký odznak, že tam má nezařazené výdaje").
+   *
+   * Nezařazené doklady jsou jediná věc v Dokladech, která opravdu čeká na
+   * člověka - dokud je někdo neprojde, nejsou v součtech ani v přehledech.
+   * Počítají se napříč firmami schválně: u čerstvě došlé pošty ještě není
+   * vyplněné, čí je, takže by je přepínač firmy schoval.
+   */
+  const nezarazenych = await prisma.expense
+    .count({ where: { stav: 'NEZARAZENY' } })
+    .catch(() => 0);
+
   const zalozky = ZALOZKY_DOKLADU.filter(
     (z) => (z.klic !== 'banka' || banka) && (z.klic !== 'pokladna' || pokladna),
   ).map((z) => ({
     klic: z.klic,
     href: z.href,
     nazev: prelozit(jazyk, z.preklad),
+    odznak: z.klic === 'vydaje' ? nezarazenych : undefined,
   }));
 
   return <ZalozkyLista sekce="doklady" zalozky={zalozky} poradi={await poradiZalozek('doklady')} />;

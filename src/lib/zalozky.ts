@@ -13,6 +13,15 @@ export type Zalozka = {
   klic: string;
   href: string;
   nazev: string;
+  /**
+   * ČÍSLO V ODZNAKU VEDLE NÁZVU (zadání 17. 12. 2026: „kdyby mi ve Výdajích
+   * u nápisu záložky visel nějaký odznak, že tam má nezařazené výdaje").
+   *
+   * Je to počet věcí, které na téhle záložce čekají na člověka - ne počet
+   * všeho, co v ní je. Nula nebo nevyplněno znamená, že se odznak nekreslí:
+   * záložka bez práce navíc má vypadat klidně.
+   */
+  odznak?: number;
 };
 
 /**

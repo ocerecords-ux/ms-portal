@@ -116,6 +116,12 @@ export function ZalozkyLista({
               className={zalozkaTrida(aktivni === z.href)}
             >
               {z.nazev}
+              {/* Kolik na záložce čeká (17. 12. 2026) - viz Zalozka.odznak. */}
+              {z.odznak ? (
+                <span className="ml-2 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-pill bg-warnTint text-status-progress text-[11px] font-heading font-semibold tabular-nums align-middle">
+                  {z.odznak}
+                </span>
+              ) : null}
             </Link>
           ),
         )}

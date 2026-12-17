@@ -3,6 +3,9 @@
 import { QrTlacitko } from '@/components/QrTlacitko';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { TlacitkoSmazat } from '@/components/TlacitkoSmazat';
 import {
   RaditelnaTabulka,
   moznostiZ,
@@ -47,11 +50,32 @@ export type VydajRadek = {
   /** Kolik ještě zbývá doplatit - naformátované i jako číslo na řazení. */
   zbyva: string;
   zbyvaMinor: number;
+  /** Doklad ze schránky, který ještě nikdo neprojel (17. 12. 2026). */
+  nezarazeny: boolean;
 };
 
 export function VydajeTabulka({ radky }: { radky: VydajRadek[] }) {
   const t = usePreklad();
   const jazyk = useJazyk();
+  const router = useRouter();
+  /** Který doklad se zrovna maže - ať tlačítko řekne, že na něm pracuje. */
+  const [mazu, setMazu] = useState<string | null>(null);
+
+  /**
+   * MAZÁNÍ ROVNOU ZE SEZNAMU (zadání 17. 12. 2026: „potřebuju mít možnost
+   * tady ten doklad smazat, jsou tam nějaké duplicity").
+   *
+   * JEN U NEZAŘAZENÝCH. Schránka se čte opakovaně a občas z ní spadne tentýž
+   * doklad dvakrát; smazat ho má jít na jedno kliknutí, ne přes jeho detail.
+   * Zařazený doklad je naopak účetní záznam - ten se maže v detailu, kde je
+   * vidět, co se maže.
+   */
+  async function smaz(id: string) {
+    setMazu(id);
+    const res = await fetch(`/api/admin/expenses/${id}`, { method: 'DELETE' }).catch(() => null);
+    setMazu(null);
+    if (res?.ok) router.refresh();
+  }
   const sloupce: SloupecTabulky<VydajRadek>[] = [
     {
       key: 'nazev',
@@ -156,6 +180,27 @@ export function VydajeTabulka({ radky }: { radky: VydajRadek[] }) {
       ),
     },
   ];
+
+  /**
+   * Mazání nezařazeného dokladu (17. 12. 2026). Sloupec je bez nadpisu -
+   * je v něm akce, ne údaj - a u zařazených dokladů zůstane prázdný.
+   */
+  if (radky.some((r) => r.nezarazeny)) {
+    sloupce.push({
+      key: 'smazat',
+      label: '',
+      trida: 'whitespace-nowrap',
+      bunka: (r) =>
+        r.nezarazeny ? (
+          <TlacitkoSmazat
+            onSmazat={() => void smaz(r.id)}
+            bezi={mazu === r.id}
+            popisek={t('obecne.smazat')}
+            otazka={t('vydaj.smazatDokladOtazka')}
+          />
+        ) : null,
+    });
+  }
 
   // QR platba na konci radku - vedle castky, kterou se plati.
   sloupce.push({

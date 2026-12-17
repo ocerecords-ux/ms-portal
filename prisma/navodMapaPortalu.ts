@@ -80,6 +80,8 @@ Kdo má jinou roli (třeba Žůžo-labůžo) a občas dělá i zvukaře, má na 
 
 V liště **Dokladů** je vpravo **přepínač naší firmy** — Nabídky, Faktury, Výdaje, Smlouvy i Banka pak ukazují jen ji a Přehledy → Finance se otevřou rovnou na ní. Výběr se pamatuje rok dopředu. Nezařazené výdaje (čerstvě došlá pošta, u které firma ještě není vyplněná) jsou vidět vždycky — ty teprve čekají, až se u nich doplní, čí jsou. S jedinou naší firmou se přepínač nekreslí.
 
+**Kolik dokladů čeká na zařazení, visí jako odznak** (17. 12. 2026) — u záložky **Výdaje** v liště Dokladů i u záložky **Nezařazené** uvnitř. Nezařazené doklady jsou jediná věc v Dokladech, která opravdu čeká na člověka: dokud je někdo neprojde, nejsou v součtech ani v přehledech. Nula se nekreslí, prázdná schránka nemá svítit. **Nezařazený doklad jde smazat rovnou ze seznamu** — schránka se čte opakovaně a občas z ní spadne tentýž doklad dvakrát, takže duplicita nemá stát za otvírání detailu; ptá se to pro jistotu podruhé. U zařazeného dokladu tlačítko v seznamu není: ten je účetní záznam a maže se v detailu, kde je vidět, co se maže.
+
 Komu se doklady které firmy ukazují, se zaškrtává **na kartě uživatele** (pole *Vidí doklady firem*). **Nic zaškrtnutého znamená všechny** — omezení se nastavuje jen tam, kde má být.
 
 **Klient, kterému se účtuje v cizí měně (12. 10. 2026).** Na kartě klienta je pole **Měna klienta**. V ní se mu počítá **sazba za normostranu** i **předběžná cena v objednávce** — u britské firmy tedy libry, ne koruny. Nabídka, která z objednávky vznikne, si měnu vezme odtud; doklad vystavený ručně ji má předvyplněnou a dá se přepsat. Náklady výroby (natáčení, střih, bonus) zůstávají v korunách — to jsou naše peníze, ne klientovy.

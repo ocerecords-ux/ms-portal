@@ -291,6 +291,7 @@ export default async function ExpensesPage({
       castecne,
       zbyva: formatMoney(zbyva, e.currency, jazyk),
       zbyvaMinor: zbyva,
+      nezarazeny: e.stav === 'NEZARAZENY',
     };
   });
 
@@ -310,7 +311,23 @@ export default async function ExpensesPage({
                 }`}
               >
                 {prelozit(jazyk, tab.klic)}{' '}
-                <span className="tabular-nums opacity-80">({countFor(tab.key)})</span>
+                {/* NEZAŘAZENÉ MAJÍ ODZNAK, NE ZÁVORKU (17. 12. 2026: „a pak
+                    i na záložce nezařazené"). Je to jediná záložka, kde číslo
+                    znamená práci, co čeká - u ostatních je to jen kolik jich
+                    je. Nula se nekreslí vůbec: prázdná schránka nemá svítit. */}
+                {tab.key === 'nezarazene' ? (
+                  countFor(tab.key) > 0 && (
+                    <span
+                      className={`ml-1 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-pill text-[11px] font-heading font-semibold tabular-nums ${
+                        active ? 'bg-white/25 text-white' : 'bg-warnTint text-status-progress'
+                      }`}
+                    >
+                      {countFor(tab.key)}
+                    </span>
+                  )
+                ) : (
+                  <span className="tabular-nums opacity-80">({countFor(tab.key)})</span>
+                )}
               </Link>
             );
           })}
