@@ -6,7 +6,7 @@ import { odpovedChyby } from '@/lib/chybyApi';
 import { prisma } from '@/lib/db';
 import { expenseTotalMinor, uhrazenoMinor, zbyvaMinor } from '@/lib/expenses';
 import { notifyMany } from '@/lib/notifications';
-import { castkaVPoradku, zbyvaZadosti } from '@/lib/proplaceni';
+import { castkaVPoradku, zadostiBezi, zbyvaZadosti } from '@/lib/proplaceni';
 
 /**
  * ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU (zadání 16. 12. 2026: „ještě bych nastavil, že si
@@ -26,6 +26,9 @@ export const dynamic = 'force-dynamic';
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return odpovedChyby('chybaApi.bezOpravneni', 403);
+
+  // Spouští se až 1. 1. 2027 (viz lib/proplaceni.ts).
+  if (!zadostiBezi()) return odpovedChyby('proplaceni.chybaJesteNebezi', 400);
 
   const telo = (await req.json().catch(() => null)) as {
     expenseId?: unknown;

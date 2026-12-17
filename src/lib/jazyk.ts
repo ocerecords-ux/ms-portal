@@ -3839,6 +3839,12 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'proplaceni.volbaCela': { cs: 'Celá faktura · {castka}', en: 'Whole invoice · {castka}' },
   'proplaceni.volbaPolovina': { cs: 'Polovina · {castka}', en: 'Half · {castka}' },
   'proplaceni.volbaVlastni': { cs: 'Vlastní částka', en: 'Another amount' },
+  /* Než se to 1. 1. 2027 spustí, je tlačítko šedé a tohle visí pod myší. */
+  'proplaceni.odKdy': { cs: 'Půjde to od {datum}', en: 'Available from {datum}' },
+  'proplaceni.chybaJesteNebezi': {
+    cs: 'Žádosti o okamžitou úhradu se spouštějí 1. ledna 2027.',
+    en: 'Immediate-payment requests start on 1 January 2027.',
+  },
   'proplaceni.chybaNezarazena': {
     cs: 'Faktura ještě není zařazená mezi výdaje.',
     en: 'The invoice has not been filed yet.',

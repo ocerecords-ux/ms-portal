@@ -21,6 +21,23 @@ import { prisma } from '@/lib/db';
 export const ZADOSTI_ZA_ROK = 3;
 
 /**
+ * ŽÁDOSTI SE SPOUŠTĚJÍ AŽ 1. LEDNA 2027 (zadání 17. 12. 2026: „pojďme to
+ * udělat tak, že se to aktivuje až od 1. ledna 2027. Zatím bude to tlačítko
+ * šedé").
+ *
+ * Do té doby je tlačítko vidět, ale je šedé a nejde zmáčknout - ať lidé
+ * dopředu vědí, že to přijde, a nikdo se neptá, kam to zmizelo. Zároveň to
+ * nenaruší letošní rok: počítadlo tří pokusů tak začne rovnou od nuly
+ * v roce, kdy to platí.
+ */
+export const ZADOSTI_OD = new Date(2027, 0, 1);
+
+/** Běží už žádosti o okamžitou úhradu? Hlídá to obrazovka i routa. */
+export function zadostiBezi(ted = new Date()): boolean {
+  return ted.getTime() >= ZADOSTI_OD.getTime();
+}
+
+/**
  * Co pokus spotřebuje: všechno kromě zamítnutí. Píše se to jako „není
  * zamítnutá" schválně - kdyby přibyl další stav (třeba zrušeno žadatelem),
  * musí se k němu rozhodnout vědomě, ne aby tiše propadl mezi počítané.

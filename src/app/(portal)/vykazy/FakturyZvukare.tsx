@@ -81,6 +81,7 @@ export function FakturyZvukare({
   zbyvaZadosti,
   zadostiZaRok,
   rokZadosti,
+  spusteniOd,
 }: {
   faktury: MojeFaktura[];
   /**
@@ -92,6 +93,13 @@ export function FakturyZvukare({
   zadostiZaRok: number;
   /** Kalendářní rok, za který se pokusy počítají. */
   rokZadosti: number;
+  /**
+   * ŽÁDOSTI SE SPOUŠTĚJÍ AŽ 1. 1. 2027 (zadání 17. 12. 2026). Datum sem
+   * chodí ze serveru, dokud ta chvíle nenastala; `null` znamená, že už to
+   * běží. Do té doby je tlačítko vidět, ale šedé - ať lidé dopředu vědí,
+   * že to přijde.
+   */
+  spusteniOd: string | null;
 }) {
   const t = usePreklad();
   const jazyk = useJazyk();
@@ -307,6 +315,20 @@ export function FakturyZvukare({
 
         // Kdo má tři žádosti za rok vyčerpané, tlačítko prostě nemá.
         if (zbyvaZadosti <= 0) return null;
+
+        // Do 1. 1. 2027 je tlačítko šedé a nejde zmáčknout (17. 12. 2026).
+        if (spusteniOd) {
+          return (
+            <span
+              className="inline-block font-heading font-semibold text-xs rounded-lg px-3 py-1.5 bg-field border border-line text-muted whitespace-nowrap cursor-not-allowed"
+              title={t('proplaceni.odKdy', {
+                datum: formatDatum(jazyk, new Date(spusteniOd)),
+              })}
+            >
+              {t('proplaceni.pozadat')}
+            </span>
+          );
+        }
 
         return (
           <button
