@@ -139,7 +139,11 @@ export default async function MyAccountPage() {
           mailem notifikace o vyplnění termínů" - poslala ji odsud, kde si to
           chtěla zapnout a nenašla to). Dřív to zapínala jen administrace na
           kartě uživatele; teď si to každý přepne u sebe. */}
-      {internal && (
+      {/* ZVUKAŘI TUHLE KARTU NEMAJÍ (17. 12. 2026: „tohle zvukaři vůbec nemají
+          mít"). Jsou to upozornění o plánování s herci - výběr termínů,
+          potvrzení hercovi, dotočeno. To řeší produkce a Žůžo-labůžo; zvukaři
+          by přepínali něco, co jim stejně nechodí. */}
+      {internal && user.role !== 'ZVUKAR' && (
         <UpozorneniKarta
           komu="TYM"
           initial={{
@@ -206,9 +210,13 @@ export default async function MyAccountPage() {
         </Link>
       )}
 
-      {/* Podpis na smlouvy - jen interni ucty, klient ani herec za Mediaspace
-          nic nepodepisuji (zadani 15. 9. 2026). */}
-      {internal && (
+      {/* PODPIS NA SMLOUVY - jen ten, kdo smlouvy za Mediaspace doopravdy
+          podepisuje (zadání 15. 9. 2026, zúženo 17. 12. 2026: „tohle zvukaři
+          vůbec nemají mít").
+          Rozhoduje zaškrtávátko *Podepisuje smlouvy za Mediaspace* na kartě
+          účtu, ne role - podepisovat může kdokoliv z týmu, komu se to zapne.
+          Správce ji má vždycky, aby si ji nemohl omylem zavřít sám sobě. */}
+      {internal && (user.smlouvyPodepisuje || user.role === 'ADMIN') && (
         <PodpisKarta
           ulozeny={user.podpisSmluv}
           jmeno={user.name || user.email}
