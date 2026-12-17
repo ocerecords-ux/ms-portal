@@ -15,7 +15,7 @@ import { nactiNavrhy, pripravNavrhy } from '@/lib/vykazNavrhyServer';
 import type { BonusRadek } from './TimesheetEditor';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { terminPlatby as spoctiTermin } from '@/lib/terminPlatby';
-import { zbyvaZadosti } from '@/lib/proplaceni';
+import { ZADOSTI_ZA_ROK, zbyvaZadosti } from '@/lib/proplaceni';
 import { kodJazyka, prelozit } from '@/lib/jazyk';
 
 // Výkazy zvukařů (zadani 6. 9. 2026). Vidi je zvukar (VYHRADNE svoje) a
@@ -318,7 +318,12 @@ export default async function TimesheetsPage({
       )}
 
       {naFakturach ? (
-        <FakturyZvukare faktury={mojeFaktury} zbyvaZadosti={prehledZadosti.zbyva} />
+        <FakturyZvukare
+          faktury={mojeFaktury}
+          zbyvaZadosti={prehledZadosti.zbyva}
+          zadostiZaRok={ZADOSTI_ZA_ROK}
+          rokZadosti={prehledZadosti.rok}
+        />
       ) : naBonusech ? (
         <BonusyPanel
           bonusy={bonusy}

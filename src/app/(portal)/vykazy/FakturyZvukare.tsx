@@ -79,6 +79,8 @@ const PORADI_STAVU: Record<MojeFaktura['stav'], number> = {
 export function FakturyZvukare({
   faktury,
   zbyvaZadosti,
+  zadostiZaRok,
+  rokZadosti,
 }: {
   faktury: MojeFaktura[];
   /**
@@ -87,6 +89,9 @@ export function FakturyZvukare({
    * stejně ověří znovu.
    */
   zbyvaZadosti: number;
+  zadostiZaRok: number;
+  /** Kalendářní rok, za který se pokusy počítají. */
+  rokZadosti: number;
 }) {
   const t = usePreklad();
   const jazyk = useJazyk();
@@ -367,6 +372,13 @@ export function FakturyZvukare({
           <div className="w-full max-w-[420px] rounded-card border border-line bg-surface shadow-lg p-5 flex flex-col gap-3">
             <span className="font-heading font-semibold text-sm text-ink">
               {t('proplaceni.pozadat')}
+            </span>
+            {/* KOLIK POKUSŮ ZBÝVÁ (zadání 17. 12. 2026: „když kliknu na to
+                požádat o proplacení, aby se tam ukázalo, kolik mám ještě
+                možností"). Je to tady, a ne na stránce: rozhoduje se to
+                právě teď, při téhle žádosti. */}
+            <span className="text-xs font-body text-muted">
+              {t('proplaceni.zbyva', { rok: rokZadosti, zbyva: zbyvaZadosti, zarok: zadostiZaRok })}
             </span>
 
             {vlastni ? (

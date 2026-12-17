@@ -3825,13 +3825,12 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   /* ŽÁDOST O DŘÍVĚJŠÍ ÚHRADU FAKTURY (zadání 16. 12. 2026: „ještě bych
      nastavil, že si můžou třikrát za rok požádat zvukaři o okamžité
      proplacení faktury nebo její část"). */
+  /* Počítá se KALENDÁŘNÍ ROK (17. 12. 2026: „v daný kalendářní rok"), proto
+     je rok ve větě vypsaný - na přelomu prosince je tak jasné, že se
+     počítadlo nuluje. */
   'proplaceni.zbyva': {
-    cs: 'O okamžitou úhradu můžeš letos požádat ještě {zbyva}× (celkem {zarok}× za rok).',
-    en: 'You can ask for an immediate payment {zbyva} more time(s) this year ({zarok} a year in total).',
-  },
-  'proplaceni.vycerpano': {
-    cs: 'Letos už vyčerpáno ({zarok}× za rok)',
-    en: 'Used up for this year ({zarok} a year)',
+    cs: 'V roce {rok} ti zbývají ještě {zbyva} žádosti z {zarok}.',
+    en: 'In {rok} you have {zbyva} of {zarok} requests left.',
   },
   'proplaceni.pozadat': { cs: 'Požádat o okamžitou úhradu', en: 'Ask for an immediate payment' },
   /* Tři možnosti místo prázdného políčka (16. 12. 2026: „pak tam musí být
