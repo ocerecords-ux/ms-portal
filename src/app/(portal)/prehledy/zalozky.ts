@@ -29,6 +29,12 @@ export const ZALOZKY_PREHLEDU: {
   { href: '/prehledy/kapacita', label: 'Kapacita studií' },
   // Backlog - dřív samostatně v liště (přesun 21. 9. 2026).
   { href: '/prehledy/backlog', label: 'Backlog' },
+  /**
+   * Rok v číslech (zadání 18. 12. 2026: „potřebuju udělat přehled na konec
+   * roku na poradu o tom, kolik jsme udělali audioknih a kolik reklam").
+   * Žádné peníze, takže ho vidí celý tým - pouští se na plátno na poradě.
+   */
+  { href: '/prehledy/rok', label: 'Rok v číslech', role: ['ADMIN', 'PRODUKCE', 'ZVUKAR'] },
   // Peníze firmy vidí jen admin (21. 9. 2026).
   { href: '/prehledy/finance', label: 'Obrat a zisk', role: ['ADMIN'] },
   // Rozpočty, čerpání a zisk jednotlivých knih (28. 9. 2026, pro Petera).

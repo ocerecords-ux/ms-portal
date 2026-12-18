@@ -8708,6 +8708,25 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'prehledy.zalozka./prehledy/finance': { cs: 'Obrat a zisk', en: 'Turnover and profit' },
   'prehledy.zalozka./prehledy/knihy': { cs: 'Knihy a rozpočty', en: 'Books and budgets' },
   'prehledy.zalozka./prehledy/zvukari': { cs: 'Zvukaři', en: 'Sound engineers' },
+  'prehledy.zalozka./prehledy/rok': { cs: 'Rok v číslech', en: 'The year in numbers' },
+
+  /* Rok v číslech - přehled na výroční poradu (18. 12. 2026). */
+  'rokPrehled.audioknihy': { cs: 'Audioknihy', en: 'Audiobooks' },
+  'rokPrehled.reklamy': { cs: 'Reklamy', en: 'Ads' },
+  'rokPrehled.celkem': { cs: 'Projektů celkem', en: 'Projects in total' },
+  'rokPrehled.audioknihyPoTypech': { cs: 'Audioknihy po typech', en: 'Audiobooks by type' },
+  'rokPrehled.reklamyPoTypech': { cs: 'Reklamy po typech', en: 'Ads by type' },
+  'rokPrehled.minulyRok': { cs: '{rok}: {pocet}', en: '{rok}: {pocet}' },
+  'rokPrehled.podleZahajeni': {
+    cs: 'Počítá se podle data zahájení projektu.',
+    en: 'Counted by the project start date.',
+  },
+  'rokPrehled.bezTypu': { cs: 'Bez vyplněného typu', en: 'No type filled in' },
+  'rokPrehled.nicTady': { cs: 'V tomhle roce nic.', en: 'Nothing in this year.' },
+  'rokPrehled.bezData': {
+    cs: 'Mimo přehled zůstává {pocet} projektů bez data zahájení - do žádného roku se nepočítají.',
+    en: '{pocet} projects have no start date and are left out of every year.',
+  },
   'format.milionu': { cs: 'mil.', en: 'm' },
   'format.tisic': { cs: 'tis.', en: 'k' },
 

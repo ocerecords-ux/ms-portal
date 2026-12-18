@@ -222,6 +222,12 @@ export const SEKCE: Sekce[] = [
         cesty: ['/prehledy/backlog', '/backlog'],
       },
       {
+        klic: 'PREHLEDY.ROK',
+        nazev: 'Rok v číslech',
+        popis: 'Kolik audioknih a reklam jsme za rok udělali.',
+        cesty: ['/prehledy/rok'],
+      },
+      {
         klic: 'PREHLEDY.KNIHY',
         nazev: 'Knihy a rozpočty',
         popis: 'Čerpání rozpočtů audioknih, zisk a porada nad nimi.',

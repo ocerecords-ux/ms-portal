@@ -76,6 +76,9 @@ export const PAGE_ACCESS: Record<string, Role[]> = {
   // s názvem Přehledy") - zatím Kapacita studií. Je to pohled na vytížení
   // firmy, takže Žůžo-labůžo a produkce.
   '/prehledy': ['ADMIN', 'PRODUKCE'],
+  // Rok v číslech (18. 12. 2026) - přehled na výroční poradu. Zvukaři ho
+  // vidět mají (žádné peníze v něm nejsou), herec ani klient ne.
+  '/prehledy/rok': ['ADMIN', 'PRODUKCE', 'ZVUKAR'],
   // Honorare herce - navrhnuto / ceka na proplaceni / zaplaceno (19. 9. 2026).
   '/honorare': ['HEREC'],
   // Pozvanky hercu (zadani 16. 9. 2026: „tohle tlacitko musi mit zaple
