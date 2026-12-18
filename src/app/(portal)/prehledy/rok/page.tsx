@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { smiNaStranku } from '@/lib/pristupyServer';
-import { nactiPrehledRoku, type RozpadTypu } from '@/lib/rokPrehledServer';
+import { nactiPrehledRoku, type RadekProjektu, type Znacka } from '@/lib/rokPrehledServer';
 import { nactiJazyk } from '@/lib/jazykServer';
 import { prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
 
@@ -12,15 +12,15 @@ import { prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
  * na poradu o tom, kolik jsme udělali audioknih a kolik reklam").
  *
  * Nahoře přepínač roků, pod ním tři dlaždice - audioknihy, reklamy, celkem -
- * a u každé loňské číslo s rozdílem. Dole rozpad po typech projektu z ceníku,
- * ať je vidět, z čeho se to velké číslo skládá.
+ * a u každé loňské číslo s rozdílem. Pod tím ZNAČKY (zadání téhož dne:
+ * „potřebuju ukázat a vyjmenovat hlavně velké značky"), protože na poradě se
+ * čtou jména, ne součty. Úplný výpis zakázek je schovaný pod rozbalovátkem,
+ * ať se dá číslo doložit, ale neleze na plátno.
  *
- * Počítá se podle DATA ZAHÁJENÍ projektu a rozdělení na audioknihu a reklamu
- * dělá stejné pravidlo jako zbytek portálu - obojí je vysvětlené
- * v lib/rokPrehledServer.ts.
+ * Co je reklama a co kniha, se pozná z názvu zakázky - viz
+ * lib/reklamaPodleNazvu.ts; u každé reklamy je vidět slovo, které rozhodlo.
  *
- * Žádné peníze: tenhle přehled se pouští na plátno na poradě, kde sedí celý
- * tým. Obrat a zisk mají vlastní záložku jen pro Žůžo-labůžo.
+ * Žádné peníze: pouští se na plátno, kde sedí celý tým.
  */
 export const dynamic = 'force-dynamic';
 
@@ -59,31 +59,52 @@ function Dlazdice({
   );
 }
 
-function Rozpad({
-  nadpis,
-  radky,
-  jazyk,
-}: {
-  nadpis: string;
-  radky: RozpadTypu[];
-  jazyk: Jazyk;
-}) {
+/** Jména firem - to, co se na poradě čte nahlas. */
+function Znacky({ nadpis, znacky, jazyk }: { nadpis: string; znacky: Znacka[]; jazyk: Jazyk }) {
   return (
     <section className="bg-surface border border-line rounded-card shadow-sm p-5 flex flex-col gap-3 min-w-0">
       <h2 className="font-heading font-semibold text-sm text-muted uppercase tracking-wide m-0">{nadpis}</h2>
-      {radky.length === 0 ? (
+      {znacky.length === 0 ? (
         <p className="text-sm text-muted m-0">{prelozit(jazyk, 'rokPrehled.nicTady')}</p>
       ) : (
-        <div className="flex flex-col divide-y divide-line">
-          {radky.map((r) => (
-            <span key={r.typ || 'bez-typu'} className="flex justify-between gap-3 py-1.5">
-              <span className="text-ink truncate">{r.typ || prelozit(jazyk, 'rokPrehled.bezTypu')}</span>
-              <span className="text-ink tabular-nums whitespace-nowrap">{r.pocet}</span>
+        <div className="flex flex-wrap gap-2">
+          {znacky.map((z) => (
+            <span
+              key={z.nazev || 'bez-firmy'}
+              className="inline-flex items-baseline gap-2 px-3 py-1.5 rounded-full bg-field border border-line"
+            >
+              <span className="text-ink font-heading font-semibold">
+                {z.nazev || prelozit(jazyk, 'rokPrehled.bezFirmy')}
+              </span>
+              <span className="text-muted tabular-nums text-sm">{z.pocet}</span>
             </span>
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+/** Úplný výpis zakázek pod rozbalovátkem. */
+function Vypis({ nadpis, radky }: { nadpis: string; radky: RadekProjektu[] }) {
+  if (radky.length === 0) return null;
+  return (
+    <details className="bg-surface border border-line rounded-card shadow-sm p-5 min-w-0">
+      <summary className="font-heading font-semibold text-sm text-muted uppercase tracking-wide cursor-pointer">
+        {nadpis}
+      </summary>
+      <div className="flex flex-col divide-y divide-line mt-3">
+        {radky.map((r, i) => (
+          <span key={`${r.nazev}-${i}`} className="flex justify-between gap-3 py-1.5">
+            <span className="text-ink min-w-0 truncate">
+              {r.nazev}
+              {r.znacka && <span className="text-muted"> · {r.znacka}</span>}
+            </span>
+            {r.slovo && <span className="text-muted text-sm whitespace-nowrap">{r.slovo}</span>}
+          </span>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -144,10 +165,17 @@ export default async function RokPage({ searchParams }: { searchParams?: { rok?:
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        <Rozpad nadpis={prelozit(jazyk, 'rokPrehled.audioknihyPoTypech')} radky={data.vybrany.typyAudioknih} jazyk={jazyk} />
-        <Rozpad nadpis={prelozit(jazyk, 'rokPrehled.reklamyPoTypech')} radky={data.vybrany.typyReklam} jazyk={jazyk} />
-      </div>
+      <Znacky nadpis={prelozit(jazyk, 'rokPrehled.znackyReklam')} znacky={data.vybrany.znackyReklam} jazyk={jazyk} />
+      <Znacky nadpis={prelozit(jazyk, 'rokPrehled.znackyKnih')} znacky={data.vybrany.znackyKnih} jazyk={jazyk} />
+
+      <Vypis
+        nadpis={prelozitS(jazyk, 'rokPrehled.vypisReklam', { pocet: data.vybrany.reklamy })}
+        radky={data.vybrany.seznamReklam}
+      />
+      <Vypis
+        nadpis={prelozitS(jazyk, 'rokPrehled.vypisKnih', { pocet: data.vybrany.audioknihy })}
+        radky={data.vybrany.seznamKnih}
+      />
 
       {data.bezData > 0 && (
         <p className="text-sm font-body text-muted m-0">
