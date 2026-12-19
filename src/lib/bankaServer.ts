@@ -258,6 +258,8 @@ export async function ulozAZparuj(
   connectionId: string,
   issuerCompanyId: string | null,
   zaznamy: PohybKUlozeni[],
+  /** `tiche: true` = bez zvonečku. Používá to jen zkouška párování. */
+  moznosti?: { tiche?: boolean },
 ): Promise<VysledekSynchronizace> {
   const vysledek: VysledekSynchronizace = { stazeno: zaznamy.length, nove: 0, sparovano: 0, navrhy: 0, chyby: [] };
   if (zaznamy.length === 0) return vysledek;
@@ -308,7 +310,7 @@ export async function ulozAZparuj(
     vysledek.nove++;
   }
 
-  if (uhrazene.length > 0 || vysledek.navrhy > 0) {
+  if (!moznosti?.tiche && (uhrazene.length > 0 || vysledek.navrhy > 0)) {
     await oznam(uhrazene, vysledek.navrhy);
   }
 
@@ -373,7 +375,13 @@ const DOPAROVANI_NA_KOLO = 300;
 
 export type VysledekDoparovani = { prohlednuto: number; sparovano: number; navrhy: number };
 
-export async function doparujUlozenePohyby(): Promise<VysledekDoparovani> {
+export async function doparujUlozenePohyby(
+  /**
+   * `tiche: true` = bez zvonečku, `jen` = jen tyhle pohyby. Obojí používá
+   * jen zkouška párování, ať si nesáhne na opravdové platby.
+   */
+  moznosti?: { tiche?: boolean; jen?: string[] },
+): Promise<VysledekDoparovani> {
   const vysledek: VysledekDoparovani = { prohlednuto: 0, sparovano: 0, navrhy: 0 };
   const hranice = new Date(Date.now() - DOPAROVANI_DNU * 24 * 60 * 60 * 1000);
 
@@ -383,6 +391,7 @@ export async function doparujUlozenePohyby(): Promise<VysledekDoparovani> {
       invoiceId: null,
       amountMinor: { gt: 0 },
       bookedAt: { gte: hranice },
+      ...(moznosti?.jen ? { id: { in: moznosti.jen } } : {}),
     },
     select: {
       id: true,
@@ -467,7 +476,7 @@ export async function doparujUlozenePohyby(): Promise<VysledekDoparovani> {
     }
   }
 
-  if (uhrazene.length > 0 || vysledek.navrhy > 0) {
+  if (!moznosti?.tiche && (uhrazene.length > 0 || vysledek.navrhy > 0)) {
     await oznam(uhrazene, vysledek.navrhy);
   }
   return vysledek;

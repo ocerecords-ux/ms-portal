@@ -98,6 +98,38 @@ export function BankaKlient({
   const [hlaska, setHlaska] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
   const [vyber, setVyber] = useState<Record<string, string>>({});
+  /** Výsledek zkoušky párování - viz lib/bankaZkouskaServer.ts. */
+  const [zkouska, setZkouska] = useState<{
+    kroky: { nazev: string; ok: boolean; detail: string }[];
+    proslo: boolean;
+    chyba: string | null;
+  } | null>(null);
+
+  /**
+   * ZKOUŠKA PÁROVÁNÍ NANEČISTO (19. 12. 2026: „a nemůžeme to nějak
+   * vytestovat? Třeba napodobit nějaký mail z banky a vytvořit fiktivní
+   * fakturu"). Všechno zkušební se po sobě zase smaže - a opravdových plateb
+   * ani faktur se to nedotkne.
+   */
+  async function vyzkousej() {
+    setBusy('zkouska');
+    setChyba(null);
+    setHlaska(null);
+    setZkouska(null);
+    try {
+      const res = await fetch('/api/admin/banka/zkouska', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setChyba(hlaskaChyby(data, t, t('banka.zkouskaNepodarila')));
+        return;
+      }
+      setZkouska(data);
+    } catch {
+      setChyba(t('banka.zkouskaNepodarila'));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   /**
    * NAHRÁNÍ VÝPISU (29. 9. 2026). Stahování přes API skončilo - GoCardless
@@ -328,11 +360,52 @@ export function BankaKlient({
             <button type="button" onClick={stahni} disabled={!nastaveno || busy !== null} className={vedlejsi}>
               {busy === 'sync' ? t('banka.stahuju') : t('banka.stahnoutPohyby')}
             </button>
+            <button
+              type="button"
+              onClick={vyzkousej}
+              disabled={busy !== null}
+              className={vedlejsi}
+              title={t('banka.vyzkousetTitle')}
+            >
+              {busy === 'zkouska' ? t('banka.zkousim') : t('banka.vyzkouset')}
+            </button>
             <button type="button" onClick={napoj} disabled={!nastaveno || busy !== null} className={hlavni}>
               {busy === 'napojeni' ? t('banka.pripravuju') : t('banka.napojitUcet')}
             </button>
           </div>
         </div>
+
+        {zkouska && (
+          <div className="rounded-card border border-line bg-field/60 p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span
+                className={`font-heading font-semibold ${zkouska.proslo ? 'text-status-done' : 'text-danger'}`}
+              >
+                {zkouska.proslo ? t('banka.zkouskaProsla') : t('banka.zkouskaNeprosla')}
+              </span>
+              <button
+                type="button"
+                className="text-sm font-body text-muted underline"
+                onClick={() => setZkouska(null)}
+              >
+                {t('obecne.zavrit')}
+              </button>
+            </div>
+            {zkouska.chyba && <p className="text-sm font-body text-danger m-0">{zkouska.chyba}</p>}
+            <ul className="flex flex-col gap-1.5 m-0 p-0 list-none">
+              {zkouska.kroky.map((k, i) => (
+                <li key={i} className="flex gap-2 text-sm font-body">
+                  <span className={k.ok ? 'text-status-done' : 'text-danger'}>{k.ok ? '✓' : '✕'}</span>
+                  <span className="min-w-0">
+                    <span className="text-ink font-heading font-semibold">{k.nazev}</span>{' '}
+                    <span className="text-muted">{k.detail}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs font-body text-muted m-0">{t('banka.zkouskaUklid')}</p>
+          </div>
+        )}
 
         {napojeni.length === 0 ? (
           <p className="text-sm font-body text-muted m-0">{t('banka.zadnyUcet')}</p>

@@ -4510,6 +4510,20 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'banka.stahnoutPohyby': { cs: 'Stáhnout pohyby', en: 'Download transactions' },
   'banka.stahuju': { cs: 'Stahuju…', en: 'Downloading…' },
   'banka.napojitUcet': { cs: 'Napojit účet', en: 'Connect an account' },
+  /* Zkouška párování nanečisto (19. 12. 2026). */
+  'banka.vyzkouset': { cs: 'Vyzkoušet párování', en: 'Test the matching' },
+  'banka.zkousim': { cs: 'Zkouším…', en: 'Testing…' },
+  'banka.vyzkousetTitle': {
+    cs: 'Portál si napodobí e-mail z banky a zkušební fakturu, projde celé párování a zase po sobě uklidí.',
+    en: 'The portal fakes a bank e-mail and a test invoice, runs the whole matching and cleans up after itself.',
+  },
+  'banka.zkouskaProsla': { cs: 'Párování funguje', en: 'The matching works' },
+  'banka.zkouskaNeprosla': { cs: 'Párování neprošlo', en: 'The matching did not pass' },
+  'banka.zkouskaNepodarila': { cs: 'Zkoušku se nepodařilo spustit.', en: 'The test could not be run.' },
+  'banka.zkouskaUklid': {
+    cs: 'Zkušební faktura, klient i účet se hned zase smazaly. Opravdových plateb ani faktur se zkouška nedotkla a zvoneček při ní nezvoní.',
+    en: 'The test invoice, client and account were deleted again right away. The test touched no real payments or invoices and rang no bell.',
+  },
   'banka.pripravuju': { cs: 'Připravuju…', en: 'Preparing…' },
   'banka.odpojit': { cs: 'Odpojit', en: 'Disconnect' },
   'banka.opravduOdpojit': { cs: 'Opravdu odpojit účet?', en: 'Really disconnect the account?' },
