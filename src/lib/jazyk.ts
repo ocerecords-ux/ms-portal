@@ -4195,8 +4195,8 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   },
   /* Bez čísla účtu smlouva nevznikne (19. 12. 2026). */
   'smlouva.herecBezUctu': {
-    cs: 'Tenhle herec nemá vyplněné číslo účtu. Doplňte ho na jeho kartě — bez účtu smlouvu založit nejde.',
-    en: 'This narrator has no bank account on file. Fill it in on their record — a contract cannot be created without it.',
+    cs: 'Tenhle herec nemá vyplněné číslo účtu. Smlouvu si uložíte, ale odeslat k podpisu ji nepůjde, dokud účet nedoplníte na jeho kartě.',
+    en: 'This narrator has no bank account on file. You can save the contract, but it cannot be sent for signing until you add the account to their record.',
   },
   'smlouva.odmenaZRozpoctu': { cs: 'Odměna je z rozpočtu projektu.', en: 'The fee comes from the project budget.' },
   'smlouva.herecZRozpoctu': {
@@ -12993,8 +12993,8 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'chybaApi.odberatelNenalezen': { cs: 'Odběratel nenalezen.', en: 'Customer not found.' },
   /* Bez čísla účtu smlouva nevznikne (19. 12. 2026). */
   'chybaApi.smlouvaBezUctu': {
-    cs: 'Protistrana nemá vyplněné číslo účtu. Doplňte ho na její kartě — bez účtu smlouva vzniknout nemůže.',
-    en: 'The counterparty has no bank account on file. Fill it in on their card — a contract cannot be created without it.',
+    cs: 'Protistrana nemá vyplněné číslo účtu. Doplňte ho na její kartě — bez účtu se smlouva nedá odeslat k podpisu.',
+    en: 'The counterparty has no bank account on file. Fill it in on their card — without it the contract cannot be sent for signing.',
   },
   'chybaApi.cisloNabidkyNeprideleno': {
     cs: 'Nepodařilo se přidělit číslo nabídky.',

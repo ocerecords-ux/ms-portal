@@ -35,6 +35,34 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       return odpovedChyby('chybaApi.zrusenouSmlouvuNejdePoslat', 409);
     }
 
+    /**
+     * BEZ ČÍSLA ÚČTU SE SMLOUVA NEODESÍLÁ (zadání 19. 12. 2026: „ta pojistka
+     * je v tom, že tě to bez vyplněného čísla účtu u herce na kartě nepustí
+     * dokončit smlouvu, respektive nepůjde odeslat, ale uložit se dá").
+     *
+     * Rozpracovaná smlouva se uložit může - člověk ji připravuje a údaje si
+     * doplňuje postupně. Odeslání k podpisu je ale ten okamžik, kdy se dohoda
+     * uzavírá, a tam už číslo účtu chybět nesmí: do textu smlouvy se propisuje
+     * a bez něj není kam poslat honorář. Vybrat si ho později, až se platí,
+     * znamená shánět ho, když už herec nikam nespěchá.
+     *
+     * Bere se účet firmy, když je u smlouvy navázaná (fakturuje-li herec přes
+     * ni, peníze jdou tam), jinak z karty herce. Smlouva s ručně vypsanou
+     * protistranou, která v portálu není, projde - není kde hledat.
+     */
+    const [firma, herec] = await Promise.all([
+      contract.companyId
+        ? prisma.company.findUnique({ where: { id: contract.companyId }, select: { bankAccount: true } })
+        : Promise.resolve(null),
+      contract.actorUserId
+        ? prisma.user.findUnique({ where: { id: contract.actorUserId }, select: { bankAccount: true } })
+        : Promise.resolve(null),
+    ]);
+    if (firma || herec) {
+      const ucet = (firma?.bankAccount ?? herec?.bankAccount ?? '').trim();
+      if (!ucet) return odpovedChyby('chybaApi.smlouvaBezUctu', 400);
+    }
+
     // Nas podpis se pripoji PRED odeslanim - mail pak rovnou rekne, ze od nas
     // uz smlouva podepsana je.
     const podepsalZaNas = await podepisZaNas(contract.id, signatureContext(req.headers));

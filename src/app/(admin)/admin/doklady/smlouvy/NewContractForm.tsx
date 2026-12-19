@@ -354,16 +354,6 @@ export function NewContractForm({
       setError(t(jeDilo ? 'smlouva.chybiProjektDodavatel' : 'smlouva.chybiProjektHerec'));
       return;
     }
-    /**
-     * BEZ ČÍSLA ÚČTU SE SMLOUVA NEZAKLÁDÁ (zadání 19. 12. 2026: „je to
-     * pojistka, abychom ho měli, když uzavíráme smlouvu"). Server to hlídá
-     * taky - tohle je jen proto, ať se o tom člověk doví hned a u políčka,
-     * ne až po odeslání.
-     */
-    if (vybranyHerec && vybranyHerec.maUcet === false) {
-      setError(t('smlouva.herecBezUctu'));
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
