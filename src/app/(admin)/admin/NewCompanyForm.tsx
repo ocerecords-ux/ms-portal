@@ -94,7 +94,7 @@ export function NewCompanyForm({ defaultType }: { defaultType: CompanyType }) {
       const res = await fetch(`/api/admin/ares?ico=${encodeURIComponent(ic)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || t('firmy.registrSelhal'));
+        setError(hlaskaChyby(data, t, t('firmy.registrSelhal')));
         return;
       }
       if (data.name) setName(data.name);

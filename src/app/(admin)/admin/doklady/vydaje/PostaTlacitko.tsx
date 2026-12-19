@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { StavPosty, VysledekKontroly } from '@/lib/posta';
 import { usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * Kontrola schránky s doklady (zadání 12. 9. 2026: „potřeboval bych z toho
@@ -38,7 +39,7 @@ export function PostaTlacitko({ stav }: { stav: StavPosty }) {
         const res = await fetch('/api/admin/posta', { method: 'POST', cache: 'no-store' });
         const data = (await res.json().catch(() => ({}))) as Partial<VysledekKontroly> & { error?: string };
         if (!res.ok) {
-          setChyba(data?.error || t('vydaj.postaChyba'));
+          setChyba(hlaskaChyby(data, t, t('vydaj.postaChyba')));
           return;
         }
         zalozenoCelkem += data.zalozeno ?? 0;

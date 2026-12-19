@@ -219,7 +219,7 @@ export function CompanyForm({
       const res = await fetch(`/api/admin/ares?ico=${encodeURIComponent(ic)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || t('firma.aresNezdarilo'));
+        setError(hlaskaChyby(data, t, t('firma.aresNezdarilo')));
         return;
       }
       if (data.name) setName(data.name);

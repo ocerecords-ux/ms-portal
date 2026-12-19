@@ -119,6 +119,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ap | 10. 12. (nasazeno 11. 12.) | Hlášky rout vzorů smluv a vzoru nabídkové prezentace klíčem — `api/admin/contract-templates/**` a `api/admin/vzor-prezentace` (3 routy, 1 obrazovka); u šablon dostala klíč i věta ze `zod` schématu; 24. a 25. agenda z `api/admin/**` | [x] |
 | 7aq | 14. 12. | Hlášky rout nastavení klíčem — `api/admin/oznameni`, `api/admin/notifikace-prodleva`, `api/admin/prehled-zvukaru` a `api/admin/budget-settings` (5 rout, 4 obrazovky); dvě věty se sjednotily pod klíč, který už obrazovka měla; 26.–29. agenda z `api/admin/**` | [x] |
 | 7ar | 16. 12. | Hlášky tří agend, na které nikdy nedošlo, klíčem — příručka pro Bruna (`api/admin/bruno/prirucka`), načtení technických parametrů do Procesů (`api/admin/procesy/z-parametru`) a zpětné doplnění „Dotočeno" (`api/admin/doplnit-dotoceno`); 3 routy, 3 obrazovky | [x] |
+| 7as | 19. 12. | ARES a poslední „Nemáte oprávnění." — důvody z `lib/ares.ts` jdou klíčem do dvou rout a čtyř obrazovek (včetně veřejného formuláře údajů) a jedenáct vět „Nemáte oprávnění." se rozdělilo podle toho, kudy chyba doputuje: klíčem, jazykem z cookie, nebo schválně nijak (týmová diagnostika) | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3418,6 +3419,108 @@ hlášek** (před dávkou 42). Zbytek je dvojího druhu:
    většiny z nich se chyba na obrazovku vůbec nedoručí (testovací a náhledová
    okna). Patří to do jedné dávky, u které se rozhodne i to, jestli má smysl
    je přepisovat, nebo je nechat být a napsat to sem.
+
+### Dávka 7as je HOTOVÁ (19. 12. 2026)
+
+**Dva kusy, které spolu souvisejí přes jeden klíč.** V tabulce zase nezůstala
+žádná nezaškrtnutá dávka, takže se pokračuje podle měření z dávky 7aa.
+Rozsah: **8 rout, 1 knihovna, 5 obrazovek, 15 přepsaných míst a slovník
++6 klíčů (6 698 → 6 704)**.
+
+> **Pozor na číslo klíčů:** dávka 7ar skončila na 6 608, ale mezitím přibylo
+> 90 klíčů z běžné práce (Rok v číslech, sazby zpětně, hlasy z nabídky).
+> Měřeno takhle:
+>
+> ```bash
+> awk 'NR>113 && /^};/{exit} NR>113' src/lib/jazyk.ts | grep -cE "^  '[^']+':"
+> ```
+
+**1) ARES — důvody z `lib/ares.ts` klíčem (2 routy, 4 obrazovky).** Knihovna
+vracela čtyři hotové české věty a obě routy je posílaly rovnou na obrazovku,
+takže v anglickém portálu stálo u vyhledání firmy české „IČ musí mít
+8 číslic." Teď `VysledekAresu` při neúspěchu nese **jen klíč** (a `hodnoty`,
+kde je ve větě značka) a českou větu z něj vykreslí `odpovedChyby` /
+`odpovedChybyS` — jedno místo pro jednu hlášku, vzor z dávky 7ao, kde takhle
+dostalo klíč `zod` schéma. Nové klíče `chybaApi.icOsmCislic`,
+`chybaApi.firmaVRegistruNeni`, `chybaApi.registrOdpovedelChybouS` (značka
+`{stav}`) a `chybaApi.registrNejdeZeptat`.
+
+- Routy: `admin/ares` (přihlášený člověk v administraci) a
+  `udaje/[token]/ares` (firma z veřejného odkazu).
+- Obrazovky, které chybu čtou nově přes `hlaskaChyby`:
+  `admin/NewCompanyForm.tsx`, `doklady/moje-firmy/NewIssuerForm.tsx`,
+  `companies/[id]/CompanyForm.tsx` a `udaje/[token]/FormularUdaju.tsx`.
+- **Veřejný formulář údajů stojí mimo `JazykProvider`** (pravidlo 8, jazyk
+  propem), takže jeho vlastní `t` uměl jen holý klíč. Dostal druhý nepovinný
+  parametr `hodnoty` přes `prelozitS` — bez toho by `hlaskaChyby` neměla kam
+  dosadit `{stav}`.
+- `udaje/[token]/ares` posílala i „Odkaz už neplatí." → nový klíč
+  `chybaApi.odkazUzNeplati`. Ve slovníku je i starší `chybaApi.odkazNeplati`,
+  ale s jinou českou větou („Odkaz neplatí."), a čeština se nemění (pravidlo 1).
+
+**2) Jedenáct vět „Nemáte oprávnění." — rozděleno podle toho, kudy chyba
+doputuje.** Je to pořád tentýž klíč `chybaApi.bezOpravneni`; otázka z dávky
+7ar zněla, jestli má smysl je přepisovat. Odpověď: u šesti ano, u čtyř ne.
+
+- **Klíčem** (`odpovedChyby`, chyba dojde fetchem na obrazovku): `admin/ares`
+  a `admin/posta` (GET i POST). `doklady/vydaje/PostaTlacitko.tsx` čte chybu
+  nově přes `hlaskaChyby`.
+- **Jazykem z cookie** (`odpovedChybyVJazyce`, otevírá se odkazem nebo do
+  `iframe`, takže si JSON nemá kdo přeložit — vzor z dávek 7p a 7r):
+  `admin/archiv/[id]` (stažení archivu odkazem), `admin/vykazy/nahled-mesicni`
+  (náhled vedle formuláře Zvukařů), `admin/bonusy/nahled`
+  a `admin/preposlech/nahled-diky`.
+- **ZŮSTÁVAJÍ ČESKÉ SCHVÁLNĚ — a je to rozhodnutí, ne zbytek:**
+  `admin/foto-check`, `admin/pr-posta`, `admin/dropbox-test`
+  a `admin/uloziste-test`. Jsou to **zkoušečky pro tým**, na které se chodí
+  ručně napsanou adresou (v kódu je nevolá ani jedna obrazovka) a **celé
+  jejich tělo je česky** — `stav: 'chybí některá proměnná'`,
+  `druh: 'data: URL (uložená přímo v databázi)'`, délky klíčů. Přeložit v nich
+  jedinou větu o oprávnění by nikomu nepomohlo a zbytek by stejně zůstal
+  český. Je to stejná třída jako komentáře v kódu: píšou se pro tým, ne pro
+  klienta. Kdyby někdy měly jít ven, jde o celé jejich tělo, ne o tu jednu
+  větu.
+
+**Mimochodem nalezené: `'Archiv nenalezen.'`** v `admin/archiv/[id]` — česká
+věta, kterou měření z dávky 7aa nikdy nevidělo, protože **hledá podle
+diakritiky a v téhle větě žádná není**. Dostala klíč `chybaApi.archivNenalezen`
+spolu s oprávněním ve stejné routě. **Měření tedy podceňuje, co zbývá**, stejně
+jako kdysi u `src/lib/*.tsx` (viz 7. 10.). Věty bez diakritiky se dají vypsat
+takhle:
+
+```bash
+grep -rn "error: '" src/app/api --include=*.ts \
+  | grep -vE "[ěščřžýáíéúůňťďó]" | grep -v "console\."
+```
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`,
+`node_modules` a `stubs`), aby se `stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla před dávkou čistá** (`git status`), jen s neverzovaným
+`_k-smazani/`.
+
+**Co zbývá v `api/admin/**`:** měřeno příkazem z dávky 7aa **28 českých
+hlášek** (před dávkou 35). Zůstávají dva druhy:
+
+1. Hlášky NOVÝCH funkcí v už přeložených agendách — vesměs
+   `parsed.error.issues[0]?.message || 'Neplatná data.'` (faktury 3, výdaje 3,
+   smlouvy 3, nabídky 3, uživatelé 2, kategorie výdajů 2) a u projektů, firem
+   a uživatelů věta o překážkách mazání (`popisPrekazek`), která chce značku,
+   ne jen klíč. **Dobrý kandidát na příští dávku:** `'Neplatná data.'` má klíč
+   `chybaApi.neplatnaData` už dávno, takže je to jeden mechanický průchod přes
+   šest agend.
+2. Pět vět „Nemáte oprávnění." ve čtyřech týmových zkoušečkách a
+   v `doklady/import-historie`, které zůstávají české schválně (viz výš
+   a dávka 7ao).
+
+**A nová fronta mimo `api/admin/**`:** „Odkaz už neplatí." stojí česky
+natvrdo ještě v **osmi veřejných routách na token** (`podnet/[token]`,
+`navrhy/[token]/navrh` i `vybrat`, `terminy/[token]/kalendar`, `ical/[token]`,
+`nataceni-kalendar/[token]` dvakrát, `akce/panel/[token]`). Klíč
+`chybaApi.odkazUzNeplati` pro ně od dneška existuje; část z nich vrací holý
+text, ne JSON, takže to chce projít po jedné a rozhodnout u každé, jestli ji
+čte obrazovka, nebo prohlížeč. Patří to do jedné dávky.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

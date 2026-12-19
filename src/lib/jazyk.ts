@@ -12531,6 +12531,27 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'chybaApi.bezOpravneni': { cs: 'Nemáte oprávnění.', en: 'You do not have permission.' },
   'chybaApi.neplatnaData': { cs: 'Neplatná data.', en: 'Invalid data.' },
   'chybaApi.odkazNeplati': { cs: 'Odkaz neplatí.', en: 'The link does not work.' },
+  'chybaApi.odkazUzNeplati': {
+    cs: 'Odkaz už neplatí.',
+    en: 'This link is no longer valid.',
+  },
+  'chybaApi.archivNenalezen': { cs: 'Archiv nenalezen.', en: 'Archive not found.' },
+  'chybaApi.icOsmCislic': {
+    cs: 'IČ musí mít 8 číslic.',
+    en: 'A registration number must have 8 digits.',
+  },
+  'chybaApi.firmaVRegistruNeni': {
+    cs: 'Firma s tímto IČ v registru není.',
+    en: 'No company with this registration number is in the register.',
+  },
+  'chybaApi.registrOdpovedelChybouS': {
+    cs: 'Registr odpověděl chybou {stav}.',
+    en: 'The register responded with error {stav}.',
+  },
+  'chybaApi.registrNejdeZeptat': {
+    cs: 'Registr se nepodařilo zeptat. Zkuste to prosím znovu.',
+    en: 'The register could not be queried. Please try again.',
+  },
   'chybaApi.ulohaNepodarila': { cs: 'Úloha se nepodařila.', en: 'The job did not finish.' },
   'chybaApi.uloznisteNeniNastavene': {
     cs: 'Úložiště není nastavené.',

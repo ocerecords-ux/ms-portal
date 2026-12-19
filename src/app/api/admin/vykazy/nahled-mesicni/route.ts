@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChybyVJazyce } from '@/lib/chybyApi';
+import { nactiJazyk } from '@/lib/jazykServer';
 import { buildMesicniPrehledHtml } from '@/lib/email';
 import {
   minulyMesic,
@@ -20,8 +22,10 @@ import { zakladPortalu } from '@/lib/preposlechOdkaz';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  // Náhledové okno se otevírá odkazem, ne fetchem - chybu si nemá kdo
+  // přeložit, takže odejde hotová v jazyce z cookie (vzor z dávky 7p).
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChybyVJazyce(nactiJazyk(), 'chybaApi.bezOpravneni', 403);
 
   const zadany = req.nextUrl.searchParams.get('mesic');
   const mesic = zadany && /^\d{4}-\d{2}$/.test(zadany) ? zadany : minulyMesic();

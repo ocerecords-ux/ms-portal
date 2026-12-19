@@ -24,9 +24,22 @@ export type UdajeZAresu = {
   addressCountry: string;
 };
 
+/**
+ * PŘI NEÚSPĚCHU JDE VEN KLÍČ, NE HOTOVÁ VĚTA (dávka 7as, 19. 12. 2026).
+ *
+ * Do registru se ptají dvě routy - administrace a veřejný formulář z odkazu -
+ * a obě posílají důvod rovnou na obrazovku. Knihovna proto neví, kdo se ptá,
+ * a vrací jen klíč do slovníku; českou větu z něj vykreslí `odpovedChyby`
+ * (pravidlo 1: čeština je zdroj pravdy, a ta sedí ve slovníku).
+ */
 export type VysledekAresu =
   | { ok: true; udaje: UdajeZAresu }
-  | { ok: false; chyba: string; status: number };
+  | {
+      ok: false;
+      klic: string;
+      hodnoty?: Record<string, string | number>;
+      status: number;
+    };
 
 /** Osm číslic, nic jiného — mezery a lomítka z kopírování se vyhodí. */
 export function ocistiIco(vstup: string | null | undefined): string {
@@ -36,7 +49,7 @@ export function ocistiIco(vstup: string | null | undefined): string {
 export async function najdiVAresu(vstup: string | null | undefined): Promise<VysledekAresu> {
   const ico = ocistiIco(vstup);
   if (ico.length !== 8) {
-    return { ok: false, chyba: 'IČ musí mít 8 číslic.', status: 400 };
+    return { ok: false, klic: 'chybaApi.icOsmCislic', status: 400 };
   }
 
   try {
@@ -46,10 +59,15 @@ export async function najdiVAresu(vstup: string | null | undefined): Promise<Vys
       signal: AbortSignal.timeout(8000),
     });
     if (res.status === 404) {
-      return { ok: false, chyba: 'Firma s tímto IČ v registru není.', status: 404 };
+      return { ok: false, klic: 'chybaApi.firmaVRegistruNeni', status: 404 };
     }
     if (!res.ok) {
-      return { ok: false, chyba: `Registr odpověděl chybou ${res.status}.`, status: 502 };
+      return {
+        ok: false,
+        klic: 'chybaApi.registrOdpovedelChybouS',
+        hodnoty: { stav: res.status },
+        status: 502,
+      };
     }
 
     const data = (await res.json()) as any;
@@ -76,6 +94,6 @@ export async function najdiVAresu(vstup: string | null | undefined): Promise<Vys
     };
   } catch (err) {
     console.error('ARES lookup selhal:', err);
-    return { ok: false, chyba: 'Registr se nepodařilo zeptat. Zkuste to prosím znovu.', status: 502 };
+    return { ok: false, klic: 'chybaApi.registrNejdeZeptat', status: 502 };
   }
 }

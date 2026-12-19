@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChybyVJazyce } from '@/lib/chybyApi';
+import { nactiJazyk } from '@/lib/jazykServer';
 
 /**
  * Stažení archivu jako JSON (zadání 10. 9. 2026).
@@ -22,11 +24,15 @@ function nazevSouboru(nazev: string, id: string): string {
 }
 
 export async function GET(_req: NextRequest, { params }: { params: { id: string } }) {
+  // Na archiv se chodí ODKAZEM ke stažení, ne fetchem (dávka 7as), takže si
+  // chybu nemá kdo přeložit - prohlížeč ukáže rovnou ten JSON. Věta proto
+  // odejde hotová v jazyce z cookie; vzor z dávky 7r.
+  const jazyk = nactiJazyk();
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChybyVJazyce(jazyk, 'chybaApi.bezOpravneni', 403);
 
   const archiv = await prisma.archiv.findUnique({ where: { id: params.id } });
-  if (!archiv) return NextResponse.json({ error: 'Archiv nenalezen.' }, { status: 404 });
+  if (!archiv) return odpovedChybyVJazyce(jazyk, 'chybaApi.archivNenalezen', 404);
 
   const telo = JSON.stringify(
     {

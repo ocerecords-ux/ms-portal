@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { najdiVAresu } from '@/lib/ares';
+import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
 import { najdiPlatnou } from '@/lib/pozvankaUdaju';
 
 /**
@@ -13,11 +14,15 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest, { params }: { params: { token: string } }) {
   const pozvanka = await najdiPlatnou(params.token);
-  if (!pozvanka) return NextResponse.json({ error: 'Odkaz už neplatí.' }, { status: 404 });
+  if (!pozvanka) return odpovedChyby('chybaApi.odkazUzNeplati', 404);
 
+  // Důvod z registru chodí klíčem (dávka 7as) - formulář údajů si ho přeloží
+  // sám, i když na něm žádný provider není: jazyk má propem z adresy.
   const vysledek = await najdiVAresu(req.nextUrl.searchParams.get('ico'));
   if (!vysledek.ok) {
-    return NextResponse.json({ error: vysledek.chyba }, { status: vysledek.status });
+    return vysledek.hodnoty
+      ? odpovedChybyS(vysledek.klic, vysledek.hodnoty, vysledek.status)
+      : odpovedChyby(vysledek.klic, vysledek.status);
   }
   return NextResponse.json(vysledek.udaje);
 }

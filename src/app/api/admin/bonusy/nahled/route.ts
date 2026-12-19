@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChybyVJazyce } from '@/lib/chybyApi';
+import { nactiJazyk } from '@/lib/jazykServer';
 import { buildBonusHtml } from '@/lib/email';
 import { zakladPortalu } from '@/lib/preposlechOdkaz';
 
@@ -11,8 +13,10 @@ import { zakladPortalu } from '@/lib/preposlechOdkaz';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
+  // Náhledové okno se otevírá odkazem, ne fetchem - chybu si nemá kdo
+  // přeložit, takže odejde hotová v jazyce z cookie (vzor z dávky 7p).
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChybyVJazyce(nactiJazyk(), 'chybaApi.bezOpravneni', 403);
 
   const html = buildBonusHtml({
     to: '',

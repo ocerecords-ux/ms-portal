@@ -6,7 +6,8 @@ import { CountrySelect } from '@/app/(admin)/admin/CountrySelect';
 import { DEFAULT_COUNTRY } from '@/lib/countries';
 import { HEREC_STUDIOS } from '@/lib/roles';
 import type { PolePozvanky } from '@/lib/pozvankaUdaju';
-import { prelozit, type Jazyk } from '@/lib/jazyk';
+import { prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * Formulář, do kterého herec nebo firma vyplní své údaje (zadání 16. 9. 2026).
@@ -34,7 +35,10 @@ export function FormularUdaju({
   /** Jazyk PROPEM - formulář stojí mimo JazykProvider (pravidlo 8). */
   jazyk?: Jazyk;
 }) {
-  const t = (klic: string) => prelozit(jazyk, klic);
+  // Značky umí taky (dávka 7as): hlášku z routy ARESu dosazuje `hlaskaChyby`
+  // do VLASTNÍ jazykové verze věty, a ta může mít ve větě číslo.
+  const t = (klic: string, hodnoty?: Record<string, string | number>) =>
+    hodnoty ? prelozitS(jazyk, klic, hodnoty) : prelozit(jazyk, klic);
   const [hodnoty, setHodnoty] = useState<Record<string, string | boolean | string[]>>({
     addressCountry: DEFAULT_COUNTRY,
     ...vychozi,
@@ -61,7 +65,7 @@ export function FormularUdaju({
       const res = await fetch(`/api/udaje/${encodeURIComponent(token)}/ares?ico=${ico}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setAresChyba(data?.error || t('formularUdaju.registrChyba'));
+        setAresChyba(hlaskaChyby(data, t, t('formularUdaju.registrChyba')));
         return;
       }
       // Co registr nevi, se nepřepisuje - jinak by se smazalo, co uz clovek napsal.

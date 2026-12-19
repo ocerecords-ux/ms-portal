@@ -36,7 +36,7 @@ export function NewIssuerForm() {
       const res = await fetch(`/api/admin/ares?ico=${encodeURIComponent(ic)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.error || t('mojeFirmy.registrSelhal'));
+        setError(hlaskaChyby(data, t, t('mojeFirmy.registrSelhal')));
         return;
       }
       if (data.name) setName(data.name);

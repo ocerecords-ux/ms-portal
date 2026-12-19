@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/lib/adminGuard';
+import { odpovedChyby } from '@/lib/chybyApi';
 import { nactiStavPosty, zkontrolujPostu } from '@/lib/postaServer';
 
 /**
@@ -17,13 +18,13 @@ export const maxDuration = 60;
 
 export async function GET() {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
   return NextResponse.json(await nactiStavPosty());
 }
 
 export async function POST() {
   const session = await requireAdmin();
-  if (!session) return NextResponse.json({ error: 'Nemáte oprávnění.' }, { status: 403 });
+  if (!session) return odpovedChyby('chybaApi.bezOpravneni', 403);
 
   const vysledek = await zkontrolujPostu();
   return NextResponse.json({ ...vysledek, stav: await nactiStavPosty() });
