@@ -8,6 +8,7 @@ import { requireAdmin } from '@/lib/adminGuard';
 import { nextCode, codePrefixForRole } from '@/lib/codes';
 import { uploadUserPhoto } from '@/lib/storage';
 import { odpovedChyby, odpovedChybyS } from '@/lib/chybyApi';
+import { sjednotTelefon } from '@/lib/telefon';
 
 const ROLE_VALUES = ['CLIENT', 'HEREC', 'ADMIN', 'ZVUKAR', 'PRODUKCE', 'ROBOT', 'TABULE'] as const;
 // Tyto role jsou vazane na klientskou firmu - viz src/lib/roles.ts (COMPANY_ROLES).
@@ -128,7 +129,7 @@ export async function POST(req: NextRequest) {
         code,
         email: data.email,
         name: data.name || null,
-        phone: data.phone || null,
+        phone: sjednotTelefon(data.phone),
         passwordHash,
         role: data.role,
         companyId: COMPANY_REQUIRED_ROLES.includes(data.role) ? data.companyId || null : null,

@@ -11,6 +11,7 @@ import { jeZpusobSmazani } from '@/lib/archiv';
 import { odstranUzivatele } from '@/lib/archivServer';
 import { pouzeZnameSekce } from '@/lib/pristupy';
 import { srovnejJmenaVKalendari } from '@/lib/jmenaVKalendariServer';
+import { sjednotTelefon } from '@/lib/telefon';
 
 const ROLE_VALUES = ['CLIENT', 'HEREC', 'ADMIN', 'ZVUKAR', 'PRODUKCE', 'ROBOT', 'TABULE'] as const;
 const COMPANY_REQUIRED_ROLES: string[] = ['CLIENT'];
@@ -272,7 +273,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     data: {
       ...(data.email !== undefined ? { email: data.email } : {}),
       ...(data.name !== undefined ? { name: data.name || null } : {}),
-      ...(data.phone !== undefined ? { phone: data.phone || null } : {}),
+      ...(data.phone !== undefined ? { phone: sjednotTelefon(data.phone) } : {}),
       ...(data.role !== undefined ? { role: data.role } : {}),
       ...(data.companyId !== undefined
         ? { companyId: COMPANY_REQUIRED_ROLES.includes(nextRole) ? data.companyId || null : null }

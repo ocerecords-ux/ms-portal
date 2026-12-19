@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/db';
 import { kdoJe } from '@/lib/kdoJe';
+import { sjednotTelefon } from '@/lib/telefon';
 
 /**
  * ÚČET KLIENTA STUDIA (zadání 25. 9. 2026: „pod kliknutím na jméno by měl jít
@@ -33,7 +34,7 @@ export async function PATCH(req: NextRequest) {
     where: { id: ja.id },
     data: {
       ...(d.jmeno === undefined ? {} : { name: d.jmeno || null }),
-      ...(d.telefon === undefined ? {} : { phone: d.telefon || null }),
+      ...(d.telefon === undefined ? {} : { phone: sjednotTelefon(d.telefon) }),
       ...(d.potvrzeni === undefined ? {} : { bookingMailPotvrzeni: d.potvrzeni }),
       ...(d.zmena === undefined ? {} : { bookingMailZmena: d.zmena }),
       ...(d.pripominka === undefined ? {} : { bookingMailPripominka: d.pripominka }),

@@ -1,5 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { SEKCE, VYCHOZI_PRISTUPY } from '../src/lib/pristupy';
+// Bez aliasu „@/..." - seed běží přes tsx mimo Next.js, kde by se nerozresil.
+import { sjednotTelefon } from '../src/lib/telefon';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'crypto';
 import { VYCHOZI_NAVODY } from './vychoziNavody';
@@ -267,6 +269,7 @@ async function main() {
   await dopisZakazkuDoNazvuFaktur();
   await sazbaTomaseIlavskeho();
   await uklidHlaskyGoCardless();
+  await sjednotTelefonyLidi();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -551,6 +554,38 @@ async function akceJenOndrejovi() {
  * od té verze přeskakuje (lib/bankaServer.ts) a tohle jednou uklidí, co po ní
  * zbylo.
  */
+/**
+ * TELEFONY V JEDNOM TVARU (zadání 19. 12. 2026: „pojďme předělat ty tel.
+ * čísla v jednotném formátu").
+ *
+ * Každý je psal po svém - „+420 775 939 457", „+420604121823", „776371768".
+ * Od téhle verze se při každém uložení srovnají samy (lib/telefon.ts); tohle
+ * jednorázově projde, co v databázi leží z dřívějška.
+ *
+ * Co se nepozná (šest číslic, poznámka u čísla), zůstane, jak to člověk
+ * napsal - viz komentář v lib/telefon.ts. Běží jednou, pak to drží známka
+ * v Counteru.
+ */
+async function sjednotTelefonyLidi() {
+  const ZNAMKA = 'telefony-jednotny-tvar';
+  const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+  if (uz) return;
+
+  const lide = await prisma.user.findMany({
+    where: { phone: { not: null } },
+    select: { id: true, phone: true },
+  });
+  let zmeneno = 0;
+  for (const clovek of lide) {
+    const novy = sjednotTelefon(clovek.phone);
+    if (!novy || novy === clovek.phone) continue;
+    await prisma.user.update({ where: { id: clovek.id }, data: { phone: novy } });
+    zmeneno += 1;
+  }
+  if (zmeneno > 0) console.log(`  telefony: srovnano ${zmeneno} cisel`);
+  await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+}
+
 async function uklidHlaskyGoCardless() {
   const ZNAMKA = 'banka-mail-bez-gocardless';
   const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });

@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 import { isInternalRole } from '@/lib/roles';
 import { uploadUserPhoto } from '@/lib/storage';
+import { sjednotTelefon } from '@/lib/telefon';
 
 // Uprava vlastnich udaju prihlaseneho uzivatele (zadani 5. 9. 2026).
 //
@@ -75,7 +76,7 @@ export async function PATCH(req: NextRequest) {
       data: {
         ...(data.name !== undefined ? { name: data.name || null } : {}),
         ...(data.email !== undefined ? { email: data.email } : {}),
-        ...(data.phone !== undefined ? { phone: data.phone || null } : {}),
+        ...(data.phone !== undefined ? { phone: sjednotTelefon(data.phone) } : {}),
         // Datum narozeni vedeme jen u interniho tymu Mediaspace.
         ...(isInternalRole(user.role) && data.birthDate !== undefined
           ? { birthDate: data.birthDate ? new Date(data.birthDate) : null }
