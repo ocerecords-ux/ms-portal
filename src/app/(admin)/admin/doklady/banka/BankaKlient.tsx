@@ -105,6 +105,51 @@ export function BankaKlient({
     chyba: string | null;
   } | null>(null);
 
+  /**
+   * ČTENÍ OPRAVDOVÉHO E-MAILU NANEČISTO (19. 12. 2026: „můžu tomu věřit, že
+   * to vždy přečte?"). Zkouška s napodobeným e-mailem dokáže jen to, že
+   * portál rozumí tomu, co jsme si sami vymysleli — tohle se pustí na text
+   * skutečného upozornění z banky. Nic se neukládá.
+   */
+  const [mailText, setMailText] = useState('');
+  const [precteno, setPrecteno] = useState<{
+    precteno: {
+      castka: string;
+      prichozi: boolean;
+      variabilniSymbol: string | null;
+      specifickySymbol: string | null;
+      protistrana: string | null;
+      protiucet: string | null;
+      ucet: string | null;
+      zprava: string | null;
+    } | null;
+    prirazeni: { druh: string; duvod: string; faktura: string | null } | null;
+  } | null>(null);
+
+  async function prectiMail() {
+    setBusy('mail');
+    setChyba(null);
+    setHlaska(null);
+    setPrecteno(null);
+    try {
+      const res = await fetch('/api/admin/banka/zkouska-mailu', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: mailText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setChyba(hlaskaChyby(data, t, t('banka.mailNepodarilo')));
+        return;
+      }
+      setPrecteno(data);
+    } catch {
+      setChyba(t('banka.mailNepodarilo'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   /** Co leží ve schránce s upozorněními - viz lib/bankaMailServer.ts. */
   const [schranka, setSchranka] = useState<{
     pruzkum: {
@@ -424,6 +469,85 @@ export function BankaKlient({
             </button>
           </div>
         </div>
+
+        {/* ČTENÍ OPRAVDOVÉHO E-MAILU. Vedle zkoušky s napodobeným mailem je
+            tohle to, čemu se dá věřit: text, který banka opravdu poslala. */}
+        <details className="rounded-card border border-line bg-field/40 p-4">
+          <summary className="font-heading font-semibold text-sm text-muted uppercase tracking-wide cursor-pointer">
+            {t('banka.mailNadpis')}
+          </summary>
+          <div className="flex flex-col gap-2 mt-3">
+            <p className="text-sm font-body text-muted m-0">{t('banka.mailPopis')}</p>
+            <textarea
+              value={mailText}
+              onChange={(e) => setMailText(e.target.value)}
+              rows={6}
+              placeholder={t('banka.mailPlaceholder')}
+              className="w-full rounded-lg border border-line bg-field px-3 py-2 text-ink font-body text-sm outline-none"
+            />
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={prectiMail}
+                disabled={busy !== null || mailText.trim().length === 0}
+                className={vedlejsi}
+              >
+                {busy === 'mail' ? t('banka.ctu') : t('banka.prectiMail')}
+              </button>
+              {precteno && (
+                <button
+                  type="button"
+                  className="text-sm font-body text-muted underline"
+                  onClick={() => {
+                    setPrecteno(null);
+                    setMailText('');
+                  }}
+                >
+                  {t('obecne.zavrit')}
+                </button>
+              )}
+            </div>
+
+            {precteno && !precteno.precteno && (
+              <p className="text-sm font-body text-danger m-0">{t('banka.mailNerozumim')}</p>
+            )}
+
+            {precteno?.precteno && (
+              <ul className="flex flex-col gap-1 m-0 p-0 list-none text-sm font-body">
+                <li>
+                  <span className="text-muted">{t('banka.mailCastka')}: </span>
+                  <span className="text-ink">
+                    {precteno.precteno.castka}{' '}
+                    {precteno.precteno.prichozi ? t('banka.mailPrichozi') : t('banka.mailOdchozi')}
+                  </span>
+                </li>
+                <li>
+                  <span className="text-muted">{t('banka.mailVs')}: </span>
+                  <span className="text-ink">{precteno.precteno.variabilniSymbol ?? '—'}</span>
+                </li>
+                <li>
+                  <span className="text-muted">{t('banka.mailProtistrana')}: </span>
+                  <span className="text-ink">{precteno.precteno.protistrana ?? '—'}</span>
+                </li>
+                <li>
+                  <span className="text-muted">{t('banka.mailUcet')}: </span>
+                  <span className="text-ink">
+                    {precteno.precteno.ucet ?? '—'} · {precteno.precteno.protiucet ?? '—'}
+                  </span>
+                </li>
+                {precteno.prirazeni && (
+                  <li>
+                    <span className="text-muted">{t('banka.mailPrirazeni')}: </span>
+                    <span className={precteno.prirazeni.druh === 'presna' ? 'text-status-done' : 'text-ink'}>
+                      {precteno.prirazeni.faktura ? `${precteno.prirazeni.faktura} — ` : ''}
+                      {precteno.prirazeni.duvod}
+                    </span>
+                  </li>
+                )}
+              </ul>
+            )}
+          </div>
+        </details>
 
         {schranka && (
           <div className="rounded-card border border-line bg-field/60 p-4 flex flex-col gap-2">

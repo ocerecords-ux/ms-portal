@@ -2713,6 +2713,14 @@ model PostaStav {
   posledniChyba      String?
   nactenoCelkem      Int       @default(0)
 
+  /// KDY DO SCHRANKY NAPOSLEDY NECO PRISLO (19. 12. 2026). Od toho se pocita
+  /// ticho: kontrola bezi kazde dve minuty a bez tohohle udaje vypada
+  /// prazdna schranka uplne stejne jako schranka, do ktere nic nechodi.
+  posledniZpravaAt   DateTime?
+  /// Kdy portal naposledy cinknul, ze je ve schrance ticho. Drzi to upozorneni
+  /// na jednom za den.
+  tichoUpozornenoAt  DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

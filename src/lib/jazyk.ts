@@ -4510,6 +4510,31 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'banka.stahnoutPohyby': { cs: 'Stáhnout pohyby', en: 'Download transactions' },
   'banka.stahuju': { cs: 'Stahuju…', en: 'Downloading…' },
   'banka.napojitUcet': { cs: 'Napojit účet', en: 'Connect an account' },
+  /* Čtení opravdového e-mailu z banky nanečisto (19. 12. 2026). */
+  'banka.mailNadpis': { cs: 'Zkusit na opravdovém e-mailu z banky', en: 'Try it on a real bank e-mail' },
+  'banka.mailPopis': {
+    cs: 'Vložte text skutečného upozornění z banky. Portál ukáže, co z něj přečetl a ke které faktuře by platbu přiřadil. Nic se neuloží — žádný pohyb ani faktura.',
+    en: 'Paste the text of a real bank notification. The portal shows what it read and which invoice it would match. Nothing is saved — no transaction, no invoice.',
+  },
+  'banka.mailPlaceholder': {
+    cs: 'Sem vložte celý text e-mailu z banky…',
+    en: 'Paste the whole text of the bank e-mail here…',
+  },
+  'banka.prectiMail': { cs: 'Přečíst', en: 'Read it' },
+  'banka.ctu': { cs: 'Čtu…', en: 'Reading…' },
+  'banka.mailNerozumim': {
+    cs: 'Z tohohle textu portál částku nevyčetl — takovou zprávu by zahodil. Pošlete mi ji a čtení doladím.',
+    en: 'The portal found no amount in this text — it would discard such a message.',
+  },
+  'banka.mailNepodarilo': { cs: 'E-mail se nepodařilo přečíst.', en: 'The e-mail could not be read.' },
+  'banka.mailCastka': { cs: 'Částka', en: 'Amount' },
+  'banka.mailPrichozi': { cs: '(přišlo na účet)', en: '(money in)' },
+  'banka.mailOdchozi': { cs: '(odešlo z účtu)', en: '(money out)' },
+  'banka.mailVs': { cs: 'Variabilní symbol', en: 'Variable symbol' },
+  'banka.mailProtistrana': { cs: 'Protistrana', en: 'Counterparty' },
+  'banka.mailUcet': { cs: 'Účet · protiúčet', en: 'Account · counter-account' },
+  'banka.mailPrirazeni': { cs: 'Portál by udělal', en: 'The portal would do' },
+
   /* Průzkum schránky s upozorněními z banky (19. 12. 2026). */
   'banka.zkontrolovatSchranku': { cs: 'Zkontrolovat schránku', en: 'Check the mailbox' },
   'banka.koukamDoSchranky': { cs: 'Koukám do schránky…', en: 'Checking the mailbox…' },

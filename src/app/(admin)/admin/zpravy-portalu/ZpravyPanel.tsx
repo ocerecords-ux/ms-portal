@@ -202,14 +202,17 @@ export function ZpravyPanel({
             </table>
 
             <div className="flex items-center gap-3 flex-wrap border-t border-line pt-3">
-              <a
-                href={o.nahled}
-                target="_blank"
-                rel="noreferrer"
-                className="font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink no-underline hover:border-brand-purple transition-colors"
-              >
-                {t('zpravyPortalu.nahled')}
-              </a>
+              {/* Zpráva, která chodí jen zvonečkem, náhled nemá - viz lib/oznameni.ts. */}
+              {o.nahled && (
+                <a
+                  href={o.nahled}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-heading font-semibold text-sm rounded-lg border border-line px-4 py-2 text-ink no-underline hover:border-brand-purple transition-colors"
+                >
+                  {t('zpravyPortalu.nahled')}
+                </a>
+              )}
 
               {o.vychozi && (
                 <button

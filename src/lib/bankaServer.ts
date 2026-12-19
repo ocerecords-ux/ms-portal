@@ -482,6 +482,27 @@ export async function doparujUlozenePohyby(
   return vysledek;
 }
 
+/**
+ * CO BY PORTÁL S TOUHLE PLATBOU UDĚLAL - a nic neuloží (19. 12. 2026).
+ *
+ * Pro zkoušku čtení opravdového e-mailu z banky: člověk vloží text, portál
+ * ukáže, co z něj přečetl, a tohle k tomu dopoví, ke které faktuře by platbu
+ * přiřadil. Páruje se proti VŠEM neuhrazeným fakturám, bez ohledu na firmu -
+ * ve zkoušce není napojení, ze kterého by se firma poznala.
+ */
+export async function zkusPrirazeniNanecisto(platba: {
+  amountMinor: number;
+  currency: string;
+  variableSymbol?: string | null;
+  reference?: string | null;
+}): Promise<{ druh: 'presna' | 'navrh' | 'nic'; duvod: string; faktura: string | null }> {
+  const faktury = await neuhrazeneFaktury(null);
+  const nalez = najdiFakturuKPlatbe(platba, faktury);
+  const id = nalez.druh === 'nic' ? null : nalez.invoiceId;
+  const faktura = id ? (faktury.find((f) => f.id === id)?.number ?? null) : null;
+  return { druh: nalez.druh, duvod: nalez.duvod, faktura };
+}
+
 /** Všechna napojení naráz. Chyba jednoho účtu nezastaví ostatní. */
 export async function sesynchronizujBanku(): Promise<VysledekSynchronizace> {
   const celkem: VysledekSynchronizace = { stazeno: 0, nove: 0, sparovano: 0, navrhy: 0, chyby: [] };

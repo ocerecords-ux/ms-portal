@@ -1,6 +1,9 @@
 import { prisma } from '@/lib/db';
 import { oznacMail, rozeberMailOPohybu, type ZpravaOPohybu } from '@/lib/bankaMail';
 import { napojeniProUcet, ulozAZparuj, type PohybKUlozeni } from '@/lib/bankaServer';
+import { notifyMany } from '@/lib/notifications';
+import { dosadZnacky } from '@/lib/oznameni';
+import { jeZapnuto, zneni } from '@/lib/oznameniServer';
 import type { Currency } from '@prisma/client';
 
 /**
@@ -458,12 +461,22 @@ export async function zkontrolujBankovniPostu(): Promise<VysledekKolaPosty> {
     });
   }
 
+  /**
+   * KDY NAPOSLEDY NĚCO PŘIŠLO. Počítají se VŠECHNY zprávy, i ty od jiného
+   * odesílatele: hlídač ticha má poznat mrtvou schránku, ne nastavení filtru.
+   */
+  const nejnovejsi = precteno.zpravy.reduce<Date | null>(
+    (zatim, z) => (!zatim || z.kdy > zatim ? z.kdy : zatim),
+    null,
+  );
+
   await prisma.postaStav.update({
     where: { id: STAV_ID },
     data: {
       posledniUid: Math.max(stav.posledniUid, precteno.nejvyssiUid),
       posledniKontrolaAt: new Date(),
       nactenoCelkem: { increment: vysledek.nove },
+      ...(nejnovejsi ? { posledniZpravaAt: nejnovejsi, tichoUpozornenoAt: null } : {}),
       /**
        * Na kartě účtu je vidět jen jedna věta, takže napřed to, co brání
        * spárování: nerozeznaná zpráva. Až po ní přeskočený odesílatel - ten
@@ -478,4 +491,77 @@ export async function zkontrolujBankovniPostu(): Promise<VysledekKolaPosty> {
   });
 
   return vysledek;
+}
+
+/**
+ * HLÍDAČ TICHA VE SCHRÁNCE (19. 12. 2026).
+ *
+ * Od 29. 9. do 19. 12. 2026 nepřišlo do schránky s upozorněními ani jedno
+ * oznámení o pohybu a portál o tom mlčel: úloha běžela každé dvě minuty, žádná
+ * chyba se nekonala a faktury prostě zůstávaly neuhrazené. Ticho totiž vypadá
+ * úplně stejně jako „všechno je zaplaceno".
+ *
+ * Proto tohle: když od poslední zprávy uplyne víc než týden, cinkne zvoneček
+ * těm, kdo na banku vidí. Pak nejvýš jednou za den, dokud něco nepřijde -
+ * první příchozí zpráva upozornění zase odemkne (viz `tichoUpozornenoAt`).
+ *
+ * Text zprávy se dá přepsat a celé se to dá vypnout v Administrace → Zprávy
+ * portálu (klíč BANKA_TICHO).
+ *
+ * KDYŽ PORTÁL NEVÍ, KDY NAPOSLEDY NĚCO PŘIŠLO (sloupec je čerstvý a schránka
+ * zatím mlčí), vezme se datum posledního pohybu z upozornění e-mailem. To je
+ * poslední důkaz, že schránka někdy žila.
+ */
+const DNU_TICHA = 7;
+const HODIN_MEZI_UPOZORNENIMI = 24;
+
+export async function hlidejTichoVeSchrance(): Promise<{ upozorneno: boolean; dnu: number | null }> {
+  if (!jeBankovniPostaNastavena()) return { upozorneno: false, dnu: null };
+  if (!(await jeZapnuto('BANKA_TICHO'))) return { upozorneno: false, dnu: null };
+
+  const stav = await prisma.postaStav.findUnique({ where: { id: STAV_ID } });
+  if (!stav) return { upozorneno: false, dnu: null };
+
+  let od = stav.posledniZpravaAt;
+  if (!od) {
+    const pohyb = await prisma.bankTransaction.findFirst({
+      where: { connection: { institutionId: ZDROJ.institutionId } },
+      orderBy: { bookedAt: 'desc' },
+      select: { bookedAt: true },
+    });
+    od = pohyb?.bookedAt ?? null;
+  }
+  if (!od) return { upozorneno: false, dnu: null };
+
+  const den = 24 * 60 * 60 * 1000;
+  const dnu = Math.floor((Date.now() - od.getTime()) / den);
+  if (dnu < DNU_TICHA) return { upozorneno: false, dnu };
+
+  const naposledy = stav.tichoUpozornenoAt;
+  if (naposledy && Date.now() - naposledy.getTime() < HODIN_MEZI_UPOZORNENIMI * 60 * 60 * 1000) {
+    return { upozorneno: false, dnu };
+  }
+
+  const lide = await prisma.user.findMany({
+    where: { active: true, vidiBanku: true },
+    select: { id: true },
+  });
+  if (lide.length === 0) return { upozorneno: false, dnu };
+
+  const text = await zneni('BANKA_TICHO');
+  const hodnoty = { datum: od.toLocaleDateString('cs-CZ'), dnu: String(dnu) };
+  await notifyMany(
+    lide.map((u) => u.id),
+    {
+      kind: 'banka-ticho',
+      title: dosadZnacky(text.nadpis, hodnoty),
+      body: dosadZnacky(text.text, hodnoty),
+      url: '/admin/doklady/banka',
+    },
+  );
+  await prisma.postaStav.update({
+    where: { id: STAV_ID },
+    data: { tichoUpozornenoAt: new Date() },
+  });
+  return { upozorneno: true, dnu };
 }

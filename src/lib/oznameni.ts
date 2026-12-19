@@ -12,7 +12,7 @@
 
 import { prelozit, type Jazyk } from '@/lib/jazyk';
 
-export type KlicOznameni = 'BONUS_SCHVALEN' | 'MESICNI_PREHLED' | 'PREPOSLECH_DIKY';
+export type KlicOznameni = 'BONUS_SCHVALEN' | 'MESICNI_PREHLED' | 'PREPOSLECH_DIKY' | 'BANKA_TICHO';
 
 export type PopisOznameni = {
   klic: KlicOznameni;
@@ -23,8 +23,12 @@ export type PopisOznameni = {
   kdy: string;
   /** Komu chodí. */
   komu: string;
-  /** Adresa náhledu - ukáže, jak mail vypadá. */
-  nahled: string;
+  /**
+   * Adresa náhledu - ukáže, jak mail vypadá. Zprávy, které chodí jen
+   * zvonečkem (19. 12. 2026), náhled nemají: není co vykreslit, je to jeden
+   * nadpis a jedna věta.
+   */
+  nahled?: string;
   /**
    * VÝCHOZÍ ZNĚNÍ, KTERÉ JDE PŘEPSAT (zadání 18. 11. 2026). Zpráva, která
    * tohle má, se v administraci nabídne k úpravě; co ho nemá, má jen vypínač,
@@ -77,6 +81,29 @@ export const OZNAMENI: PopisOznameni[] = [
       { znacka: '{jmeno}', popis: 'Jméno toho, kdo přeposlech odklepl.' },
       { znacka: '{celkovycas}', popis: 'Celkový čas nahrávky, například „8 h 42 min 15 s".' },
       { znacka: '{pocetstop}', popis: 'Kolik stop na Disku leží.' },
+    ],
+  },
+  {
+    /**
+     * TICHO VE SCHRÁNCE S UPOZORNĚNÍMI Z BANKY (19. 12. 2026). Od konce září
+     * do poloviny prosince nepřišlo ani jedno upozornění a nikdo si toho
+     * nevšiml: ticho vypadá úplně stejně jako „všechno je zaplaceno". Tahle
+     * zpráva je proto hlídač hlídače - cinkne, když se párování nemá o co
+     * opřít.
+     */
+    klic: 'BANKA_TICHO',
+    nazev: 'Z banky dlouho nic nepřišlo',
+    popis: 'Upozornění, že do schránky s upozorněními z banky delší dobu nedorazila žádná zpráva.',
+    kdy: 'Když od poslední zprávy uplyne víc než týden. Pak nejvýš jednou denně, dokud něco nepřijde.',
+    komu: 'Jen těm, kdo mají na kartě zaškrtnuté Vidí sekci Banka. Chodí zvonečkem, ne mailem.',
+    vychozi: {
+      predmet: 'Z banky dlouho nic nepřišlo',
+      nadpis: 'Z banky dlouho nic nepřišlo',
+      text: 'Poslední upozornění z banky je z {datum}, tedy před {dnu} dny. Dokud nic nechodí, nemá se párování o co opřít a faktury zůstanou neuhrazené. Zkontrolujte v bance, jestli se upozornění na pohyby pořád posílají.',
+    },
+    znacky: [
+      { znacka: '{datum}', popis: 'Datum poslední zprávy ve schránce.' },
+      { znacka: '{dnu}', popis: 'Kolik dnů od ní uplynulo.' },
     ],
   },
 ];
