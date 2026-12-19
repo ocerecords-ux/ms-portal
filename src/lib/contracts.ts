@@ -52,6 +52,13 @@ export const CONTRACT_PLACEHOLDERS: { key: string; label: string; rucne?: boolea
   { key: 'protistrana_dic', label: 'DIČ protistrany' },
   { key: 'protistrana_adresa', label: 'Adresa protistrany' },
   { key: 'protistrana_identifikace', label: 'RČ nebo IČ protistrany' },
+  /**
+   * ČÍSLO ÚČTU VE SMLOUVĚ (zadání 19. 12. 2026: „potřebuju nějak dostat na
+   * smlouvy s herci, v podstatě na všechny smlouvy, čísla účtů"). Je to
+   * zároveň pojistka: bez vyplněného účtu portál smlouvu vůbec nezaloží,
+   * takže se číslo vybere nejpozději ve chvíli, kdy se uzavírá smlouva.
+   */
+  { key: 'protistrana_ucet', label: 'Číslo účtu protistrany' },
   { key: 'podepisujici', label: 'Jméno podepisujícího' },
   { key: 'email', label: 'E-mail podepisujícího' },
   { key: 'projekt', label: 'Název projektu' },
@@ -263,6 +270,7 @@ Interpret:
 **{{protistrana}}**, dále jen „Interpret"
 Se sídlem: {{protistrana_adresa}}
 {{protistrana_identifikace}}
+Číslo účtu: {{protistrana_ucet}}
 
 Objednatel:
 {{nase_firma}}
@@ -390,6 +398,7 @@ Umělec:
 **{{protistrana}}**, dále jen „Umělec"
 Se sídlem: {{protistrana_adresa}}
 {{protistrana_identifikace}}
+Číslo účtu: {{protistrana_ucet}}
 
 Objednatel:
 {{nase_firma}}
@@ -459,6 +468,7 @@ Zhotovitel:
 {{protistrana}}
 Se sídlem: {{protistrana_adresa}}
 {{protistrana_identifikace}}
+Číslo účtu: {{protistrana_ucet}}
 
 Objednatel:
 {{nase_firma}}

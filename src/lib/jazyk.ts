@@ -4193,6 +4193,11 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Adresu i RČ nebo IČ si portál vezme z karty herce.',
     en: 'The portal takes the address and the birth or company number from the narrator’s record.',
   },
+  /* Bez čísla účtu smlouva nevznikne (19. 12. 2026). */
+  'smlouva.herecBezUctu': {
+    cs: 'Tenhle herec nemá vyplněné číslo účtu. Doplňte ho na jeho kartě — bez účtu smlouvu založit nejde.',
+    en: 'This narrator has no bank account on file. Fill it in on their record — a contract cannot be created without it.',
+  },
   'smlouva.odmenaZRozpoctu': { cs: 'Odměna je z rozpočtu projektu.', en: 'The fee comes from the project budget.' },
   'smlouva.herecZRozpoctu': {
     cs: 'U projektu navázaný není — portál ho poznal v rozpočtu.',
@@ -4287,6 +4292,7 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'RČ nebo IČ protistrany',
     en: 'Counterparty’s birth or company number',
   },
+  'smlouva.pole.protistrana_ucet': { cs: 'Číslo účtu protistrany', en: 'Counterparty’s bank account' },
   'smlouva.pole.podepisujici': { cs: 'Jméno podepisujícího', en: 'Signatory’s name' },
   'smlouva.pole.email': { cs: 'E-mail podepisujícího', en: 'Signatory’s email' },
   'smlouva.pole.projekt': { cs: 'Název projektu', en: 'Project name' },
@@ -12985,6 +12991,11 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'Your own company was not found.',
   },
   'chybaApi.odberatelNenalezen': { cs: 'Odběratel nenalezen.', en: 'Customer not found.' },
+  /* Bez čísla účtu smlouva nevznikne (19. 12. 2026). */
+  'chybaApi.smlouvaBezUctu': {
+    cs: 'Protistrana nemá vyplněné číslo účtu. Doplňte ho na její kartě — bez účtu smlouva vzniknout nemůže.',
+    en: 'The counterparty has no bank account on file. Fill it in on their card — a contract cannot be created without it.',
+  },
   'chybaApi.cisloNabidkyNeprideleno': {
     cs: 'Nepodařilo se přidělit číslo nabídky.',
     en: 'The quote number could not be assigned.',

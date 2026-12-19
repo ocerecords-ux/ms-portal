@@ -49,6 +49,9 @@ export async function GET(req: NextRequest) {
             addressStreet: true,
             addressCity: true,
             addressZip: true,
+            // Bez cisla uctu smlouva nevznikne (19. 12. 2026) - at je to
+            // videt uz pri vyberu herce, ne az po odeslani.
+            bankAccount: true,
           },
         },
       },
@@ -69,6 +72,7 @@ export async function GET(req: NextRequest) {
       addressStreet: string | null;
       addressCity: string | null;
       addressZip: string | null;
+      bankAccount: string | null;
     }) => ({
       id: h.id,
       jmeno: bezTitulu(h.name) || h.email,
@@ -77,6 +81,8 @@ export async function GET(req: NextRequest) {
       // jestli je čím člověka označit, nebo se to bude dopisovat ručně.
       identifikace: h.ic ? `IČO: ${h.ic}` : h.birthNumber ? `RČ: ${h.birthNumber}` : '',
       maAdresu: Boolean(h.addressStreet || h.addressCity || h.addressZip),
+      /** Bez cisla uctu smlouvu zalozit nejde - viz POST /api/admin/contracts. */
+      maUcet: Boolean(h.bankAccount?.trim()),
       /** Částka z položky rozpočtu, která na něj sedí. */
       castka: null as number | null,
       /** Pořadí té položky v `naklady` níž - formulář ji podle toho rovnou vybere. */
@@ -117,6 +123,7 @@ export async function GET(req: NextRequest) {
         addressStreet: true,
         addressCity: true,
         addressZip: true,
+        bankAccount: true,
       },
     });
     const podleId = new Map(kandidati.map((k) => [k.id, k]));

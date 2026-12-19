@@ -354,6 +354,16 @@ export function NewContractForm({
       setError(t(jeDilo ? 'smlouva.chybiProjektDodavatel' : 'smlouva.chybiProjektHerec'));
       return;
     }
+    /**
+     * BEZ ČÍSLA ÚČTU SE SMLOUVA NEZAKLÁDÁ (zadání 19. 12. 2026: „je to
+     * pojistka, abychom ho měli, když uzavíráme smlouvu"). Server to hlídá
+     * taky - tohle je jen proto, ať se o tom člověk doví hned a u políčka,
+     * ne až po odeslání.
+     */
+    if (vybranyHerec && vybranyHerec.maUcet === false) {
+      setError(t('smlouva.herecBezUctu'));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -488,6 +498,9 @@ export function NewContractForm({
             <span className="text-xs font-body text-muted">
               {vybranyHerec ? popisHerce(vybranyHerec) : t('smlouva.herecUdajeZKarty')}
             </span>
+            {vybranyHerec && vybranyHerec.maUcet === false && (
+              <span className="text-xs font-body text-danger">{t('smlouva.herecBezUctu')}</span>
+            )}
           </label>
         )}
       </div>
@@ -756,6 +769,8 @@ type Herec = {
   /** „IČO: 07459424" nebo „RČ: 666008/1549" — prázdné, když nemá ani jedno. */
   identifikace: string;
   maAdresu: boolean;
+  /** Má vyplněné číslo účtu? Bez něj se smlouva nezaloží (19. 12. 2026). */
+  maUcet?: boolean;
   /** Částka z položky rozpočtu, která na něj sedí (zadání 17. 9. 2026). */
   castka?: number | null;
   /** Pořadí té položky v nákladech projektu - podle něj se vybere v selectu. */

@@ -45,6 +45,31 @@ export async function POST(req: NextRequest) {
     const issuer = await prisma.issuerCompany.findUnique({ where: { id: d.issuerCompanyId }, select: { id: true } });
     if (!issuer) return odpovedChyby('chybaApi.vlastniFirmaNenalezena', 404);
 
+    /**
+     * BEZ ČÍSLA ÚČTU SMLOUVA NEVZNIKNE (zadání 19. 12. 2026: „jde mi i o to,
+     * že když nebudeme mít číslo účtu od herce, tak ta smlouva nepůjde udělat.
+     * Je to pojistka, abychom ho měli, když uzavíráme smlouvu.").
+     *
+     * Číslo účtu se do smlouvy propisuje ({{protistrana_ucet}}) a zároveň ho
+     * potřebujeme na výplatu honoráře. Dřív se doplňovalo až ve chvíli, kdy
+     * se platilo - a tehdy už herec nikam nespěchá. Tady je ten okamžik, kdy
+     * má smysl si ho vyžádat.
+     *
+     * Kontroluje se firma, když je u smlouvy navázaná (fakturuje-li se přes
+     * ni, peníze jdou na její účet), jinak karta herce. Smlouva s ručně
+     * vypsanou protistranou, která v portálu není, projde - není kde hledat.
+     */
+    const ucetFirmy = d.companyId
+      ? await prisma.company.findUnique({ where: { id: d.companyId }, select: { bankAccount: true } })
+      : null;
+    const ucetHerce = d.actorUserId
+      ? await prisma.user.findUnique({ where: { id: d.actorUserId }, select: { bankAccount: true } })
+      : null;
+    if (ucetFirmy || ucetHerce) {
+      const ucet = (ucetFirmy?.bankAccount ?? ucetHerce?.bankAccount ?? '').trim();
+      if (!ucet) return odpovedChyby('chybaApi.smlouvaBezUctu', 400);
+    }
+
     const projekt = await resolveProject(d.caflouProjectId);
 
     const template = d.templateId

@@ -270,6 +270,7 @@ async function main() {
   await sazbaTomaseIlavskeho();
   await uklidHlaskyGoCardless();
   await sjednotTelefonyLidi();
+  await doplnUcetDoVzoruSmluv();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -583,6 +584,39 @@ async function sjednotTelefonyLidi() {
     zmeneno += 1;
   }
   if (zmeneno > 0) console.log(`  telefony: srovnano ${zmeneno} cisel`);
+  await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+}
+
+/**
+ * ČÍSLO ÚČTU DO VZORŮ SMLUV (zadání 19. 12. 2026: „potřebuju nějak dostat na
+ * smlouvy s herci, v podstatě na všechny smlouvy, čísla účtů").
+ *
+ * Vzory smluv se zakládají jednou a pak si je tým upravuje v portálu, takže
+ * se nepřepisují. Tohle do nich jednorázově přidá JEDEN ŘÁDEK s číslem účtu
+ * hned pod identifikaci protistrany - a jen tam, kde ještě není. Kdo si vzor
+ * mezitím přepsal po svém, o úpravu nepřijde.
+ *
+ * Staré smlouvy se nechávají být (zadání: „staré smlouvy už nechme") - text
+ * podepsané smlouvy je dokument, do kterého se zpětně nesahá.
+ */
+async function doplnUcetDoVzoruSmluv() {
+  const ZNAMKA = 'vzory-smluv-cislo-uctu';
+  const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+  if (uz) return;
+
+  const KOTVA = '{{protistrana_identifikace}}';
+  const RADEK = 'Číslo účtu: {{protistrana_ucet}}';
+  const vzory = await prisma.contractTemplate.findMany({ select: { id: true, body: true, name: true } });
+  let doplneno = 0;
+  for (const vzor of vzory) {
+    if (vzor.body.includes('{{protistrana_ucet}}')) continue;
+    if (!vzor.body.includes(KOTVA)) continue;
+    const telo = vzor.body.replace(KOTVA, `${KOTVA}\n${RADEK}`);
+    await prisma.contractTemplate.update({ where: { id: vzor.id }, data: { body: telo } });
+    doplneno += 1;
+    console.log(`  vzor smlouvy „${vzor.name}": doplneno cislo uctu`);
+  }
+  if (doplneno === 0) console.log('  vzory smluv: cislo uctu uz v nich je, nebo chybi kotva');
   await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
 }
 

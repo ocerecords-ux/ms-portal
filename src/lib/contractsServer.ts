@@ -99,6 +99,9 @@ export async function contractValues(input: {
             addressCity: true,
             addressZip: true,
             studioLocations: true,
+            // Cislo uctu patri do smlouvy (19. 12. 2026) - a bez nej se
+            // smlouva nezaloz, viz kontrola v api/admin/contracts.
+            bankAccount: true,
           },
         })
       : Promise.resolve(null),
@@ -164,6 +167,11 @@ export async function contractValues(input: {
             addressZip: company.addressZip,
           })
         : hercovaAdresa) || '',
+    /**
+     * ČÍSLO ÚČTU PROTISTRANY (19. 12. 2026). Firma má přednost před kartou
+     * člověka: když se fakturuje přes firmu, peníze chodí na její účet.
+     */
+    protistrana_ucet: (company?.bankAccount ?? herec?.bankAccount ?? '').trim(),
     protistrana_identifikace: identifikace({
       ic: company?.ic ?? herec?.ic ?? null,
       dic: company?.dic ?? herec?.dic ?? null,
