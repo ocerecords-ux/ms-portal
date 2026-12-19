@@ -266,6 +266,7 @@ async function main() {
   await sloucStopyPreposlechuPodleNazvu();
   await dopisZakazkuDoNazvuFaktur();
   await sazbaTomaseIlavskeho();
+  await uklidHlaskyGoCardless();
 
   // Datum dokončení z objednávky do projektu (oprava 22. 9. 2026: objednávka
   // chtěla 17. 11., v projektu bylo 22. 9.). Jednorázově dorovná projekty
@@ -540,6 +541,31 @@ async function akceJenOndrejovi() {
  * políčko „platí od" a zpětný přepis i zápis do historie si portál udělá sám
  * (viz model SazbaZvukare). Běží jednou, pak to drží známka v Counteru.
  */
+/**
+ * ČERVENÁ HLÁŠKA O GOCARDLESS U ÚČTŮ, KTERÉ Z NĚJ NEŽIJÍ (19. 12. 2026).
+ *
+ * Účty napojené na upozornění e-mailem a na nahraný výpis se do 19. 12. 2026
+ * taky pokoušela obsloužit stahovací úloha přes GoCardless a u každého zapsala
+ * „Přihlášení do GoCardless selhalo (401)" a stav „souhlas vypršel". Na
+ * obrazovce to vypadalo, že banka nefunguje, přitom pohyby nosí mail. Úloha je
+ * od té verze přeskakuje (lib/bankaServer.ts) a tohle jednou uklidí, co po ní
+ * zbylo.
+ */
+async function uklidHlaskyGoCardless() {
+  const ZNAMKA = 'banka-mail-bez-gocardless';
+  const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+  if (uz) return;
+
+  const vysledek = await prisma.bankConnection.updateMany({
+    where: { institutionId: { in: ['MAIL_UPOZORNENI', 'ABO_VYPIS'] } },
+    data: { lastSyncError: null, consentExpiresAt: null, stav: 'AKTIVNI' },
+  });
+  if (vysledek.count > 0) {
+    console.log(`  banka: u ${vysledek.count} napojeni smazana hlaska o GoCardless`);
+  }
+  await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+}
+
 async function sazbaTomaseIlavskeho() {
   const ZNAMKA = 'sazba-ilavsky-280-od-2026-12-01';
   const SAZBA = 280;

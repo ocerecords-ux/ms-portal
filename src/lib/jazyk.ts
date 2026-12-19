@@ -4510,6 +4510,29 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'banka.stahnoutPohyby': { cs: 'Stáhnout pohyby', en: 'Download transactions' },
   'banka.stahuju': { cs: 'Stahuju…', en: 'Downloading…' },
   'banka.napojitUcet': { cs: 'Napojit účet', en: 'Connect an account' },
+  /* Průzkum schránky s upozorněními z banky (19. 12. 2026). */
+  'banka.zkontrolovatSchranku': { cs: 'Zkontrolovat schránku', en: 'Check the mailbox' },
+  'banka.koukamDoSchranky': { cs: 'Koukám do schránky…', en: 'Checking the mailbox…' },
+  'banka.schrankaTitle': {
+    cs: 'Portál se podívá, co ve schránce s upozorněními z banky leží, a hned pustí jedno kolo čtení.',
+    en: 'The portal looks at what is in the bank-notification mailbox and runs one reading round.',
+  },
+  'banka.schrankaNadpis': { cs: 'Schránka {ucet}, složka {slozka}', en: 'Mailbox {ucet}, folder {slozka}' },
+  'banka.schrankaPocty': {
+    cs: 'Ve složce je {celkem} zpráv, z toho {ceka} portál ještě nečetl. Bere jen ty od „{odesilatel}".',
+    en: 'The folder holds {celkem} messages, {ceka} of them not read by the portal yet. Only messages from “{odesilatel}” count.',
+  },
+  'banka.schrankaKolo': {
+    cs: 'Kolo teď: přečteno {precteno} · nových pohybů {nove} · spárováno {sparovano} · přeskočeno od jiného odesílatele {preskoceno} · nerozpoznáno {nerozpoznano}.',
+    en: 'This round: read {precteno} · new transactions {nove} · matched {sparovano} · skipped from another sender {preskoceno} · not understood {nerozpoznano}.',
+  },
+  'banka.schrankaPosledni': { cs: 'Poslední zprávy ve schránce', en: 'Latest messages in the mailbox' },
+  'banka.schrankaPrazdna': { cs: 'Ve složce není ani jedna zpráva.', en: 'The folder holds no messages at all.' },
+  'banka.schrankaNepodarila': {
+    cs: 'Do schránky se nepodařilo podívat.',
+    en: 'The mailbox could not be checked.',
+  },
+
   /* Zkouška párování nanečisto (19. 12. 2026). */
   'banka.vyzkouset': { cs: 'Vyzkoušet párování', en: 'Test the matching' },
   'banka.zkousim': { cs: 'Zkouším…', en: 'Testing…' },

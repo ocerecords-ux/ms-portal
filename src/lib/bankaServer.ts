@@ -486,8 +486,18 @@ export async function doparujUlozenePohyby(
 export async function sesynchronizujBanku(): Promise<VysledekSynchronizace> {
   const celkem: VysledekSynchronizace = { stazeno: 0, nove: 0, sparovano: 0, navrhy: 0, chyby: [] };
 
+  /**
+   * ÚČTY, KTERÉ ŽIJÍ Z MAILŮ A VÝPISŮ, SE PŘES GOCARDLESS NESTAHUJÍ
+   * (19. 12. 2026). Dřív se o ně stahovací úloha pokoušela taky a u každého
+   * zapsala „Přihlášení do GoCardless selhalo (401)" - na obrazovce pak svítila
+   * červená hláška u účtu, se kterým je všechno v pořádku: pohyby mu nosí
+   * upozornění e-mailem, ne API.
+   */
   const napojeni = await prisma.bankConnection.findMany({
-    where: { stav: { in: ['AKTIVNI', 'CEKA'] } },
+    where: {
+      stav: { in: ['AKTIVNI', 'CEKA'] },
+      NOT: { institutionId: { in: ['MAIL_UPOZORNENI', 'ABO_VYPIS', 'ZKOUSKA'] } },
+    },
     select: {
       id: true,
       accountId: true,

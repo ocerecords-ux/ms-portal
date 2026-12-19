@@ -93,7 +93,12 @@ export async function nactiStavBankovniPosty(): Promise<StavBankovniPosty> {
  * Obě se načítají až za běhu a jejich typy se mezi verzemi mění; portál by pak
  * přestal jít sestavit kvůli něčemu, co s bankou vůbec nesouvisí.
  */
-type ImapZprava = { uid: number; source?: Buffer };
+type ImapZprava = {
+  uid: number;
+  source?: Buffer;
+  /** Hlavička bez těla - stačí na průzkum schránky. */
+  envelope?: { from?: { address?: string; name?: string }[]; subject?: string; date?: Date };
+};
 type ImapKlient = {
   connect(): Promise<void>;
   getMailboxLock(slozka: string): Promise<{ release(): void }>;
@@ -235,6 +240,111 @@ async function stahniZpravy(
   }
 
   return { zpravy, nejvyssiUid, zbyva };
+}
+
+/**
+ * CO VŮBEC VE SCHRÁNCE LEŽÍ (19. 12. 2026).
+ *
+ * Když se párování zasekne, první otázka je, jestli banka ty e-maily posílá.
+ * Dokud se na to nedalo kouknout, vypadalo všechno v pořádku: úloha běžela
+ * každé dvě minuty, nehlásila chybu — a přitom nenosila nic, protože ve
+ * schránce nic nového nebylo.
+ *
+ * Tenhle průzkum se do schránky jen podívá: kolik je v ní zpráv, kam v nich
+ * portál došel a od koho a kdy přišla ta poslední. NIC NEČTE NAPLNO a NEHNE
+ * ukazatelem — pustit se dá kdykoliv a nic to nerozbije.
+ */
+export type PruzkumSchranky = {
+  nastaveno: boolean;
+  slozka: string;
+  /** Část adresy odesílatele, která se musí shodovat (BANKA_IMAP_ODESILATEL). */
+  odesilatel: string;
+  ucet: string | null;
+  celkem: number;
+  nejvyssiUid: number;
+  /** Kam došel portál - zprávy nad tímhle UID teprve čekají. */
+  posledniUid: number;
+  ceka: number;
+  /** Několik posledních zpráv ve schránce, od nejnovější. */
+  posledni: { od: string; predmet: string; kdy: string | null; odBanky: boolean }[];
+  chyba: string | null;
+};
+
+export async function prozkoumejSchranku(): Promise<PruzkumSchranky> {
+  const slozka = process.env.BANKA_IMAP_FOLDER || 'INBOX';
+  const odesilatel = (process.env.BANKA_IMAP_ODESILATEL || 'airbank.cz').toLowerCase();
+  const zaklad: PruzkumSchranky = {
+    nastaveno: jeBankovniPostaNastavena(),
+    slozka,
+    odesilatel,
+    ucet: process.env.BANKA_IMAP_USER ?? null,
+    celkem: 0,
+    nejvyssiUid: 0,
+    posledniUid: 0,
+    ceka: 0,
+    posledni: [],
+    chyba: null,
+  };
+  if (!zaklad.nastaveno) return { ...zaklad, chyba: 'Schránka s upozorněními není nastavená.' };
+
+  const stav = await prisma.postaStav.findUnique({ where: { id: STAV_ID } });
+  zaklad.posledniUid = stav?.posledniUid ?? 0;
+
+  const { ImapFlow } = (await import('imapflow')) as unknown as {
+    ImapFlow: new (volby: Record<string, unknown>) => ImapKlient;
+  };
+  const klient = new ImapFlow({
+    host: String(process.env.BANKA_IMAP_HOST),
+    port: Number(process.env.BANKA_IMAP_PORT || 993),
+    secure: process.env.BANKA_IMAP_PORT === '143' ? false : true,
+    auth: {
+      user: String(process.env.BANKA_IMAP_USER),
+      pass: String(process.env.BANKA_IMAP_PASSWORD),
+    },
+    logger: false,
+  });
+
+  try {
+    await klient.connect();
+    try {
+      const zamek = await klient.getMailboxLock(slozka);
+      try {
+        const vse = await klient.search({ all: true }, { uid: true });
+        const uidy = (Array.isArray(vse) ? vse : []).sort((a, b) => a - b);
+        zaklad.celkem = uidy.length;
+        zaklad.nejvyssiUid = uidy.length > 0 ? uidy[uidy.length - 1] : 0;
+        zaklad.ceka = uidy.filter((uid) => uid > zaklad.posledniUid).length;
+
+        // Jen hlavičky posledních pár zpráv - tělo se sem tahat nemusí.
+        const vybrane = uidy.slice(-5);
+        if (vybrane.length > 0) {
+          for await (const zprava of klient.fetch(
+            vybrane.join(','),
+            { uid: true, envelope: true },
+            { uid: true },
+          )) {
+            const od = zprava.envelope?.from?.[0];
+            const adresa = [od?.name, od?.address].filter(Boolean).join(' ').trim();
+            zaklad.posledni.push({
+              od: adresa || '—',
+              predmet: (zprava.envelope?.subject ?? '').slice(0, 120) || '—',
+              kdy: zprava.envelope?.date ? new Date(zprava.envelope.date).toISOString() : null,
+              odBanky: (od?.address ?? '').toLowerCase().includes(odesilatel),
+            });
+          }
+          zaklad.posledni.reverse();
+        }
+      } finally {
+        zamek.release();
+      }
+    } finally {
+      await klient.logout().catch(() => undefined);
+    }
+  } catch (err) {
+    return { ...zaklad, chyba: popisChyby(err) };
+  }
+
+  return zaklad;
 }
 
 /** Z rozebraného e-mailu udělá záznam, kterému rozumí párování. */

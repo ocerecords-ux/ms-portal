@@ -105,6 +105,47 @@ export function BankaKlient({
     chyba: string | null;
   } | null>(null);
 
+  /** Co leží ve schránce s upozorněními - viz lib/bankaMailServer.ts. */
+  const [schranka, setSchranka] = useState<{
+    pruzkum: {
+      slozka: string;
+      odesilatel: string;
+      ucet: string | null;
+      celkem: number;
+      nejvyssiUid: number;
+      posledniUid: number;
+      ceka: number;
+      posledni: { od: string; predmet: string; kdy: string | null; odBanky: boolean }[];
+      chyba: string | null;
+    };
+    kolo: { precteno: number; nove: number; sparovano: number; preskoceno: number; nerozpoznano: number; chyba: string | null } | null;
+  } | null>(null);
+
+  /**
+   * CO JE VE SCHRÁNCE (19. 12. 2026). Portál se do ní podívá a hned pustí
+   * jedno kolo čtení - z toho je vidět, jestli banka e-maily posílá.
+   */
+  async function zkontrolujSchranku() {
+    setBusy('schranka');
+    setChyba(null);
+    setHlaska(null);
+    setSchranka(null);
+    try {
+      const res = await fetch('/api/admin/banka/schranka', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setChyba(hlaskaChyby(data, t, t('banka.schrankaNepodarila')));
+        return;
+      }
+      setSchranka(data);
+      router.refresh();
+    } catch {
+      setChyba(t('banka.schrankaNepodarila'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   /**
    * ZKOUŠKA PÁROVÁNÍ NANEČISTO (19. 12. 2026: „a nemůžeme to nějak
    * vytestovat? Třeba napodobit nějaký mail z banky a vytvořit fiktivní
@@ -362,6 +403,15 @@ export function BankaKlient({
             </button>
             <button
               type="button"
+              onClick={zkontrolujSchranku}
+              disabled={busy !== null}
+              className={vedlejsi}
+              title={t('banka.schrankaTitle')}
+            >
+              {busy === 'schranka' ? t('banka.koukamDoSchranky') : t('banka.zkontrolovatSchranku')}
+            </button>
+            <button
+              type="button"
               onClick={vyzkousej}
               disabled={busy !== null}
               className={vedlejsi}
@@ -374,6 +424,73 @@ export function BankaKlient({
             </button>
           </div>
         </div>
+
+        {schranka && (
+          <div className="rounded-card border border-line bg-field/60 p-4 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <span className="font-heading font-semibold text-ink">
+                {t('banka.schrankaNadpis', { ucet: schranka.pruzkum.ucet ?? '—', slozka: schranka.pruzkum.slozka })}
+              </span>
+              <button
+                type="button"
+                className="text-sm font-body text-muted underline"
+                onClick={() => setSchranka(null)}
+              >
+                {t('obecne.zavrit')}
+              </button>
+            </div>
+
+            {schranka.pruzkum.chyba ? (
+              <p className="text-sm font-body text-danger m-0">{schranka.pruzkum.chyba}</p>
+            ) : (
+              <>
+                <p className="text-sm font-body text-muted m-0">
+                  {t('banka.schrankaPocty', {
+                    celkem: schranka.pruzkum.celkem,
+                    ceka: schranka.pruzkum.ceka,
+                    odesilatel: schranka.pruzkum.odesilatel,
+                  })}
+                </p>
+                {schranka.kolo && (
+                  <p className="text-sm font-body text-muted m-0">
+                    {t('banka.schrankaKolo', {
+                      precteno: schranka.kolo.precteno,
+                      nove: schranka.kolo.nove,
+                      sparovano: schranka.kolo.sparovano,
+                      preskoceno: schranka.kolo.preskoceno,
+                      nerozpoznano: schranka.kolo.nerozpoznano,
+                    })}
+                  </p>
+                )}
+                {schranka.kolo?.chyba && (
+                  <p className="text-sm font-body text-danger m-0">{schranka.kolo.chyba}</p>
+                )}
+                <span className="text-xs font-heading font-semibold uppercase tracking-wide text-muted">
+                  {t('banka.schrankaPosledni')}
+                </span>
+                {schranka.pruzkum.posledni.length === 0 ? (
+                  <p className="text-sm font-body text-muted m-0">{t('banka.schrankaPrazdna')}</p>
+                ) : (
+                  <ul className="flex flex-col gap-1 m-0 p-0 list-none">
+                    {schranka.pruzkum.posledni.map((z, i) => (
+                      <li key={i} className="flex gap-2 text-sm font-body min-w-0">
+                        <span className={z.odBanky ? 'text-status-done' : 'text-muted'}>
+                          {z.odBanky ? '✓' : '·'}
+                        </span>
+                        <span className="min-w-0">
+                          <span className="text-ink">{z.kdy ? new Date(z.kdy).toLocaleString('cs-CZ') : '—'}</span>{' '}
+                          <span className="text-muted">
+                            {z.od} · {z.predmet}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         {zkouska && (
           <div className="rounded-card border border-line bg-field/60 p-4 flex flex-col gap-2">
