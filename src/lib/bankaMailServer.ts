@@ -107,6 +107,9 @@ type ImapKlient = {
   getMailboxLock(slozka: string): Promise<{ release(): void }>;
   search(dotaz: unknown, volby?: unknown): Promise<number[] | false>;
   fetch(rozsah: unknown, dotaz: unknown, volby?: unknown): AsyncIterable<ImapZprava>;
+  /** Seznam složek schránky - pro hledání, kam e-maily z banky padají. */
+  list(): Promise<{ path: string; name?: string; specialUse?: string }[]>;
+  status(slozka: string, volby: unknown): Promise<{ messages?: number }>;
   logout(): Promise<void>;
 };
 type RozebranaZprava = {
@@ -270,6 +273,12 @@ export type PruzkumSchranky = {
   ceka: number;
   /** Několik posledních zpráv ve schránce, od nejnovější. */
   posledni: { od: string; predmet: string; kdy: string | null; odBanky: boolean }[];
+  /**
+   * VŠECHNY SLOŽKY SCHRÁNKY (19. 12. 2026). Portál čte jen jednu (INBOX),
+   * takže když e-maily z banky chodí, ale v ní nejsou, leží nejspíš v jiné -
+   * ve spamu, nebo je tam odklidilo pravidlo. Bez tohohle výpisu se to hádá.
+   */
+  slozky: { cesta: string; zprav: number | null; posledni: string | null; odBanky: boolean }[];
   chyba: string | null;
 };
 
@@ -286,6 +295,7 @@ export async function prozkoumejSchranku(): Promise<PruzkumSchranky> {
     posledniUid: 0,
     ceka: 0,
     posledni: [],
+    slozky: [],
     chyba: null,
   };
   if (!zaklad.nastaveno) return { ...zaklad, chyba: 'Schránka s upozorněními není nastavená.' };
@@ -339,6 +349,55 @@ export async function prozkoumejSchranku(): Promise<PruzkumSchranky> {
         }
       } finally {
         zamek.release();
+      }
+
+      /**
+       * A TEĎ ZBYTEK SCHRÁNKY. U každé složky kolik v ní je zpráv a kdy do ní
+       * naposledy něco přišlo; u té poslední zprávy i to, jestli je od banky.
+       * Hledá se tím odpověď na otázku „maily chodí, ale kde jsou".
+       */
+      const slozky = await klient.list().catch(() => []);
+      let prohlednuto = 0;
+      for (const s of slozky) {
+        if (prohlednuto >= 12) break;
+        prohlednuto += 1;
+        const radek: { cesta: string; zprav: number | null; posledni: string | null; odBanky: boolean } = {
+          cesta: s.path,
+          zprav: null,
+          posledni: null,
+          odBanky: false,
+        };
+        try {
+          const stavSlozky = await klient.status(s.path, { messages: true });
+          radek.zprav = stavSlozky.messages ?? 0;
+          if (radek.zprav > 0) {
+            const zamekSlozky = await klient.getMailboxLock(s.path);
+            try {
+              const uidy = await klient.search({ all: true }, { uid: true });
+              const seznam = (Array.isArray(uidy) ? uidy : []).sort((a, b) => a - b);
+              const posledniUidSlozky = seznam[seznam.length - 1];
+              if (posledniUidSlozky) {
+                for await (const zprava of klient.fetch(
+                  String(posledniUidSlozky),
+                  { uid: true, envelope: true },
+                  { uid: true },
+                )) {
+                  radek.posledni = zprava.envelope?.date
+                    ? new Date(zprava.envelope.date).toISOString()
+                    : null;
+                  radek.odBanky = (zprava.envelope?.from?.[0]?.address ?? '')
+                    .toLowerCase()
+                    .includes(odesilatel);
+                }
+              }
+            } finally {
+              zamekSlozky.release();
+            }
+          }
+        } catch {
+          // Nepřístupná složka (třeba sdílená) nesmí shodit celý průzkum.
+        }
+        zaklad.slozky.push(radek);
       }
     } finally {
       await klient.logout().catch(() => undefined);

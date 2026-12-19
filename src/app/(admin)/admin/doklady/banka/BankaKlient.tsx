@@ -161,6 +161,7 @@ export function BankaKlient({
       posledniUid: number;
       ceka: number;
       posledni: { od: string; predmet: string; kdy: string | null; odBanky: boolean }[];
+      slozky: { cesta: string; zprav: number | null; posledni: string | null; odBanky: boolean }[];
       chyba: string | null;
     };
     kolo: { precteno: number; nove: number; sparovano: number; preskoceno: number; nerozpoznano: number; chyba: string | null } | null;
@@ -610,6 +611,32 @@ export function BankaKlient({
                       </li>
                     ))}
                   </ul>
+                )}
+
+                {schranka.pruzkum.slozky.length > 0 && (
+                  <>
+                    <span className="text-xs font-heading font-semibold uppercase tracking-wide text-muted">
+                      {t('banka.schrankaSlozky')}
+                    </span>
+                    <ul className="flex flex-col gap-1 m-0 p-0 list-none">
+                      {schranka.pruzkum.slozky.map((s) => (
+                        <li key={s.cesta} className="flex gap-2 text-sm font-body min-w-0">
+                          <span className={s.odBanky ? 'text-status-done' : 'text-muted'}>
+                            {s.odBanky ? '✓' : '·'}
+                          </span>
+                          <span className="min-w-0">
+                            <span className="text-ink">{s.cesta}</span>{' '}
+                            <span className="text-muted">
+                              {t('banka.schrankaSlozkaPocet', { pocet: s.zprav ?? 0 })}
+                              {s.posledni
+                                ? ` · ${new Date(s.posledni).toLocaleString('cs-CZ')}`
+                                : ''}
+                            </span>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
                 )}
               </>
             )}

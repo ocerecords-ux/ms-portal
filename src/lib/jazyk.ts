@@ -4552,6 +4552,11 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'This round: read {precteno} · new transactions {nove} · matched {sparovano} · skipped from another sender {preskoceno} · not understood {nerozpoznano}.',
   },
   'banka.schrankaPosledni': { cs: 'Poslední zprávy ve schránce', en: 'Latest messages in the mailbox' },
+  'banka.schrankaSlozky': {
+    cs: 'Všechny složky schránky (portál čte jen jednu)',
+    en: 'All folders in the mailbox (the portal reads only one)',
+  },
+  'banka.schrankaSlozkaPocet': { cs: '{pocet} zpráv', en: '{pocet} messages' },
   'banka.schrankaPrazdna': { cs: 'Ve složce není ani jedna zpráva.', en: 'The folder holds no messages at all.' },
   'banka.schrankaNepodarila': {
     cs: 'Do schránky se nepodařilo podívat.',
