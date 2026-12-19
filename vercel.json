@@ -25,6 +25,10 @@
       "schedule": "*/2 * * * *"
     },
     {
+      "path": "/api/cron/banka-doparovat",
+      "schedule": "*/10 * * * *"
+    },
+    {
       "path": "/api/cron/nove-stopy",
       "schedule": "20 * * * *"
     },

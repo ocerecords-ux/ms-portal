@@ -346,6 +346,133 @@ async function oznam(
   }
 }
 
+/**
+ * DOPÁROVÁNÍ ULOŽENÝCH POHYBŮ (19. 12. 2026: „pořád nám nefunguje to párování
+ * dokladů" — faktury zůstávaly neuhrazené, i když peníze dávno přišly).
+ *
+ * CO BYLO ŠPATNĚ: pohyb se páral JEDINKRÁT, ve chvíli, kdy dorazil. Když
+ * v tu chvíli faktura ještě nebyla vystavená (klient platí podle zálohové,
+ * nebo se fakturuje až druhý den), nesedělo nic a pohyb zůstal ležet ve stavu
+ * NOVÁ — a už se na něj nikdo nikdy nepodíval. Faktura vystavená o hodinu
+ * později proto zůstala neuhrazená napořád, protože platba k ní patřící byla
+ * z pohledu portálu „vyřízená".
+ *
+ * Tohle projde uložené nespárované příchozí platby znovu proti dnešním
+ * neuhrazeným fakturám. Pravidlo zůstává stejné — samo se označí jen to, kde
+ * sedí variabilní symbol i částka. Návrh se z nespárované platby stát může,
+ * obráceně ne: co už jednou někdo viděl jako návrh, portál sám nepřeklopí.
+ *
+ * Běží z cronu /api/cron/banka-doparovat a ze stejných tlačítek jako
+ * stahování.
+ */
+
+/** Jak staré platby se ještě zkoušejí dopárovat. */
+const DOPAROVANI_DNU = 365;
+/** Kolik pohybů na jedno kolo. Víc jich najednou nevznikne. */
+const DOPAROVANI_NA_KOLO = 300;
+
+export type VysledekDoparovani = { prohlednuto: number; sparovano: number; navrhy: number };
+
+export async function doparujUlozenePohyby(): Promise<VysledekDoparovani> {
+  const vysledek: VysledekDoparovani = { prohlednuto: 0, sparovano: 0, navrhy: 0 };
+  const hranice = new Date(Date.now() - DOPAROVANI_DNU * 24 * 60 * 60 * 1000);
+
+  const pohyby = await prisma.bankTransaction.findMany({
+    where: {
+      stav: { in: ['NOVA', 'NAVRH'] },
+      invoiceId: null,
+      amountMinor: { gt: 0 },
+      bookedAt: { gte: hranice },
+    },
+    select: {
+      id: true,
+      stav: true,
+      amountMinor: true,
+      currency: true,
+      variableSymbol: true,
+      reference: true,
+      bookedAt: true,
+      connection: { select: { issuerCompanyId: true } },
+    },
+    orderBy: { bookedAt: 'asc' },
+    take: DOPAROVANI_NA_KOLO,
+  });
+  if (pohyby.length === 0) return vysledek;
+
+  /**
+   * Faktury se načtou jednou na každou naši firmu a pak se v seznamu jen
+   * škrtá. Dotaz na každý pohyb zvlášť by při třech stech pohybech znamenal
+   * tři sta dotazů a součty se počítají z položek.
+   */
+  const fakturyFirmy = new Map<string, FakturaKParovani[]>();
+  const uhrazene: { invoiceId: string; amountMinor: number; currency: Currency; bookedAt: Date }[] = [];
+
+  for (const pohyb of pohyby) {
+    vysledek.prohlednuto++;
+    const firma = pohyb.connection?.issuerCompanyId ?? null;
+    const klic = firma ?? '';
+    let faktury = fakturyFirmy.get(klic);
+    if (!faktury) {
+      faktury = await neuhrazeneFaktury(firma);
+      fakturyFirmy.set(klic, faktury);
+    }
+
+    const nalez = najdiFakturuKPlatbe(
+      {
+        amountMinor: pohyb.amountMinor,
+        currency: pohyb.currency,
+        variableSymbol: pohyb.variableSymbol,
+        reference: pohyb.reference ?? '',
+      },
+      faktury,
+    );
+
+    if (nalez.druh === 'presna') {
+      await prisma.bankTransaction.update({
+        where: { id: pohyb.id },
+        data: { stav: 'AUTO', invoiceId: nalez.invoiceId, navrhInvoiceId: null, navrhDuvod: nalez.duvod },
+      });
+      await prisma.invoice.update({
+        where: { id: nalez.invoiceId },
+        data: { status: 'PAID', paidAt: pohyb.bookedAt, paidAmountMinor: pohyb.amountMinor },
+      });
+      const index = faktury.findIndex((f) => f.id === nalez.invoiceId);
+      if (index >= 0) faktury.splice(index, 1);
+      uhrazene.push({
+        invoiceId: nalez.invoiceId,
+        amountMinor: pohyb.amountMinor,
+        currency: pohyb.currency,
+        bookedAt: pohyb.bookedAt,
+      });
+      vysledek.sparovano++;
+      continue;
+    }
+
+    if (nalez.druh === 'navrh' && pohyb.stav === 'NOVA') {
+      await prisma.bankTransaction.update({
+        where: { id: pohyb.id },
+        data: { stav: 'NAVRH', navrhInvoiceId: nalez.invoiceId, navrhDuvod: nalez.duvod },
+      });
+      vysledek.navrhy++;
+      continue;
+    }
+
+    /**
+     * Pořád to nikam nepatří. Důvod se přepíše, ať na kartě pohybu stojí
+     * dnešní pravda („variabilní symbol nesedí žádné neuhrazené faktuře"),
+     * a ne ta z doby, kdy platba přišla.
+     */
+    if (pohyb.stav === 'NOVA' && nalez.druh === 'nic') {
+      await prisma.bankTransaction.update({ where: { id: pohyb.id }, data: { navrhDuvod: nalez.duvod } });
+    }
+  }
+
+  if (uhrazene.length > 0 || vysledek.navrhy > 0) {
+    await oznam(uhrazene, vysledek.navrhy);
+  }
+  return vysledek;
+}
+
 /** Všechna napojení naráz. Chyba jednoho účtu nezastaví ostatní. */
 export async function sesynchronizujBanku(): Promise<VysledekSynchronizace> {
   const celkem: VysledekSynchronizace = { stazeno: 0, nove: 0, sparovano: 0, navrhy: 0, chyby: [] };

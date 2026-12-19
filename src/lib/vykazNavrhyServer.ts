@@ -141,8 +141,23 @@ export async function pripravNavrhy(userId?: string): Promise<{ nove: number; id
     })),
   ];
 
+  /**
+   * ZVUKAŘ, KTERÝ UŽ V PORTÁLU NENÍ (19. 12. 2026). V kalendáři zůstaly
+   * termíny se zapsaným zvukařem, jehož účet mezitím zmizel. Návrh výkazu se
+   * u nich pokaždé pokusil založit, pokaždé spadl na cizí klíč a úloha každých
+   * pět minut psala do logu chybu, ve které se pak ztrácelo všechno ostatní.
+   * Účty se proto ověří jedním dotazem a termíny po smazaných lidech se tiše
+   * přeskočí - není komu návrh nabídnout.
+   */
+  const komu = Array.from(new Set(navrhy.map((n) => n.userId).filter(Boolean)));
+  const ucty = komu.length
+    ? await prisma.user.findMany({ where: { id: { in: komu } }, select: { id: true } })
+    : [];
+  const existuji = new Set(ucty.map((u) => u.id));
+
   const ids: string[] = [];
   for (const n of navrhy) {
+    if (!existuji.has(n.userId)) continue;
     try {
       // Uz existujici navrh se nepřepisuje - zvukar uz ho treba odmitl nebo
       // si v nem opravil cas.
