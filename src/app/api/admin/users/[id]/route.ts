@@ -226,7 +226,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const formData = await req.formData();
   const parsed = schema.safeParse(readFormData(formData));
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+    // Vlastní věta ze `zod` schématu je česky a klíč nemá (schválně, stejně
+    // jako v dávkách 7s-7ag); klíč dostává jen záložní „Neplatná data.".
+    const vlastni = parsed.error.issues[0]?.message;
+    if (vlastni) return NextResponse.json({ error: vlastni }, { status: 400 });
+    return odpovedChyby('chybaApi.neplatnaData', 400);
   }
   const data = parsed.data;
 

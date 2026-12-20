@@ -120,6 +120,7 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7aq | 14. 12. | Hlášky rout nastavení klíčem — `api/admin/oznameni`, `api/admin/notifikace-prodleva`, `api/admin/prehled-zvukaru` a `api/admin/budget-settings` (5 rout, 4 obrazovky); dvě věty se sjednotily pod klíč, který už obrazovka měla; 26.–29. agenda z `api/admin/**` | [x] |
 | 7ar | 16. 12. | Hlášky tří agend, na které nikdy nedošlo, klíčem — příručka pro Bruna (`api/admin/bruno/prirucka`), načtení technických parametrů do Procesů (`api/admin/procesy/z-parametru`) a zpětné doplnění „Dotočeno" (`api/admin/doplnit-dotoceno`); 3 routy, 3 obrazovky | [x] |
 | 7as | 19. 12. | ARES a poslední „Nemáte oprávnění." — důvody z `lib/ares.ts` jdou klíčem do dvou rout a čtyř obrazovek (včetně veřejného formuláře údajů) a jedenáct vět „Nemáte oprávnění." se rozdělilo podle toho, kudy chyba doputuje: klíčem, jazykem z cookie, nebo schválně nijak (týmová diagnostika) | [x] |
+| 7at | 20. 12. | Záložní „Neplatná data." klíčem napříč šesti už přeloženými agendami — `api/admin/invoices/**`, `expenses/**`, `contracts/**`, `offers/**`, `users/**` a `expense-categories/**` (15 rout); vlastní věta ze `zod` schématu zůstává česká jako v dávkách 7s–7ag | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3521,6 +3522,80 @@ natvrdo ještě v **osmi veřejných routách na token** (`podnet/[token]`,
 `chybaApi.odkazUzNeplati` pro ně od dneška existuje; část z nich vrací holý
 text, ne JSON, takže to chce projít po jedné a rozhodnout u každé, jestli ji
 čte obrazovka, nebo prohlížeč. Patří to do jedné dávky.
+
+### Dávka 7at je HOTOVÁ (20. 12. 2026)
+
+**Jeden mechanický průchod, přesně jak ho navrhla dávka 7as.** V tabulce zase
+nezůstala žádná nezaškrtnutá dávka (dávka 6 čeká schválně), takže se pokračuje
+podle měření z dávky 7aa. Rozsah: **15 rout v šesti agendách, 15 přepsaných
+míst, slovník beze změny (6 739 klíčů)** — klíč `chybaApi.neplatnaData`
+existuje od dávky 7s, chyběla jen místa, která ho používají.
+
+**Co se dělo.** Routy vracely záložní větu takhle:
+
+```ts
+return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Neplatná data.' }, { status: 400 });
+```
+
+Když `zod` vlastní větu neměl, odešla na obrazovku česká „Neplatná data." bez
+klíče — a anglický portál ji ukázal česky. Nově je to rozdělené na dvě větve,
+vzor z dávky 7ag (`pozvanky-udaju`):
+
+```ts
+const vlastni = parsed.error.issues[0]?.message;
+if (vlastni) return NextResponse.json({ error: vlastni }, { status: 400 });
+return odpovedChyby('chybaApi.neplatnaData', 400);
+```
+
+**Vlastní věta ze `zod` schématu zůstává česká a klíč nemá — schválně**, stejně
+jako v dávkách 7s–7ag. Je jich po repozitáři stovky, jsou to věty o konkrétním
+poli („Vyberte člověka nebo firmu...") a dát jim klíč je vlastní dávka, ne
+vedlejší efekt téhle.
+
+**Agendy a routy (15):**
+
+- faktury (3): `invoices`, `invoices/[id]`, `invoices/hromadne-smazani`
+- výdaje (3): `expenses`, `expenses/[id]`, `expenses/[id]/uhrady`
+- smlouvy (3): `contracts`, `contracts/[id]`, `contracts/hromadne-smazani`
+- nabídky (2): `offers`, `offers/[id]`
+- uživatelé (2): `users`, `users/[id]`
+- kategorie výdajů (2): `expense-categories`, `expense-categories/[id]`
+
+**Obrazovky se neměnily ani jedna.** Všechny tyhle agendy prošly dávkami
+7s–7y, takže chybu už čtou přes `hlaskaChyby` — ověřeno u všech, hromadné
+mazání přes `src/components/HromadneMazani.tsx`. Routy `*/nova` v administraci
+na to nemají vliv: POST posílají editory (`OfferEditor`, `InvoiceEditor`),
+které `hlaskaChyby` mají.
+
+**`doklady/import-historie` schválně vynechána.** Má tutéž větu, ale je to
+týmová zkoušečka: nevolá ji ani jedna obrazovka (ověřeno grepem) a česky v ní
+zůstává i „Nemáte oprávnění." a „Chybí vlastní firma." — rozhodnuto v dávce
+7as. Přeložit v ní jednu větu by nikomu nepomohlo.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku, aby se `stubs/` nepsaly do
+pracovní kopie.
+
+**Pracovní kopie byla před dávkou čistá** (`git status`), jen s neverzovaným
+`_k-smazani/`.
+
+**Co zbývá v `api/admin/**`:** měřeno příkazem z dávky 7aa **13 českých
+hlášek** (před dávkou 28). Zbytek je ve třech hromádkách:
+
+1. **Překážky mazání** (`popisPrekazek`) u projektů, uživatelů a firem — věta
+   se značkou, chce `odpovedChybyS`, ale seznam překážek se skládá česky už
+   v knihovně, takže se musí přeložit i on. **Vlastní dávka.**
+2. **`offers/[id]/obsazeni`** („Obsazení se nepodařilo uložit.") a
+   **`akce/[id]/pozvanky`** („Tahle pozvánka už odešla, ze seznamu ji vzít
+   nejde.") — dvě jednotlivé věty, ale `ObsazeniEditor.tsx` chybu přes
+   `hlaskaChyby` nečte, takže je to i zásah do obrazovky. **Dobrý kandidát na
+   příští dávku** spolu s osmi veřejnými routami na token z dávky 7as.
+3. **Pět vět v týmových zkoušečkách** (`foto-check`, `pr-posta`,
+   `dropbox-test`, `uloziste-test`, `doklady/import-historie`) — zůstávají
+   české schválně.
+
+**Fronta „Odkaz už neplatí." z dávky 7as stále stojí**: osm veřejných rout na
+token, klíč `chybaApi.odkazUzNeplati` pro ně existuje.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 
