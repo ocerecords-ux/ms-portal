@@ -200,7 +200,39 @@ export function musicLines(input: Pick<RodnyListFields, 'musicTitle' | 'musicAut
   author: string;
 } {
   if (input.noMusic) return { title: 'Spot bez hudby', author: '—' };
-  return { title: input.musicTitle.trim(), author: input.musicAuthor.trim() };
+  return ocislujSkladby(input.musicTitle.trim(), input.musicAuthor.trim());
+}
+
+/**
+ * VÍC SKLADEB SE OČÍSLUJE (zadání 19. 12. 2026: „když je více skladeb, musí
+ * tam být třeba čísla 1, 2, tady není jasné, co se ke všemu vztahuje").
+ *
+ * Dokument má na hudbu dva řádky vedle sebe - NÁZEV a AUTOR - takže se víc
+ * skladeb do nich spojovalo „+". U dvou skladeb a dvou autorů pak z listu
+ * nešlo poznat, kdo složil kterou: „Pivot + Desert Pulse" a „Zac Nelson +
+ * Videmar" může být i naopak. Čísla to spárují: „1. Pivot · 2. Desert Pulse"
+ * a „1. Zac Nelson · 2. Videmar".
+ *
+ * ČÍSLUJE SE, JEN KDYŽ TO SEDÍ. Rozdělí se obě strany podle „+" a čísla se
+ * doplní jedině tehdy, když z nich vyjde STEJNÝ počet kousků a je jich víc
+ * než jeden. Skladba, která má plus přímo v názvu („Rock + Roll"), tak
+ * zůstane, jak je - jeden autor proti dvěma kouskům názvu znamená, že to
+ * plus není oddělovač.
+ */
+export function ocislujSkladby(title: string, author: string): { title: string; author: string } {
+  const nazvy = rozdelPodlePlus(title);
+  const autori = rozdelPodlePlus(author);
+  if (nazvy.length < 2 || nazvy.length !== autori.length) return { title, author };
+
+  const scislem = (kousky: string[]) => kousky.map((t, i) => `${i + 1}. ${t}`).join(' · ');
+  return { title: scislem(nazvy), author: scislem(autori) };
+}
+
+function rozdelPodlePlus(text: string): string[] {
+  return text
+    .split('+')
+    .map((kousek) => kousek.trim())
+    .filter(Boolean);
 }
 
 /**

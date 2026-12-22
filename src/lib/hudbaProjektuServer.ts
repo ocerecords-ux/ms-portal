@@ -413,11 +413,31 @@ export async function hudbaProRodnyList(
     })) as { nazev: string; autor: string | null }[];
     if (radky.length === 0) return null;
 
-    const nazvy = [...new Set(radky.map((r) => r.nazev.trim()).filter(Boolean))];
-    const autori = [...new Set(radky.map((r) => (r.autor ?? '').trim()).filter(Boolean))];
-    if (nazvy.length === 0) return null;
+    /**
+     * NÁZEV A AUTOR MUSÍ ZŮSTAT V PÁRU (oprava 19. 12. 2026: „když je více
+     * skladeb, musí tam být třeba čísla 1, 2, tady není jasné, co se ke
+     * všemu vztahuje").
+     *
+     * Dřív se zvlášť vybraly názvy a zvlášť autoři a každý seznam se zbavil
+     * duplicit po svém. U dvou skladeb jednoho autora tak vyšly dva názvy
+     * proti jednomu jménu a z listu nešlo poznat, co k čemu patří. Teď se
+     * drží dvojice: skladba bez autora má v druhém sloupci pomlčku, aby
+     * pořadí sedělo. Čísla doplní až `musicLines` v lib/rodnyList.ts.
+     */
+    const dvojice: { nazev: string; autor: string }[] = [];
+    for (const radek of radky) {
+      const nazev = radek.nazev.trim();
+      if (!nazev) continue;
+      const autor = (radek.autor ?? '').trim() || '—';
+      if (dvojice.some((d) => d.nazev === nazev && d.autor === autor)) continue;
+      dvojice.push({ nazev, autor });
+    }
+    if (dvojice.length === 0) return null;
 
-    return { nazev: nazvy.join(' + '), autor: autori.join(' + ') };
+    return {
+      nazev: dvojice.map((d) => d.nazev).join(' + '),
+      autor: dvojice.map((d) => d.autor).join(' + '),
+    };
   } catch (err) {
     console.error('Hudbu pro rodný list se nepodařilo načíst:', err);
     return null;
