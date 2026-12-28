@@ -103,7 +103,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
     await ulozObsazeni(nabidka.id, parsed.data.role);
   } catch (err) {
     console.error('Uložení obsazení nabídky selhalo:', err);
-    return NextResponse.json({ error: 'Obsazení se nepodařilo uložit.' }, { status: 500 });
+    return odpovedChyby('chybaApi.obsazeniNeulozeno', 500);
   }
 
   return NextResponse.json({ ok: true, obsazeni: await nactiObsazeni(nabidka.id) });

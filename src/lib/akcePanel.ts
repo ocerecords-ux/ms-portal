@@ -16,7 +16,15 @@ import { type PolozkaNakupu } from '@/lib/akce';
  */
 
 export type Castka = 'piti' | 'jidlo' | 'ostatni';
-type Skupina = { nazev: string; kam: Castka; slova: string[] };
+/**
+ * ČESKÝ NÁZEV SKUPINY JE KÓD, NE POPISEK (dávka 7av, 28. 12. 2026).
+ *
+ * Název jde z iPadu na server jako název položky, ověřuje se proti seznamu
+ * a ukládá se k akci - přeložit ho by znamenalo, že se v angličtině na nic
+ * netrefí a v databázi leží hlášky ve dvou jazycích. Překládá se proto až
+ * při vykreslení, podle `klic` (vzor `textPristupu`, dávka 7k).
+ */
+type Skupina = { nazev: string; klic: string; kam: Castka; slova: string[] };
 
 /**
  * Pořadí je pořadí na iPadu. Panel je rozdělený na PITÍ a JÍDLO (zadání
@@ -33,35 +41,35 @@ type Skupina = { nazev: string; kam: Castka; slova: string[] };
  */
 const SKUPINY: Skupina[] = [
   // --- pití ---
-  { nazev: 'Pivo', kam: 'piti', slova: ['piv', 'beer'] },
-  { nazev: 'Víno', kam: 'piti', slova: ['vin', 'wine'] },
-  { nazev: 'Sekt', kam: 'piti', slova: ['sekt', 'prosecco', 'bublink', 'champagne', 'sampan'] },
-  { nazev: 'Pálenka', kam: 'piti', slova: ['palenk', 'slivovic', 'hruskovic', 'merunkovic', 'destilat'] },
-  { nazev: 'Whiskey', kam: 'piti', slova: ['whiskey', 'whisky', 'bourbon'] },
-  { nazev: 'Rum', kam: 'piti', slova: ['rum'] },
-  { nazev: 'Vodka', kam: 'piti', slova: ['vodka'] },
-  { nazev: 'Gin', kam: 'piti', slova: ['gin'] },
-  { nazev: 'Tequila', kam: 'piti', slova: ['tequila'] },
-  { nazev: 'Likér', kam: 'piti', slova: ['liker', 'becherovka', 'fernet'] },
-  { nazev: 'Nealko', kam: 'piti', slova: ['nealko', 'limo', 'kofol', 'cola', 'dzus', 'juice'] },
-  { nazev: 'Voda', kam: 'piti', slova: ['vod', 'mineralk'] },
-  { nazev: 'Káva a čaj', kam: 'piti', slova: ['kav', 'coffee', 'caj', 'tea'] },
-  { nazev: 'Led', kam: 'piti', slova: ['led', 'ice'] },
+  { nazev: 'Pivo', klic: 'akcePanel.pivo', kam: 'piti', slova: ['piv', 'beer'] },
+  { nazev: 'Víno', klic: 'akcePanel.vino', kam: 'piti', slova: ['vin', 'wine'] },
+  { nazev: 'Sekt', klic: 'akcePanel.sekt', kam: 'piti', slova: ['sekt', 'prosecco', 'bublink', 'champagne', 'sampan'] },
+  { nazev: 'Pálenka', klic: 'akcePanel.palenka', kam: 'piti', slova: ['palenk', 'slivovic', 'hruskovic', 'merunkovic', 'destilat'] },
+  { nazev: 'Whiskey', klic: 'akcePanel.whiskey', kam: 'piti', slova: ['whiskey', 'whisky', 'bourbon'] },
+  { nazev: 'Rum', klic: 'akcePanel.rum', kam: 'piti', slova: ['rum'] },
+  { nazev: 'Vodka', klic: 'akcePanel.vodka', kam: 'piti', slova: ['vodka'] },
+  { nazev: 'Gin', klic: 'akcePanel.gin', kam: 'piti', slova: ['gin'] },
+  { nazev: 'Tequila', klic: 'akcePanel.tequila', kam: 'piti', slova: ['tequila'] },
+  { nazev: 'Likér', klic: 'akcePanel.liker', kam: 'piti', slova: ['liker', 'becherovka', 'fernet'] },
+  { nazev: 'Nealko', klic: 'akcePanel.nealko', kam: 'piti', slova: ['nealko', 'limo', 'kofol', 'cola', 'dzus', 'juice'] },
+  { nazev: 'Voda', klic: 'akcePanel.voda', kam: 'piti', slova: ['vod', 'mineralk'] },
+  { nazev: 'Káva a čaj', klic: 'akcePanel.kavaCaj', kam: 'piti', slova: ['kav', 'coffee', 'caj', 'tea'] },
+  { nazev: 'Led', klic: 'akcePanel.led', kam: 'piti', slova: ['led', 'ice'] },
   // --- jídlo ---
-  { nazev: 'Chlebíčky', kam: 'jidlo', slova: ['chlebic', 'jednohub', 'canape'] },
-  { nazev: 'Uzeniny', kam: 'jidlo', slova: ['sunk', 'salam', 'uzenin', 'prosciutto', 'slanin', 'klobas', 'parek', 'parky', 'spekac'] },
-  { nazev: 'Sýry', kam: 'jidlo', slova: ['syr', 'cheese', 'hermelin', 'eidam'] },
-  { nazev: 'Maso', kam: 'jidlo', slova: ['maso', 'steak', 'gril', 'kure', 'veprov', 'hovez', 'ryb', 'losos', 'kapr'] },
-  { nazev: 'Pečivo', kam: 'jidlo', slova: ['peciv', 'chleb', 'rohlik', 'baget', 'housk'] },
-  { nazev: 'Přílohy', kam: 'jidlo', slova: ['brambor', 'hranolk', 'ryze', 'testovin'] },
-  { nazev: 'Zelenina a ovoce', kam: 'jidlo', slova: ['salat', 'zelenin', 'okurk', 'rajc', 'paprik', 'ovoc', 'jablk', 'hrozn'] },
-  { nazev: 'Slané', kam: 'jidlo', slova: ['chips', 'orisk', 'tycink', 'slan', 'popcorn', 'krekr'] },
-  { nazev: 'Dezerty', kam: 'jidlo', slova: ['dezert', 'zakus', 'dort', 'kolac', 'cukrovi', 'sladk', 'bonbon', 'cokolad', 'vanock'] },
-  { nazev: 'Dipy a omáčky', kam: 'jidlo', slova: ['dip', 'omack', 'kecup', 'tatark', 'horcic'] },
-  { nazev: 'Polévka', kam: 'jidlo', slova: ['polevk'] },
+  { nazev: 'Chlebíčky', klic: 'akcePanel.chlebicky', kam: 'jidlo', slova: ['chlebic', 'jednohub', 'canape'] },
+  { nazev: 'Uzeniny', klic: 'akcePanel.uzeniny', kam: 'jidlo', slova: ['sunk', 'salam', 'uzenin', 'prosciutto', 'slanin', 'klobas', 'parek', 'parky', 'spekac'] },
+  { nazev: 'Sýry', klic: 'akcePanel.syry', kam: 'jidlo', slova: ['syr', 'cheese', 'hermelin', 'eidam'] },
+  { nazev: 'Maso', klic: 'akcePanel.maso', kam: 'jidlo', slova: ['maso', 'steak', 'gril', 'kure', 'veprov', 'hovez', 'ryb', 'losos', 'kapr'] },
+  { nazev: 'Pečivo', klic: 'akcePanel.pecivo', kam: 'jidlo', slova: ['peciv', 'chleb', 'rohlik', 'baget', 'housk'] },
+  { nazev: 'Přílohy', klic: 'akcePanel.prilohy', kam: 'jidlo', slova: ['brambor', 'hranolk', 'ryze', 'testovin'] },
+  { nazev: 'Zelenina a ovoce', klic: 'akcePanel.zeleninaOvoce', kam: 'jidlo', slova: ['salat', 'zelenin', 'okurk', 'rajc', 'paprik', 'ovoc', 'jablk', 'hrozn'] },
+  { nazev: 'Slané', klic: 'akcePanel.slane', kam: 'jidlo', slova: ['chips', 'orisk', 'tycink', 'slan', 'popcorn', 'krekr'] },
+  { nazev: 'Dezerty', klic: 'akcePanel.dezerty', kam: 'jidlo', slova: ['dezert', 'zakus', 'dort', 'kolac', 'cukrovi', 'sladk', 'bonbon', 'cokolad', 'vanock'] },
+  { nazev: 'Dipy a omáčky', klic: 'akcePanel.dipy', kam: 'jidlo', slova: ['dip', 'omack', 'kecup', 'tatark', 'horcic'] },
+  { nazev: 'Polévka', klic: 'akcePanel.polevka', kam: 'jidlo', slova: ['polevk'] },
   // --- kolem stolu ---
-  { nazev: 'Ubrousky', kam: 'ostatni', slova: ['ubrous', 'servitk'] },
-  { nazev: 'Nádobí', kam: 'ostatni', slova: ['kelim', 'sklenic', 'talir', 'pribor', 'brcka'] },
+  { nazev: 'Ubrousky', klic: 'akcePanel.ubrousky', kam: 'ostatni', slova: ['ubrous', 'servitk'] },
+  { nazev: 'Nádobí', klic: 'akcePanel.nadobi', kam: 'ostatni', slova: ['kelim', 'sklenic', 'talir', 'pribor', 'brcka'] },
 ];
 
 /** Co u stolu nedojde - hotel se nedoplňuje přinesením bedny. */
@@ -119,8 +127,25 @@ export function ocistiExtraTlacitka(vstup: unknown): string[] {
   return hotove;
 }
 
-/** Jedna část panelu - pití, jídlo, zbytek. */
-export type SekcePanelu = { nazev: string; tlacitka: string[] };
+/**
+ * Jedna část panelu - pití, jídlo, zbytek. `nazev` je český kód (viz výš),
+ * `klic` je to, čím se část pojmenuje na obrazovce.
+ */
+export type SekcePanelu = { nazev: string; klic: string; tlacitka: string[] };
+
+/**
+ * Klíč do slovníku podle názvu skupiny (dávka 7av). Co ve slovníku není, je
+ * vlastní položka z nákupu nebo tlačítko navíc od pořadatele - ta se
+ * nepřekládají, jsou to data (pravidlo 4).
+ */
+export const KLIC_SKUPINY: Record<string, string> = Object.fromEntries(
+  SKUPINY.map((s) => [s.nazev, s.klic]),
+);
+
+/** Klíč tlačítka, nebo null u vlastní položky. */
+export function klicTlacitka(nazev: string): string | null {
+  return KLIC_SKUPINY[nazev] ?? null;
+}
 
 /**
  * Tlačítka pro iPad rozdělená na pití, jídlo a ostatní. Skupiny jdou
@@ -155,9 +180,9 @@ export function sekcePanelu(nakup: PolozkaNakupu[], extra: string[]): SekcePanel
   }
 
   return [
-    { nazev: 'Pití', tlacitka: podleCasti('piti') },
-    { nazev: 'Jídlo', tlacitka: podleCasti('jidlo') },
-    { nazev: 'Ostatní', tlacitka: ostatni.slice(0, 40) },
+    { nazev: 'Pití', klic: 'akcePanel.castPiti', tlacitka: podleCasti('piti') },
+    { nazev: 'Jídlo', klic: 'akcePanel.castJidlo', tlacitka: podleCasti('jidlo') },
+    { nazev: 'Ostatní', klic: 'akcePanel.castOstatni', tlacitka: ostatni.slice(0, 40) },
   ].filter((s) => s.tlacitka.length > 0);
 }
 
@@ -214,8 +239,13 @@ export function ocistiPrijemce(vstup: unknown): string[] {
   return hotove;
 }
 
-/** Tlačítko na volný text - vždycky poslední, ať se vejde i to, co nikdo nečekal. */
+/**
+ * Tlačítko na volný text - vždycky poslední, ať se vejde i to, co nikdo
+ * nečekal. Český text je kód jako u skupin (jde na server a ukládá se),
+ * na obrazovce ho pojmenuje `KLIC_JINE`.
+ */
 export const JINE = 'Něco jiného';
+export const KLIC_JINE = 'akcePanel.jine';
 
 /** Jedna hláška z panelu, jak se ukazuje v administraci. */
 export type HlaskaPrehled = {

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { adresaStudia } from '@/lib/studioProHerce';
 import { buildIcs, type IcsEvent } from '@/lib/ics';
+import { prelozit } from '@/lib/jazyk';
+import { nactiJazyk } from '@/lib/jazykServer';
 
 /**
  * POTVRZENÉ TERMÍNY HERCE DO KALENDÁŘE (zadání 19. 9. 2026: „když přijdou
@@ -25,7 +27,7 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
     where: { accessToken: params.token },
     select: { id: true, actorUserId: true, actorName: true },
   });
-  if (!request) return new NextResponse('Odkaz už neplatí.', { status: 404 });
+  if (!request) return new NextResponse(prelozit(nactiJazyk(), 'chybaApi.odkazUzNeplati'), { status: 404 });
 
   const slots = await prisma.recordingSlot.findMany({
     where: request.actorUserId

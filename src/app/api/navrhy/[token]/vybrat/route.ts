@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { projektPodleTokenu } from '@/lib/preposlechOdkaz';
 import { notifyMany } from '@/lib/notifications';
 import { zapisNotifikaci } from '@/lib/projektLogServer';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * KLIENT VYBRAL HERCE (zadání 22. 10. 2026: „když vybere, tak nám to zahlásí
@@ -28,11 +29,11 @@ const schema = z.object({ navrhId: z.string().trim().min(1).max(64) });
 export async function POST(req: NextRequest, { params }: { params: { token: string } }) {
   const caflouProjectId = await projektPodleTokenu(params.token);
   if (!caflouProjectId) {
-    return NextResponse.json({ error: 'Odkaz už neplatí.' }, { status: 404 });
+    return odpovedChyby('chybaApi.odkazUzNeplati', 404);
   }
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: 'Neplatná data.' }, { status: 400 });
+  if (!parsed.success) return odpovedChyby('chybaApi.neplatnaData', 400);
 
   try {
     const navrh = await prisma.navrhHerce.findFirst({
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
       },
       select: { id: true, jmeno: true, user: { select: { name: true, email: true } } },
     });
-    if (!navrh) return NextResponse.json({ error: 'Tenhle návrh tu není.' }, { status: 404 });
+    if (!navrh) return odpovedChyby('chybaApi.navrhTuNeni', 404);
 
     const projekt = await prisma.projectMeta.findUnique({
       where: { caflouProjectId },
@@ -95,6 +96,6 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('POST /api/navrhy/[token]/vybrat selhalo:', err);
-    return NextResponse.json({ error: 'Výběr se nepodařilo uložit.' }, { status: 500 });
+    return odpovedChyby('chybaApi.vyberNeulozen', 500);
   }
 }

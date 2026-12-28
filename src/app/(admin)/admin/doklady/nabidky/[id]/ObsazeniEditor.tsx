@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useJazyk } from '@/app/(portal)/components/JazykProvider';
+import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import { SEKCE, ukazkyPoHercich, type UkazkaData } from '@/lib/prezentaceNabidky';
 import { VyberPole } from '@/components/VyberPole';
 
@@ -107,6 +108,8 @@ export function ObsazeniEditor({
 }) {
   const jazyk = useJazyk();
   const en = jazyk === 'en';
+  /** Hláška z routy chodí od dávky 7au s klíčem - `hlaskaChyby` ji přeloží. */
+  const t = usePreklad();
 
   const [role, setRole] = useState<Role[]>([]);
   const [nazvyRoli, setNazvyRoli] = useState<string[]>([]);
@@ -358,7 +361,9 @@ export function ObsazeniEditor({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || (en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.'));
+        setChyba(
+          hlaskaChyby(data, t, en ? 'The cast could not be saved.' : 'Obsazení se nepodařilo uložit.'),
+        );
         return;
       }
       /*

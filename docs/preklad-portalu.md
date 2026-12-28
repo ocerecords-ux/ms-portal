@@ -121,6 +121,8 @@ kontrolou, nasadí a dávku tady odškrtne.
 | 7ar | 16. 12. | Hlášky tří agend, na které nikdy nedošlo, klíčem — příručka pro Bruna (`api/admin/bruno/prirucka`), načtení technických parametrů do Procesů (`api/admin/procesy/z-parametru`) a zpětné doplnění „Dotočeno" (`api/admin/doplnit-dotoceno`); 3 routy, 3 obrazovky | [x] |
 | 7as | 19. 12. | ARES a poslední „Nemáte oprávnění." — důvody z `lib/ares.ts` jdou klíčem do dvou rout a čtyř obrazovek (včetně veřejného formuláře údajů) a jedenáct vět „Nemáte oprávnění." se rozdělilo podle toho, kudy chyba doputuje: klíčem, jazykem z cookie, nebo schválně nijak (týmová diagnostika) | [x] |
 | 7at | 20. 12. | Záložní „Neplatná data." klíčem napříč šesti už přeloženými agendami — `api/admin/invoices/**`, `expenses/**`, `contracts/**`, `offers/**`, `users/**` a `expense-categories/**` (15 rout); vlastní věta ze `zod` schématu zůstává česká jako v dávkách 7s–7ag | [x] |
+| 7au | 26. 12. | Hlášky osmi veřejných rout na token klíčem — „Odkaz už neplatí." a sousední věty z týchž rout (`podnet/[token]`, `navrhy/[token]/navrh` i `vybrat`, `terminy/[token]/kalendar`, `ical/[token]`, `nataceni-kalendar/[token]`, `akce/panel/[token]`) a k tomu dvě zapomenuté věty z administrace (`offers/[id]/obsazeni`, `akce/[id]/pozvanky`); nově přeložená celá veřejná stránka Podnětu k AudioTaggeru | [x] |
+| 7av | 27.–28. 12. | Agenda Akcí celá anglicky — správa akcí v administraci (`AkceSprava.tsx`), panel u stolu na iPadu (`stul/[token]`), pozvánka na firemní akci (`pozvanka/[token]`, včetně data skládaného natvrdo `cs-CZ`) a dva číselníky `lib/akce.ts` a `lib/akcePanel.ts`; obrazovky si tím konečně přečtou klíče, které jim routy posílají od dávky 7au | [x] |
 
 `[~]` = hotová jen část, a schválně — viz „Dávka 6 je HOTOVÁ Z POLOVINY" níž.
 
@@ -3596,6 +3598,148 @@ hlášek** (před dávkou 28). Zbytek je ve třech hromádkách:
 
 **Fronta „Odkaz už neplatí." z dávky 7as stále stojí**: osm veřejných rout na
 token, klíč `chybaApi.odkazUzNeplati` pro ně existuje.
+
+### Dávka 7au je HOTOVÁ (26. 12. 2026)
+
+**Fronta z dávky 7as je vybraná.** V tabulce zase nezůstala žádná nezaškrtnutá
+dávka (dávka 6 čeká schválně), takže se pokračuje podle soupisu z dávek 7as
+a 7at. Rozsah: **9 rout, 3 obrazovky, 22 přepsaných míst a slovník +23 klíčů
+(6 739 → 6 762)**.
+
+**1) Osm veřejných rout na token (16 vět).** Klíč `chybaApi.odkazUzNeplati`
+existuje od dávky 7as, ale osm rout kolem něj posílalo českou větu natvrdo.
+Při přepisu se braly i sousední věty týchž rout — přeložit v routě jednu větu
+ze tří nemá smysl.
+
+Routy se rozdělily podle toho, **kdo odpověď čte**, stejně jako v dávkách
+7p a 7r:
+
+- **Klíčem** (`odpovedChyby`, chybu čte obrazovka fetchem): `podnet/[token]`
+  (3 věty), `navrhy/[token]/navrh` (4), `navrhy/[token]/vybrat` (4),
+  `akce/panel/[token]` (4). U `navrhy/[token]/navrh` se záložní „Neplatná
+  data." rozdělila na dvě větve podle vzoru z dávky 7at; **vlastní věta ze
+  `zod` schématu zůstává česká a klíč nemá**, jako v dávkách 7s–7at.
+- **Jazykem z cookie** (`prelozit(nactiJazyk(), …)`): `terminy/[token]/kalendar`,
+  `ical/[token]` a `nataceni-kalendar/[token]` (2× odkaz + „Termín už
+  v kalendáři není."). Tyhle tři **nevracejí JSON, ale holý text** — otevírá je
+  kalendář nebo prohlížeč, takže si klíč nemá kdo přeložit a věta musí odejít
+  hotová. `odpovedChybyVJazyce` se použít nedá (ta posílá JSON), proto se text
+  bere rovnou ze slovníku.
+- **Pozor u odběrů:** `ical/[token]` a `nataceni-kalendar/[token]` si v praxi
+  stahuje kalendář v telefonu, který žádnou cookie nenese — tam tedy `nactiJazyk()`
+  vrátí češtinu a věta odejde česky. Je to v pořádku (pravidlo 1, čeština je
+  zdroj pravdy) a pro člověka, který odkaz otevře v prohlížeči, se to zlepší.
+
+**2) Dvě zapomenuté věty z administrace** — přesně ty, které vytipovala dávka
+7at. `offers/[id]/obsazeni` („Obsazení se nepodařilo uložit.") a
+`akce/[id]/pozvanky` („Tahle pozvánka už odešla, ze seznamu ji vzít nejde.").
+`ObsazeniEditor.tsx` chybu nově čte přes `hlaskaChyby` — dostal `usePreklad()`
+vedle svého `useJazyk()`; anglická záložní věta v něm zůstává, jen se k ní už
+nedojde.
+
+**3) Nově přeložená stránka Podnětu k AudioTaggeru** (`podnet/[token]`, page
+i `FormularPodnetu.tsx`, 11 klíčů `podnet.*`). Byla **celá česká** — vyplavalo
+to při přepisu její routy. Stránka leží mimo `JazykProvider` (pravidlo 8),
+takže si jazyk bere z cookie v serverové komponentě a formuláři ho podává
+propem; `t` si formulář skládá sám přes `prelozit`, vzor z `udaje/[token]`.
+`VyberHerceKlientem.tsx` (stránka `navrhy/[token]`, taky mimo provider) dostal
+týž `t` a čte chybu přes `hlaskaChyby`.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny).
+Běžela v kopii repozitáře mimo připojenou složku (`tar` bez `.git`,
+`node_modules` a `stubs`), aby se `stubs/` nepsaly do pracovní kopie.
+
+**Pracovní kopie byla před dávkou čistá** (`git status`), jen s neverzovaným
+`_k-smazani/`.
+
+**CO SE NAŠLO A JE TO CELÁ PŘÍŠTÍ DÁVKA: agenda Akcí je nepřeložená.**
+Dvě routy z téhle dávky (`akce/panel/[token]`, `akce/[id]/pozvanky`) teď klíč
+posílají, ale **jejich obrazovky si ho zatím nepřečtou** — a schválně, protože
+kolem nich není co překládat jednu větu. Česky je tam tohle:
+
+- `stul/[token]` (page i `PanelTlacitek.tsx`) — panel u stolu na iPadu,
+- `pozvanka/[token]` (page i `FormularPozvanky.tsx`) — pozvánka na firemní
+  akci, **a k tomu datum natvrdo `cs-CZ`** (`dateStyle: 'full'`),
+- `(admin)/admin/akce/AkceSprava.tsx` — celá správa akcí,
+- **`src/lib/akcePanel.ts` je číselník**: názvy skupin tlačítek („Pivo",
+  „Víno", „Dezerty", …, asi 30 položek), části panelu („Pití", „Jídlo",
+  „Ostatní") a `JINE` („Něco jiného"). Chodí na iPad i do administrace, takže
+  to je stejná třída jako ostatní číselníky v `src/lib`.
+
+Přeložit v tom dvě hlášky a nechat kolem nich české obrazovky by byl horší
+stav než teď; patří to do jedné dávky celé.
+
+**Co zbývá v `api/admin/**`:** měřeno příkazem z dávky 7aa **11 českých
+hlášek** (před dávkou 13). Zůstávají dvě hromádky z dávky 7at: překážky mazání
+(`popisPrekazek`) u projektů, uživatelů a firem — věta se značkou, kde se
+seznam skládá česky už v knihovně, a pět vět v týmových zkoušečkách, které
+zůstávají české schválně.
+
+### Dávka 7av je HOTOVÁ (28. 12. 2026)
+
+**Vybraná fronta z dávky 7au: agenda Akcí.** Rozsah: **3 obrazovky v 6
+souborech, 2 číselníky v `src/lib` a slovník +269 klíčů (6 762 → 7 031)**.
+
+**Pozor, tahle dávka se nedělala za jeden večer.** Večerní úloha 26. 12.
+dopsala dávku 7au, ale **nestihla commit** — práce zůstala ležet v pracovní
+kopii. Dávka 7av se k ní 28. 12. ráno přidala, taky bez commitu, a navíc
+**s rozbitou typovou kontrolou** (tři hlášky v `lib/akce.ts`, viz níž).
+Večerní úloha 28. 12. tedy nepřekládala nic nového: chybu opravila a
+**obě dávky poslala ven jedním commitem**. Klíče obou dávek jsou v `jazyk.ts`
+promíchané, takže je rozdělit na dva commity by znamenalo rozsekat jeden
+soubor po hunkách a riskovat commit, který se nepřeloží.
+
+**Co se opravilo:** `cileNakupu()` v `lib/akce.ts` zakládala pole prvním
+cílem, který `klicPopisu` má, takže si TypeScript odvodil, že ho musí mít
+i všechny ostatní — a tři `cile.push()` bez klíče padaly na TS2741.
+Návratový typ přitom `klicPopisu` měl správně jako nepovinný; chyběla jen
+táž anotace u lokálního pole:
+
+```ts
+const cile: { klic: string; popis: string; klicPopisu?: string }[] = [
+```
+
+**1) Správa akcí v administraci** (`(admin)/admin/akce/AkceSprava.tsx`, 631
+přepsaných řádků). Administrace `JazykProvider` má, takže jede přes
+`usePreklad()` a `useJazyk()`; na věty se značkou se použily `prelozitKolem`
+a `prelozitNaKusy`, data a časy přes `formatDatumCas` a `formatDatumDlouhy`.
+
+**2) Panel u stolu na iPadu** (`stul/[token]`, page i `PanelTlacitek.tsx`)
+a **3) pozvánka na firemní akci** (`pozvanka/[token]`, page i
+`FormularPozvanky.tsx`). Obě stránky leží **mimo `JazykProvider`**
+(pravidlo 8), takže si jazyk berou z cookie v serverové komponentě a
+formuláři ho podávají propem; `t` si komponenta skládá sama přes `prelozit`
+a `prelozitS`, vzor z `udaje/[token]` a z dávky 7au. `FormularPozvanky.tsx`
+se kreslí dvakrát — veřejně mimo provider a v náhledu u pořadatele uvnitř
+něj — proto `t` propem i tam.
+
+**Datum v pozvánce** se skládalo natvrdo `cs-CZ` s `dateStyle: 'full'`.
+Nově jde přes dva nové formátovače ve slovníku: `formatDatumSDnem`
+(den v týdnu, datum a čas) a `formatDatumDlouhy`. V `src/app/pozvanka`,
+`src/app/stul`, `admin/akce` ani v obou číselnících už `cs-CZ` nikde není.
+
+**4) Dva číselníky v `src/lib`.** `akcePanel.ts` (skupiny tlačítek „Pivo",
+„Víno", „Dezerty", … a části panelu „Pití", „Jídlo", „Ostatní") a `akce.ts`
+(druhy otázek, cíle nákupu, odhady dávek) dostaly **`klic` vedle české
+věty** — čeština zůstává zdroj pravdy, přesně jako u ostatních číselníků od
+dávky 7e. U odhadů je to `Odhad.klic`, u druhů otázek `klicNazev`
+a `klicPopis`, u cílů nákupu nepovinný `klicPopisu`.
+
+**Co klíč schválně nedostalo:** výchozí nabídka u otázky „Co pijete?"
+(„Bílé víno", „Červené víno", …) a texty otázek od pořadatele. To jsou
+**data uživatele** (pravidlo o nezasahování do dat), pořadatel si je přepisuje
+sám, takže se nepřekládají — proto má v `cileNakupu()` klíč jediný cíl
+„Všichni, kdo dorazí" a zbytek se skládá z textu otázky.
+
+**Typová kontrola: diff proti známým hláškám prázdný** (22 řádků beze změny)
+po opravě výš. Běžela v kopii repozitáře mimo připojenou složku (`tar` bez
+`.git`, `node_modules`, `stubs` a `.next`).
+
+**Co zbývá:** v tabulce zase nezůstala žádná nezaškrtnutá dávka (dávka 6 čeká
+schválně). V `api/admin/**` je měřeno příkazem z dávky 7aa **11 českých
+hlášek** — pořád dvě hromádky z dávky 7at: překážky mazání (`popisPrekazek`)
+u projektů, uživatelů a firem, kde se seznam skládá česky už v knihovně,
+a pět vět v týmových zkoušečkách, které zůstávají české schválně.
 
 ### Dávka 6 je HOTOVÁ Z POLOVINY - a schválně
 

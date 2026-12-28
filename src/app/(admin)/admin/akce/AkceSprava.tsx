@@ -25,8 +25,11 @@ import {
   type PolozkaNakupu,
   type PozvankaPrehled,
 } from '@/lib/akce';
-import { JINE, lahvePolozky, sekcePanelu, type HlaskaPrehled } from '@/lib/akcePanel';
+import { JINE, KLIC_JINE, klicTlacitka, lahvePolozky, sekcePanelu, type HlaskaPrehled } from '@/lib/akcePanel';
 import { FormularPozvanky } from '@/app/pozvanka/[token]/FormularPozvanky';
+import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
+import { formatDatumCas, formatDatumDlouhy, prelozitKolem, prelozitNaKusy } from '@/lib/jazyk';
 
 /**
  * FIREMNÍ AKCE - obrazovka pořadatele (zadání 25. 11. 2026).
@@ -38,9 +41,10 @@ import { FormularPozvanky } from '@/app/pozvanka/[token]/FormularPozvanky';
  * které pozvaný dostane v odkazu. Obojí se překresluje při psaní, takže se
  * nemusí nic odesílat naslepo.
  *
- * POPISKY JSOU PSANÉ TADY, ne přes lib/jazyk.ts: ten má rozdělanou práci
- * překladová dávka a dvě ruce v jednom souboru končí přepsanou prací.
- * Obrazovku vidí jeden člověk z firmy, takže je česky.
+ * POPISKY JDOU PŘES SLOVNÍK (dávka 7av). Administrace má `JazykProvider`
+ * (dávka 4), takže se text bere `usePreklad()`. Co píše pořadatel - název
+ * akce, text pozvánky, otázky ankety, názvy položek v nákupu - jsou data
+ * a zůstávají, jak je napsal (pravidlo 4).
  */
 
 type Detail = {
@@ -80,34 +84,34 @@ const PRAZDNA: Detail = {
 const DRUHY_NAHLEDU = [
   {
     klic: 'pozvanka' as const,
-    nazev: 'Pozvánka',
-    popis: 'Co odejde tlačítkem Rozeslat.',
+    klicNazev: 'akce.nahledPozvanka',
+    klicPopis: 'akce.nahledPozvankaPopis',
     pole: 'text' as const,
-    nadpis: 'Text pozvánky',
-    vzor: 'Krátký text pozvánky.\n\nPrázdný řádek dělá odstavec - sem patří instrukce: kdy dorazit, jak se tam dostat, co s sebou.',
+    klicNadpis: 'akce.nadpisTextPozvanky',
+    klicVzor: 'akce.vzorPozvanky',
   },
   {
     klic: 'potvrzeni' as const,
-    nazev: 'Potvrzení',
-    popis: 'Přijde hned po vyplnění ankety.',
+    klicNazev: 'akce.nahledPotvrzeni',
+    klicPopis: 'akce.nahledPotvrzeniPopis',
     pole: 'textPotvrzeni' as const,
-    nadpis: 'Text potvrzení',
-    vzor: 'Prázdné = „díky, máme to. Počítáme s vámi — tady je, co jste vyplnil(a):"\n\nCo sem napíšeš, tu větu nahradí. Odpovědi, termín a tlačítka zůstanou.',
+    klicNadpis: 'akce.nadpisTextPotvrzeni',
+    klicVzor: 'akce.vzorPotvrzeni',
   },
   {
     klic: 'pripomenuti' as const,
-    nazev: 'Připomínka',
-    popis: 'Den předem, jen tomu, kdo dorazí.',
+    klicNazev: 'akce.nahledPripomenuti',
+    klicPopis: 'akce.nahledPripomenutiPopis',
     pole: 'textPripomenuti' as const,
-    nadpis: 'Text připomínky',
-    vzor: 'Prázdné = „zítra se vidíme. Jen připomínáme, kdy a kde:"\n\nSem patří to, co se hodí den předem: kdy dorazit, kde zaparkovat, co s sebou. Text pozvánky se sem nekopíruje.',
+    klicNadpis: 'akce.nadpisTextPripomenuti',
+    klicVzor: 'akce.vzorPripomenuti',
   },
 ];
 
-const SKUPINY: { klic: Kandidat['skupina']; nazev: string }[] = [
-  { klic: 'TYM', nazev: 'Tým' },
-  { klic: 'HERCI', nazev: 'Herci' },
-  { klic: 'KLIENTI', nazev: 'Klienti' },
+const SKUPINY: { klic: Kandidat['skupina']; klicNazvu: string }[] = [
+  { klic: 'TYM', klicNazvu: 'akce.skupinaTym' },
+  { klic: 'HERCI', klicNazvu: 'akce.skupinaHerci' },
+  { klic: 'KLIENTI', klicNazvu: 'akce.skupinaKlienti' },
 ];
 
 export function AkceSprava({
@@ -138,6 +142,15 @@ export function AkceSprava({
   hlasky: HlaskaPrehled[];
 }) {
   const router = useRouter();
+  const t = usePreklad();
+  const jazyk = useJazyk();
+  /** „Uložit" / „Založit akci" do věty o ukládání - česky v uvozovkách. */
+  const vUvozovkach = (text: string) => (jazyk === 'cs' ? `\u201e${text}\u201c` : `\u2018${text}\u2019`);
+  /** Skupina tlačítek ze slovníku, vlastní položka z nákupu pod svým jménem. */
+  const popisTlacitka = (nazev: string) => {
+    const klic = klicTlacitka(nazev);
+    return klic ? t(klic) : nazev;
+  };
   const [detail, setDetail] = useState<Detail>(vybrana ?? PRAZDNA);
   const [otazky, setOtazky] = useState<Otazka[]>(
     vybrana ? otazkyAkce : VYCHOZI_OTAZKY,
@@ -219,6 +232,18 @@ export function AkceSprava({
 
   /** Nabídka „pro koho" v nákupu - všichni, kdo dorazí, plus každá odpověď. */
   const cile = useMemo(() => cileNakupu(otazky), [otazky]);
+  /**
+   * Pro koho se položka počítá. Jediný cíl, který není složený z textu
+   * otázky, je „všichni, kdo dorazí" - a jako jediný má klíč do slovníku
+   * (dávka 7av). Zbytek jsou otázky a možnosti od pořadatele, tedy data.
+   */
+  /** Záložní „ano/ne" do souhrnu odpovědí, když si je pořadatel nepřepsal. */
+  const zalozniSlova = { ano: t('akce.malaAno'), ne: t('akce.malaNe') };
+  const popisProKoho = (cil: string) => {
+    const nalez = cile.find((c) => c.klic === cil);
+    if (nalez?.klicPopisu) return t(nalez.klicPopisu);
+    return nalez?.popis ?? popisCile(otazky, cil);
+  };
   /** Co portál navrhne k rozepsané položce - ukazuje se rovnou pod formulářem. */
   const odhadNove = useMemo(() => odhadPolozky(novaPolozka.nazev), [novaPolozka.nazev]);
   const [pracuje, setPracuje] = useState(false);
@@ -294,9 +319,7 @@ export function AkceSprava({
   const doKdyText = (() => {
     if (!detail.odpovedDo) return null;
     const d = new Date(`${detail.odpovedDo}T00:00:00`);
-    return Number.isNaN(d.getTime())
-      ? null
-      : new Intl.DateTimeFormat('cs-CZ', { dateStyle: 'long' }).format(d);
+    return Number.isNaN(d.getTime()) ? null : formatDatumDlouhy(jazyk, d);
   })();
   const popisek = 'text-[11px] font-heading uppercase tracking-wide text-muted';
 
@@ -319,7 +342,7 @@ export function AkceSprava({
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; id?: string };
       if (!res.ok) {
-        setChyba(data?.error || 'Nepodařilo se to.');
+        setChyba(hlaskaChyby(data, t, t('akce.nepodariloSeTo')));
         return null;
       }
       setHlaska(hotovo);
@@ -327,7 +350,7 @@ export function AkceSprava({
       return data;
     } catch (err) {
       console.error('Akce:', err);
-      setChyba('Nepodařilo se to.');
+      setChyba(t('akce.nepodariloSeTo'));
       return null;
     } finally {
       setPracuje(false);
@@ -336,7 +359,7 @@ export function AkceSprava({
 
   async function ulozDetail() {
     if (!detail.nazev.trim()) {
-      setChyba('Napište aspoň název.');
+      setChyba(t('akce.napisteNazev'));
       return;
     }
     const telo = {
@@ -353,7 +376,7 @@ export function AkceSprava({
       otazky,
     };
     if (!detail.id) {
-      const data = await posli('/api/admin/akce', telo, 'Akce založena.');
+      const data = await posli('/api/admin/akce', telo, t('akce.zalozena'));
       if (data?.id) router.push(`/admin/akce?id=${encodeURIComponent(data.id)}`);
       return;
     }
@@ -368,10 +391,10 @@ export function AkceSprava({
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string };
-        setChyba(data?.error || 'Uložení se nepodařilo.');
+        setChyba(hlaskaChyby(data, t, t('akce.ulozeniNepodarilo')));
         return;
       }
-      setHlaska('Uloženo.');
+      setHlaska(t('akce.ulozeno'));
       router.refresh();
     } finally {
       setPracuje(false);
@@ -443,10 +466,10 @@ export function AkceSprava({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ nakup: seznam }),
       });
-      if (!res.ok) setChyba('Nákupní seznam se nepodařilo uložit.');
+      if (!res.ok) setChyba(t('akce.nakupNeulozen'));
     } catch (err) {
       console.error('Nakup akce:', err);
-      setChyba('Nákupní seznam se nepodařilo uložit.');
+      setChyba(t('akce.nakupNeulozen'));
     }
   }
 
@@ -457,7 +480,7 @@ export function AkceSprava({
   function pridejPolozku() {
     const nazev = novaPolozka.nazev.trim();
     if (!nazev) {
-      setChyba('Napište název položky.');
+      setChyba(t('akce.napisteNazevPolozky'));
       return;
     }
     const rucni = Number(novaPolozka.naOsobu.replace(',', '.'));
@@ -497,7 +520,7 @@ export function AkceSprava({
   function bunkaOdpovedi(o: Otazka, p: PozvankaPrehled): string {
     const hodnota = p.odpovedi[o.id];
     if (hodnota === undefined) return '—';
-    if (o.typ === 'ANO_NE') return hodnota ? (o.ano ?? 'ano') : (o.ne ?? 'ne');
+    if (o.typ === 'ANO_NE') return hodnota ? (o.ano ?? t('akce.malaAno')) : (o.ne ?? t('akce.malaNe'));
     if (Array.isArray(hodnota)) return hodnota.join(', ');
     return String(hodnota);
   }
@@ -507,18 +530,22 @@ export function AkceSprava({
    * jméno a odpovědi nikdo nepotřebuje.
    */
   async function zkopirujTabulku() {
-    const hlavicka = ['Jméno', 'Dorazí', ...otazkyBezDorazeni.map((o) => o.text)];
+    const hlavicka = [
+      t('akce.sloupecJmeno'),
+      t('akce.sloupecDorazi'),
+      ...otazkyBezDorazeni.map((o) => o.text),
+    ];
     const radky = odpovedeli.map((p) => [
       p.jmeno,
-      p.dorazi === true ? 'ano' : 'ne',
+      p.dorazi === true ? t('akce.malaAno') : t('akce.malaNe'),
       ...otazkyBezDorazeni.map((o) => bunkaOdpovedi(o, p)),
     ]);
     const text = [hlavicka, ...radky].map((r) => r.join('\t')).join('\n');
     try {
       await navigator.clipboard.writeText(text);
-      setHlaska('Tabulka zkopírována.');
+      setHlaska(t('akce.tabulkaZkopirovana'));
     } catch {
-      window.prompt('Zkopírujte tabulku:', text);
+      window.prompt(t('akce.zkopirujteTabulku'), text);
     }
   }
 
@@ -530,20 +557,20 @@ export function AkceSprava({
     const data = await posli(
       `/api/admin/akce/${encodeURIComponent(detail.id)}/pozvanky`,
       { lide },
-      'Přidáno do seznamu.',
+      t('akce.pridanoDoSeznamu'),
     );
     if (data) setVybrani([]);
   }
 
   async function pridejRucne() {
     if (!detail.id || !rucniMail.includes('@')) {
-      setChyba('Zadejte platnou adresu.');
+      setChyba(t('akce.zadejtePlatnouAdresu'));
       return;
     }
     const data = await posli(
       `/api/admin/akce/${encodeURIComponent(detail.id)}/pozvanky`,
       { lide: [{ jmeno: rucniJmeno || rucniMail, email: rucniMail }] },
-      'Přidáno do seznamu.',
+      t('akce.pridanoDoSeznamu'),
     );
     if (data) {
       setRucniJmeno('');
@@ -561,21 +588,23 @@ export function AkceSprava({
     if (!detail.id) return;
     const kolik = ids?.length ?? pozvanky.filter((p) => !p.odeslanoAt).length;
     if (kolik === 0) {
-      setHlaska('Všem už pozvánka odešla.');
+      setHlaska(t('akce.vsemUzOdeslo'));
       return;
     }
+    // Čeština počítá jinak než angličtina (1 / 2-4 / 5+) - proto tři klíče,
+    // v angličtině je ve všech táž věta (pravidlo 7).
     const otazka = komu
-      ? `Poslat pozvánku: ${komu}?`
+      ? t('akce.poslatPozvanku', { komu })
       : kolik === 1
-        ? 'Odeslat 1 pozvánku?'
+        ? t('akce.odeslatJednu')
         : kolik < 5
-          ? `Odeslat ${kolik} pozvánky?`
-          : `Odeslat ${kolik} pozvánek?`;
+          ? t('akce.odeslatNekolik', { kolik })
+          : t('akce.odeslatMnoho', { kolik });
     if (!window.confirm(otazka)) return;
     await posli(
       `/api/admin/akce/${encodeURIComponent(detail.id)}/odeslat`,
       ids ? { pozvanky: ids } : {},
-      komu ? 'Pozvánka odeslána.' : 'Rozesláno.',
+      komu ? t('akce.pozvankaOdeslana') : t('akce.rozeslano'),
     );
   }
 
@@ -584,7 +613,7 @@ export function AkceSprava({
     await posli(
       `/api/admin/akce/${encodeURIComponent(detail.id)}/pozvanky`,
       { odebrat: id },
-      'Odebráno ze seznamu.',
+      t('akce.odebranoZeSeznamu'),
     );
   }
 
@@ -660,9 +689,9 @@ export function AkceSprava({
   }
 
   const stav = (p: PozvankaPrehled) => {
-    if (!p.odeslanoAt) return 'nepozváno';
-    if (!p.odpovedelAt) return 'čeká na odpověď';
-    return p.dorazi ? 'dorazí' : 'nedorazí';
+    if (!p.odeslanoAt) return t('akce.stavNepozvano');
+    if (!p.odpovedelAt) return t('akce.stavCeka');
+    return p.dorazi ? t('akce.stavDorazi') : t('akce.stavNedorazi');
   };
 
   return (
@@ -674,23 +703,27 @@ export function AkceSprava({
             stránkou jednoho večírku. */}
         <div>
           <span className="text-[11px] font-heading uppercase tracking-wide text-muted">
-            Akce a pozvánky
+            {t('akce.sekce')}
           </span>
           <h1 className="font-heading font-semibold text-2xl sm:text-3xl text-ink m-0 mt-0.5 uppercase">
-            {detail.id ? detail.nazev : 'Nová akce'}
+            {detail.id ? detail.nazev : t('akce.novaAkce')}
           </h1>
-          <p className="text-sm font-body text-muted m-0 mt-1">
-            Napište pozvánku, vyberte koho pozvat a rozešlete ji. Každý dostane vlastní odkaz
-            s dotazníkem - účast, ubytování a co pije.
-          </p>
+          <p className="text-sm font-body text-muted m-0 mt-1">{t('akce.podnadpis')}</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {/* Celkem pozvaných - menší číslo u tlačítek, velké karty níž patří
               třem hromádkám, které mají pod sebou sloupce jmen. */}
           {detail.id && (
             <span className="rounded-pill border border-line bg-field px-3.5 py-2 text-xs font-heading font-semibold text-muted">
-              Pozváno <strong className="text-ink tabular-nums">{souhrn.pozvano}</strong>
-              {' · '}odesláno <strong className="text-ink tabular-nums">{souhrn.odeslano}</strong>
+              {prelozitNaKusy(jazyk, 'akce.pozvanoOdeslano', ['pozvano', 'odeslano']).map((kus, i) =>
+                kus.znacka ? (
+                  <strong key={i} className="text-ink tabular-nums">
+                    {kus.znacka === 'pozvano' ? souhrn.pozvano : souhrn.odeslano}
+                  </strong>
+                ) : (
+                  <span key={i}>{kus.text}</span>
+                ),
+              )}
             </span>
           )}
           {/* PŘEPÍNAČ JEN KDYŽ JE CO PŘEPÍNAT (29. 11. 2026: „je to podstránka,
@@ -725,7 +758,7 @@ export function AkceSprava({
               >
                 +
               </span>
-              Pozvat
+              {t('akce.pozvat')}
               {nepozvani > 0 && <span className="tabular-nums opacity-80">{nepozvani}</span>}
             </button>
           )}
@@ -742,7 +775,7 @@ export function AkceSprava({
             }}
             className="rounded-pill border border-line bg-transparent text-muted font-heading font-semibold text-xs px-3.5 py-2 cursor-pointer hover:text-brand-purple hover:border-brand-purple transition-colors"
           >
-            Nová akce
+            {t('akce.novaAkce')}
           </button>
         </div>
       </div>
@@ -756,23 +789,23 @@ export function AkceSprava({
         <div className="grid gap-3 grid-cols-3">
           {[
             {
-              popis: 'Dorazí',
+              popis: t('akce.kartaDorazi'),
               hodnota: souhrn.dorazi,
-              pod: `z ${souhrn.pozvano} pozvaných`,
+              pod: t('akce.kartaZPozvanych', { pocet: souhrn.pozvano }),
               barva: 'border-brand-green/40 bg-brand-green/10',
               cislo: 'text-brand-greenDeep',
             },
             {
-              popis: 'Nedorazí',
+              popis: t('akce.kartaNedorazi'),
               hodnota: souhrn.nedorazi,
-              pod: `odpovědělo ${souhrn.odpovedelo}`,
+              pod: t('akce.kartaOdpovedelo', { pocet: souhrn.odpovedelo }),
               barva: 'border-line bg-dangerTint',
               cislo: 'text-danger',
             },
             {
-              popis: 'Čeká se',
+              popis: t('akce.kartaCeka'),
               hodnota: ceka.length,
-              pod: 'ještě neodpovědělo',
+              pod: t('akce.kartaNeodpovedelo'),
               barva: 'border-line bg-field',
               cislo: 'text-ink',
             },
@@ -798,9 +831,9 @@ export function AkceSprava({
       {detail.id && (
         <div className="flex items-center gap-1.5 flex-wrap border-b border-line pb-3">
           {[
-            { klic: 'pozvanka' as const, nazev: 'Pozvánka a anketa' },
-            { klic: 'odpovedi' as const, nazev: `Kdo dorazí (${dorazi.length})` },
-            { klic: 'nakup' as const, nazev: 'Co nakoupit' },
+            { klic: 'pozvanka' as const, nazev: t('akce.zalozkaPozvanka') },
+            { klic: 'odpovedi' as const, nazev: t('akce.zalozkaOdpovedi', { pocet: dorazi.length }) },
+            { klic: 'nakup' as const, nazev: t('akce.zalozkaNakup') },
           ].map((z) => (
             <button
               key={z.klic}
@@ -835,19 +868,21 @@ export function AkceSprava({
         <>
       {/* 1. POZVÁNKA */}
       <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
-        <h2 className="font-heading font-semibold text-base text-ink m-0">Pozvánka</h2>
+        <h2 className="font-heading font-semibold text-base text-ink m-0">
+          {t('akce.nadpisPozvanka')}
+        </h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex flex-col gap-1.5">
-            <span className={popisek}>Název</span>
+            <span className={popisek}>{t('akce.poleNazev')}</span>
             <input
               value={detail.nazev}
               onChange={(e) => setDetail({ ...detail, nazev: e.target.value })}
-              placeholder="Vánoční večírek 2026"
+              placeholder={t('akce.vzorNazev')}
               className={pole}
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className={popisek}>Kdy</span>
+            <span className={popisek}>{t('akce.poleKdy')}</span>
             <input
               type="datetime-local"
               value={detail.kdy}
@@ -856,25 +891,25 @@ export function AkceSprava({
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className={popisek}>Kde</span>
+            <span className={popisek}>{t('akce.poleKde')}</span>
             <input
               value={detail.misto}
               onChange={(e) => setDetail({ ...detail, misto: e.target.value })}
-              placeholder="Adresa nebo název podniku"
+              placeholder={t('akce.vzorKde')}
               className={pole}
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className={popisek}>Odkaz na mapu</span>
+            <span className={popisek}>{t('akce.poleMapa')}</span>
             <input
               value={detail.mapa}
               onChange={(e) => setDetail({ ...detail, mapa: e.target.value })}
-              placeholder="Nepovinné - bez něj se hledá místo na Mapách Google"
+              placeholder={t('akce.vzorMapa')}
               className={pole}
             />
           </label>
           <label className="flex flex-col gap-1.5">
-            <span className={popisek}>Odpovědět do</span>
+            <span className={popisek}>{t('akce.poleOdpovedetDo')}</span>
             <input
               type="date"
               value={detail.odpovedDo}
@@ -889,7 +924,7 @@ export function AkceSprava({
             přepíná obojí naráz, aby bylo vidět, co se zrovna mění. */}
         <label className="flex flex-col gap-1.5">
           <span className="flex items-center justify-between gap-2 flex-wrap">
-            <span className={popisek}>{vybranyDruh.nadpis}</span>
+            <span className={popisek}>{t(vybranyDruh.klicNadpis)}</span>
             <span className="flex items-center gap-1.5">
               {DRUHY_NAHLEDU.map((d) => (
                 <button
@@ -902,7 +937,7 @@ export function AkceSprava({
                       : 'border-line text-muted hover:border-brand-purple'
                   }`}
                 >
-                  {d.nazev}
+                  {t(d.klicNazev)}
                 </button>
               ))}
             </span>
@@ -911,7 +946,7 @@ export function AkceSprava({
             value={detail[vybranyDruh.pole]}
             onChange={(e) => setDetail({ ...detail, [vybranyDruh.pole]: e.target.value })}
             rows={6}
-            placeholder={vybranyDruh.vzor}
+            placeholder={t(vybranyDruh.klicVzor)}
             className={pole}
           />
         </label>
@@ -922,7 +957,7 @@ export function AkceSprava({
             disabled={pracuje}
             className="rounded-lg bg-brand-purple text-white font-heading font-semibold text-sm px-4 py-2 border-0 cursor-pointer disabled:opacity-60"
           >
-            {detail.id ? 'Uložit' : 'Založit akci'}
+            {detail.id ? t('akce.ulozit') : t('akce.zalozitAkci')}
           </button>
         </div>
       </section>
@@ -933,10 +968,13 @@ export function AkceSprava({
       <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="font-heading font-semibold text-base text-ink m-0">Anketa</h2>
+            <h2 className="font-heading font-semibold text-base text-ink m-0">
+              {t('akce.nadpisAnketa')}
+            </h2>
             <p className="text-sm font-body text-muted m-0 mt-1">
-              Na co se v pozvánce ptáme. Změny se uloží tlačítkem{' '}
-              {detail.id ? '„Uložit"' : '„Založit akci"'} výš.
+              {t('akce.anketaPopis', {
+                tlacitko: vUvozovkach(detail.id ? t('akce.ulozit') : t('akce.zalozitAkci')),
+              })}
             </p>
           </div>
           <button
@@ -944,7 +982,7 @@ export function AkceSprava({
             onClick={() => setAnketaOtevrena(true)}
             className="rounded-lg border border-line px-3.5 py-2 text-xs font-heading font-semibold text-brand-purple hover:border-brand-purple transition-colors"
           >
-            Upravit otázky ({otazky.length})
+            {t('akce.upravitOtazky', { pocet: otazky.length })}
           </button>
         </div>
         <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
@@ -953,17 +991,17 @@ export function AkceSprava({
               key={o.id}
               className="rounded-lg border border-line bg-field px-3 py-2 flex items-center gap-2 flex-wrap"
             >
-              <span className="text-sm font-heading text-ink">{o.text || '(bez otázky)'}</span>
+              <span className="text-sm font-heading text-ink">{o.text || t('akce.bezOtazky')}</span>
               <span className="text-[11px] font-body text-muted">
                 {o.typ === 'ANO_NE'
-                  ? `${o.ano ?? 'ano'} / ${o.ne ?? 'ne'}`
+                  ? `${o.ano ?? t('akce.malaAno')} / ${o.ne ?? t('akce.malaNe')}`
                   : o.typ === 'VYBER'
                     ? (o.moznosti ?? []).join(' · ')
-                    : 'vlastní slova'}
+                    : t('akce.vlastniSlova')}
               </span>
               {o.id === KLIC_DORAZI && (
                 <span className="ml-auto rounded-pill border border-line px-2 py-0.5 text-[10px] font-heading font-semibold text-muted">
-                  základní
+                  {t('akce.zakladni')}
                 </span>
               )}
             </li>
@@ -984,14 +1022,16 @@ export function AkceSprava({
               Rozesílání se přestěhovalo do záložky Lidé; tahle záložka se
               jen kouká. */}
           <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
-            <h2 className="font-heading font-semibold text-base text-ink m-0">Kdo dorazí</h2>
+            <h2 className="font-heading font-semibold text-base text-ink m-0">
+              {t('akce.nadpisKdoDorazi')}
+            </h2>
 
             {/* Tři sloupce jmen - tohle je to „jedno místo". */}
             <div className="grid gap-3 sm:grid-cols-3 items-start">
               {[
-                { nazev: 'Dorazí', lide: dorazi, barva: 'border-brand-green/40 bg-brand-green/10 text-brand-greenDeep' },
-                { nazev: 'Nedorazí', lide: nedorazi, barva: 'border-line bg-dangerTint text-danger' },
-                { nazev: 'Čeká se', lide: ceka, barva: 'border-line bg-field text-muted' },
+                { nazev: t('akce.kartaDorazi'), lide: dorazi, barva: 'border-brand-green/40 bg-brand-green/10 text-brand-greenDeep' },
+                { nazev: t('akce.kartaNedorazi'), lide: nedorazi, barva: 'border-line bg-dangerTint text-danger' },
+                { nazev: t('akce.kartaCeka'), lide: ceka, barva: 'border-line bg-field text-muted' },
               ].map((sl) => (
                 <div key={sl.nazev} className={`rounded-lg border px-3 py-2.5 flex flex-col gap-1.5 ${sl.barva}`}>
                   <span className="text-[11px] font-heading uppercase tracking-wide">{sl.nazev}</span>
@@ -1029,16 +1069,14 @@ export function AkceSprava({
               <div className="rounded-card border border-line bg-field p-3 sm:p-4 flex flex-col gap-3">
                 <div className="flex items-center justify-between gap-3 flex-wrap">
                   <h3 className="font-heading font-semibold text-sm text-ink m-0">
-                    Hotel ({ubytovani.length})
+                    {t('akce.hotel', { pocet: ubytovani.length })}
                   </h3>
-                  <span className="text-xs font-body text-muted">
-                    Odejde v připomínce den předem — jen těm, kdo u nás spí.
-                  </span>
+                  <span className="text-xs font-body text-muted">{t('akce.hotelPopis')}</span>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex flex-col gap-1.5">
-                    <span className={popisek}>Název hotelu</span>
+                    <span className={popisek}>{t('akce.poleHotelNazev')}</span>
                     <input
                       value={detail.hotelNazev}
                       onChange={(e) => setDetail({ ...detail, hotelNazev: e.target.value })}
@@ -1048,7 +1086,7 @@ export function AkceSprava({
                     />
                   </label>
                   <label className="flex flex-col gap-1.5">
-                    <span className={popisek}>Odkaz na mapu k hotelu</span>
+                    <span className={popisek}>{t('akce.poleHotelMapa')}</span>
                     <input
                       value={detail.hotelMapa}
                       onChange={(e) => setDetail({ ...detail, hotelMapa: e.target.value })}
@@ -1060,7 +1098,7 @@ export function AkceSprava({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <span className={popisek}>Online check-in — každý má svůj</span>
+                  <span className={popisek}>{t('akce.poleCheckin')}</span>
                   <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
                     {ubytovani.map((p) => (
                       <li key={p.id} className="flex items-center gap-2 flex-wrap">
@@ -1079,10 +1117,7 @@ export function AkceSprava({
                       </li>
                     ))}
                   </ul>
-                  <p className="text-xs font-body text-muted m-0">
-                    Komu odkaz nevyplníš, tomu v připomínce zůstane jen cesta k hotelu.
-                    Ukládá se po odkliknutí políčka.
-                  </p>
+                  <p className="text-xs font-body text-muted m-0">{t('akce.checkinPopis')}</p>
                 </div>
               </div>
             )}
@@ -1106,10 +1141,10 @@ export function AkceSprava({
                   {o.otazka.typ === 'ANO_NE' && (
                     <div className="flex flex-wrap gap-2">
                       <span className="rounded-pill border border-brand-green/40 bg-brand-green/10 text-brand-greenDeep px-3 py-1.5 text-xs font-heading font-semibold">
-                        ano: {o.ano}
+                        {t('akce.anoPocet', { pocet: o.ano })}
                       </span>
                       <span className="rounded-pill border border-line bg-field text-muted px-3 py-1.5 text-xs font-heading font-semibold">
-                        ne: {o.ne}
+                        {t('akce.nePocet', { pocet: o.ne })}
                       </span>
                     </div>
                   )}
@@ -1147,22 +1182,26 @@ export function AkceSprava({
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-[11px] font-heading uppercase tracking-wide text-muted">
-                    Kdo co vyplnil ({odpovedeli.length})
+                    {t('akce.kdoCoVyplnil', { pocet: odpovedeli.length })}
                   </span>
                   <button
                     type="button"
                     onClick={() => void zkopirujTabulku()}
                     className="text-xs font-heading font-semibold text-brand-purple hover:underline"
                   >
-                    Kopírovat tabulku
+                    {t('akce.kopirovatTabulku')}
                   </button>
                 </div>
                 <div className="overflow-x-auto rounded-lg border border-line">
                   <table className="w-full border-collapse text-xs font-body">
                     <thead>
                       <tr className="bg-field">
-                        <th className="text-left font-heading font-semibold text-muted px-3 py-2">Jméno</th>
-                        <th className="text-left font-heading font-semibold text-muted px-3 py-2">Dorazí</th>
+                        <th className="text-left font-heading font-semibold text-muted px-3 py-2">
+                          {t('akce.sloupecJmeno')}
+                        </th>
+                        <th className="text-left font-heading font-semibold text-muted px-3 py-2">
+                          {t('akce.sloupecDorazi')}
+                        </th>
                         {otazkyBezDorazeni.map((o) => (
                           <th
                             key={o.id}
@@ -1187,7 +1226,7 @@ export function AkceSprava({
                                   : 'bg-dangerTint text-danger'
                               }`}
                             >
-                              {p.dorazi === true ? 'ano' : 'ne'}
+                              {p.dorazi === true ? t('akce.malaAno') : t('akce.malaNe')}
                             </span>
                           </td>
                           {otazkyBezDorazeni.map((o) => (
@@ -1218,20 +1257,25 @@ export function AkceSprava({
           {nakup.length > 0 && (
           <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="font-heading font-semibold text-base text-ink m-0">Nákupní seznam</h2>
+              <h2 className="font-heading font-semibold text-base text-ink m-0">
+                {t('akce.nadpisNakupniSeznam')}
+              </h2>
               <span className="flex items-center gap-3 flex-wrap">
                 <span className="text-xs font-body text-muted tabular-nums">
-                  Hotovo {nakup.filter((p) => p.koupeno).length} z {nakup.length}
+                  {t('akce.hotovoZ', {
+                    hotovo: nakup.filter((p) => p.koupeno).length,
+                    celkem: nakup.length,
+                  })}
                 </span>
                 <button
                   type="button"
                   onClick={() => {
                     void navigator.clipboard?.writeText(seznamDoSchranky());
-                    setHlaska('Nákupní seznam je ve schránce.');
+                    setHlaska(t('akce.seznamVeSchrance'));
                   }}
                   className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
                 >
-                  Zkopírovat seznam
+                  {t('akce.zkopirovatSeznam')}
                 </button>
                 {nakup.some((p) => p.koupeno) && (
                   <button
@@ -1239,7 +1283,7 @@ export function AkceSprava({
                     onClick={() => void ulozNakup(nakup.map((p) => ({ ...p, koupeno: false })))}
                     className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-muted hover:border-brand-purple transition-colors"
                   >
-                    Zrušit odškrtání
+                    {t('akce.zrusitOdskrtani')}
                   </button>
                 )}
               </span>
@@ -1284,12 +1328,27 @@ export function AkceSprava({
                           <strong className="font-heading text-ink">
                             {lahve ? `${lahve.pocet}× ${lahve.objem} l` : `${kolik} ${polozka.jednotka}`}
                           </strong>
-                          {lahve ? ` (${kolik} ${polozka.jednotka} celkem)` : ''}
-                          {strop > kolik ? ` · strop ${strop} ${polozka.jednotka}` : ''}
+                          {lahve
+                            ? ` ${t('akce.celkemVJednotkach', {
+                                kolik,
+                                jednotka: polozka.jednotka,
+                              })}`
+                            : ''}
+                          {strop > kolik
+                            ? ` ${t('akce.stropVJednotkach', {
+                                kolik: strop,
+                                jednotka: polozka.jednotka,
+                              })}`
+                            : ''}
                         </span>
                         <span className="text-[11px] font-body text-muted">
-                          {popisCile(otazky, polozka.proKoho)} — {pocet.jiste}
-                          {pocet.strop > pocet.jiste ? `/${pocet.strop}` : ''} lidí
+                          {t('akce.proKohoLidi', {
+                            popis: popisProKoho(polozka.proKoho),
+                            pocet:
+                              pocet.strop > pocet.jiste
+                                ? `${pocet.jiste}/${pocet.strop}`
+                                : pocet.jiste,
+                          })}
                         </span>
                       </span>
                     </label>
@@ -1299,11 +1358,9 @@ export function AkceSprava({
             </ul>
 
             <p className="text-xs font-body text-muted m-0">
-              Tučné číslo je to, co kupuješ. U vína a tvrdého se litry přepočítávají na lahve{' '}
-              <strong className="font-heading text-ink">z celkového množství</strong>, ne na osobu —
-              čtvrt litru krát šestnáct lidí jsou čtyři litry, tedy šest lahví, ne šest lahví na
-              hlavu. Zaokrouhluje se nahoru, načatou lahev obchod neprodá. Odškrtnutí vidí všichni,
-              kdo akci spravují.
+              {prelozitKolem(jazyk, 'akce.nakupPopis', 'celek')[0]}
+              <strong className="font-heading text-ink">{t('akce.nakupPopisCelek')}</strong>
+              {prelozitKolem(jazyk, 'akce.nakupPopis', 'celek')[1]}
             </p>
           </section>
           )}
@@ -1315,17 +1372,17 @@ export function AkceSprava({
               to, pro koho se počítá. */}
           <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
-              <h2 className="font-heading font-semibold text-base text-ink m-0">Co nakoupit</h2>
+              <h2 className="font-heading font-semibold text-base text-ink m-0">
+                {t('akce.nadpisCoNakoupit')}
+              </h2>
               <span className="flex items-center gap-3 flex-wrap">
-                <span className="text-xs font-body text-muted">
-                  Jisté = kdo potvrdil · Strop = i ti, co ještě neodpověděli
-                </span>
+                <span className="text-xs font-body text-muted">{t('akce.jisteStrop')}</span>
                 <button
                   type="button"
                   onClick={() => void ulozNakup(navrhNakupu(otazky, nakup))}
                   className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-brand-purple hover:border-brand-purple transition-colors"
                 >
-                  Navrhnout nákup
+                  {t('akce.navrhnoutNakup')}
                 </button>
               </span>
             </div>
@@ -1335,12 +1392,24 @@ export function AkceSprava({
                 <table className="w-full border-collapse text-xs font-body">
                   <thead>
                     <tr className="bg-field">
-                      <th className="text-left font-heading font-semibold text-muted px-3 py-2">Položka</th>
-                      <th className="text-left font-heading font-semibold text-muted px-3 py-2">Na osobu</th>
-                      <th className="text-left font-heading font-semibold text-muted px-3 py-2">Pro koho</th>
-                      <th className="text-right font-heading font-semibold text-muted px-3 py-2">Lidí</th>
-                      <th className="text-right font-heading font-semibold text-muted px-3 py-2">Koupit jistě</th>
-                      <th className="text-right font-heading font-semibold text-muted px-3 py-2">Strop</th>
+                      <th className="text-left font-heading font-semibold text-muted px-3 py-2">
+                        {t('akce.slPolozka')}
+                      </th>
+                      <th className="text-left font-heading font-semibold text-muted px-3 py-2">
+                        {t('akce.slNaOsobu')}
+                      </th>
+                      <th className="text-left font-heading font-semibold text-muted px-3 py-2">
+                        {t('akce.slProKoho')}
+                      </th>
+                      <th className="text-right font-heading font-semibold text-muted px-3 py-2">
+                        {t('akce.slLidi')}
+                      </th>
+                      <th className="text-right font-heading font-semibold text-muted px-3 py-2">
+                        {t('akce.slKoupitJiste')}
+                      </th>
+                      <th className="text-right font-heading font-semibold text-muted px-3 py-2">
+                        {t('akce.slStrop')}
+                      </th>
                       <th className="px-3 py-2" />
                     </tr>
                   </thead>
@@ -1381,10 +1450,12 @@ export function AkceSprava({
                               />
                               {polozka.odhad && (
                                 <span
-                                  title={`Odhad portálu: ${odhadPolozky(polozka.nazev).proc}. Přepiš číslo a platí tvoje.`}
+                                  title={t('akce.odhadBublina', {
+                                    proc: t(odhadPolozky(polozka.nazev).klic),
+                                  })}
                                   className="rounded-pill border border-line bg-field px-2 py-0.5 text-[10px] font-heading font-semibold text-muted whitespace-nowrap"
                                 >
-                                  odhad
+                                  {t('akce.odhadZnacka')}
                                 </span>
                               )}
                             </span>
@@ -1403,11 +1474,13 @@ export function AkceSprava({
                             >
                               {cile.map((c) => (
                                 <option key={c.klic} value={c.klic}>
-                                  {c.popis}
+                                  {c.klicPopisu ? t(c.klicPopisu) : c.popis}
                                 </option>
                               ))}
                               {!cile.some((c) => c.klic === polozka.proKoho) && (
-                                <option value={polozka.proKoho}>{popisCile(otazky, polozka.proKoho)}</option>
+                                <option value={polozka.proKoho}>
+                                  {popisProKoho(polozka.proKoho)}
+                                </option>
                               )}
                             </select>
                           </td>
@@ -1441,16 +1514,16 @@ export function AkceSprava({
             {/* Přidání položky - jídlo i pití stejnou cestou. */}
             <div className="flex items-end gap-2 flex-wrap border-t border-line pt-3">
               <label className="flex flex-col gap-1.5 w-[170px]">
-                <span className={popisek}>Položka</span>
+                <span className={popisek}>{t('akce.slPolozka')}</span>
                 <input
                   value={novaPolozka.nazev}
                   onChange={(e) => setNovaPolozka({ ...novaPolozka, nazev: e.target.value })}
-                  placeholder="Šunka"
+                  placeholder={t('akce.vzorPolozka')}
                   className={pole}
                 />
               </label>
               <label className="flex flex-col gap-1.5 w-[110px]">
-                <span className={popisek}>Na osobu</span>
+                <span className={popisek}>{t('akce.slNaOsobu')}</span>
                 <input
                   value={novaPolozka.naOsobu}
                   onChange={(e) => setNovaPolozka({ ...novaPolozka, naOsobu: e.target.value })}
@@ -1460,7 +1533,7 @@ export function AkceSprava({
                 />
               </label>
               <label className="flex flex-col gap-1.5 w-[90px]">
-                <span className={popisek}>Jednotka</span>
+                <span className={popisek}>{t('akce.poleJednotka')}</span>
                 <input
                   value={novaPolozka.jednotka}
                   onChange={(e) => setNovaPolozka({ ...novaPolozka, jednotka: e.target.value })}
@@ -1469,7 +1542,7 @@ export function AkceSprava({
                 />
               </label>
               <label className="flex flex-col gap-1.5 w-[240px]">
-                <span className={popisek}>Pro koho</span>
+                <span className={popisek}>{t('akce.slProKoho')}</span>
                 <select
                   value={novaPolozka.proKoho}
                   onChange={(e) => setNovaPolozka({ ...novaPolozka, proKoho: e.target.value })}
@@ -1477,7 +1550,7 @@ export function AkceSprava({
                 >
                   {cile.map((c) => (
                     <option key={c.klic} value={c.klic}>
-                      {c.popis}
+                      {c.klicPopisu ? t(c.klicPopisu) : c.popis}
                     </option>
                   ))}
                 </select>
@@ -1487,28 +1560,36 @@ export function AkceSprava({
                 onClick={pridejPolozku}
                 className="rounded-lg border border-line px-4 py-2 text-sm font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
               >
-                Přidat položku
+                {t('akce.pridatPolozku')}
               </button>
             </div>
             <p className="text-xs font-body text-muted m-0">
               {novaPolozka.nazev.trim() ? (
                 <>
-                  Odhad pro „{novaPolozka.nazev.trim()}":{' '}
+                  {
+                    prelozitKolem(jazyk, 'akce.odhadPro', 'mnozstvi', {
+                      nazev: novaPolozka.nazev.trim(),
+                      proc: t(odhadNove.klic),
+                    })[0]
+                  }
                   <strong className="font-heading text-ink">
                     {odhadNove.naOsobu} {odhadNove.jednotka}
-                  </strong>{' '}
-                  na osobu — {odhadNove.proc}. Políčka nech prázdná a portál to doplní sám.
+                  </strong>
+                  {
+                    prelozitKolem(jazyk, 'akce.odhadPro', 'mnozstvi', {
+                      nazev: novaPolozka.nazev.trim(),
+                      proc: t(odhadNove.klic),
+                    })[1]
+                  }
                 </>
               ) : (
                 <>
-                  Dávku na osobu navrhne portál podle názvu (pivo 4 ks, šunka 0,08 kg, víno 0,4 l);
-                  stačí napsat položku. Tlačítkem <strong className="font-heading text-ink">Navrhnout
-                  nákup</strong> si necháš rovnou poskládat celý seznam z ankety.
+                  {prelozitKolem(jazyk, 'akce.davkuNavrhne', 'tlacitko')[0]}
+                  <strong className="font-heading text-ink">{t('akce.navrhnoutNakup')}</strong>
+                  {prelozitKolem(jazyk, 'akce.davkuNavrhne', 'tlacitko')[1]}
                 </>
               )}{' '}
-              Pití se počítá jen těm, kdo tu možnost zaškrtli; jídlo všem, kdo dorazí. U stropu se
-              ti, kdo ještě neodpověděli, rozpočítají v poměru, v jakém odpověděli ostatní. Změny se
-              ukládají samy.
+              {t('akce.pitiJidloPopis')}
             </p>
           </section>
 
@@ -1519,19 +1600,15 @@ export function AkceSprava({
               iPadu není milion; sem se jen dopisují ta navíc. */}
           <section className="rounded-card border border-line bg-surface p-4 sm:p-5 flex flex-col gap-3">
             <h2 className="font-heading font-semibold text-base text-ink m-0">
-              Panel u stolu (iPad)
+              {t('akce.nadpisPanel')}
             </h2>
-            <p className="text-sm font-body text-muted m-0">
-              Postav k jídlu a pití iPad s touhle stránkou. Kdokoliv klepne na to, co došlo,
-              a hláška přijde mailem i do zvonku všem, kdo spravují akce. Na tutéž položku
-              pošleme další hlášku nejdřív za deset minut, ať se maily nehromadí.
-            </p>
+            <p className="text-sm font-body text-muted m-0">{t('akce.panelPopis')}</p>
 
             {panelOdkaz ? (
               <div className="grid gap-4 sm:grid-cols-[auto,1fr] items-start">
                 {panelQr && (
                   <div
-                    aria-label="QR kód na panel u stolu"
+                    aria-label={t('akce.panelQrPopisek')}
                     className="w-[160px] rounded-lg bg-white p-2 [&>svg]:w-full [&>svg]:h-auto [&>svg]:block"
                     dangerouslySetInnerHTML={{ __html: panelQr }}
                   />
@@ -1544,65 +1621,65 @@ export function AkceSprava({
                     type="button"
                     onClick={() => {
                       void navigator.clipboard?.writeText(panelOdkaz);
-                      setHlaska('Odkaz na panel je ve schránce.');
+                      setHlaska(t('akce.odkazVeSchrance'));
                     }}
                     className="self-start rounded-lg border border-line px-3 py-2 text-xs font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
                   >
-                    Zkopírovat odkaz
+                    {t('akce.zkopirovatOdkaz')}
                   </button>
-                  <p className="text-xs font-body text-muted m-0">
-                    Na iPadu odkaz otevři v Safari a dej „Přidat na plochu" — pustí se na celou
-                    obrazovku. Přihlašování stránka nechce.
-                  </p>
+                  <p className="text-xs font-body text-muted m-0">{t('akce.panelNaPlochu')}</p>
                 </div>
               </div>
             ) : (
-              <p className="text-sm font-body text-muted m-0">Akci nejdřív ulož.</p>
+              <p className="text-sm font-body text-muted m-0">{t('akce.akciUloz')}</p>
             )}
 
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="flex flex-col gap-1.5">
-                <span className={popisek}>Tlačítka navíc (jedno na řádek)</span>
+                <span className={popisek}>{t('akce.poleTlacitkaNavic')}</span>
                 <textarea
                   value={panelExtra}
                   onChange={(e) => setPanelExtra(e.target.value)}
                   onBlur={() => void ulozPanelExtra()}
                   rows={5}
-                  placeholder={'Led\nPrázdné sklenice\nUklidit stůl'}
+                  placeholder={t('akce.vzorTlacitkaNavic')}
                   className={`${pole} resize-y`}
                 />
               </label>
               <div className="flex flex-col gap-1.5">
-                <span className={popisek}>Jak to bude na iPadu vypadat</span>
+                <span className={popisek}>{t('akce.jakToBudeVypadat')}</span>
                 <div className="flex flex-col gap-2">
                   {nahledTlacitek.map((sek) => (
                     <div key={sek.nazev} className="flex flex-col gap-1">
                       <span className="text-[10px] font-heading uppercase tracking-wide text-muted">
-                        {sek.nazev}
+                        {t(sek.klic)}
                       </span>
                       <div className="flex flex-wrap gap-1.5">
-                        {sek.tlacitka.map((t) => (
+                        {sek.tlacitka.map((tlacitko) => (
                           <span
-                            key={t}
+                            key={tlacitko}
                             className="rounded-lg border border-brand-green/40 bg-brand-green/10 px-3 py-2 text-xs font-heading font-semibold text-brand-greenDeep"
                           >
-                            {t}
+                            {popisTlacitka(tlacitko)}
                           </span>
                         ))}
                       </div>
                     </div>
                   ))}
                   <span className="self-start rounded-lg border border-line bg-field px-3 py-2 text-xs font-heading font-semibold text-muted">
-                    {JINE}
+                    {t(KLIC_JINE)}
                   </span>
                 </div>
                 <p className="text-xs font-body text-muted m-0">
-                  Panel je rozdělený na <strong className="font-heading text-ink">pití</strong>{' '}
-                  a <strong className="font-heading text-ink">jídlo</strong>. U jídla se položky
-                  slučují do skupin — cukroví, dort i vánočka jsou jedno tlačítko Dezerty.
-                  Tvrdý alkohol se neslučuje: Pálenka, Whiskey, Rum i Vodka mají tlačítko
-                  každý svoje. Co se do žádné skupiny netrefí, zůstane pod svým jménem
-                  v Ostatním.
+                  {prelozitNaKusy(jazyk, 'akce.panelSkupinyPopis', ['piti', 'jidlo']).map((kus, i) =>
+                    kus.znacka ? (
+                      <strong key={i} className="font-heading text-ink">
+                        {kus.znacka === 'piti' ? t('akce.panelPiti') : t('akce.panelJidlo')}
+                      </strong>
+                    ) : (
+                      <span key={i}>{kus.text}</span>
+                    ),
+                  )}
                 </p>
               </div>
             </div>
@@ -1612,7 +1689,7 @@ export function AkceSprava({
                 neoznamuje. Dokud není nikdo zaškrtnutý, jdou hlášky všem,
                 kdo mají na kartě *Spravuje akce*. */}
             <div className="flex flex-col gap-1.5">
-              <span className={popisek}>Komu chodí hlášky</span>
+              <span className={popisek}>{t('akce.komuChodiHlasky')}</span>
               <div className="flex flex-wrap gap-1.5">
                 {kandidati
                   .filter((k) => k.skupina === 'TYM')
@@ -1637,14 +1714,16 @@ export function AkceSprava({
               </div>
               <p className="text-xs font-body text-muted m-0">
                 {panelPrijemci.length === 0
-                  ? 'Nikdo zaškrtnutý — hlášky chodí všem, kdo mají na kartě „Spravuje akce".'
-                  : `Hlášky chodí ${panelPrijemci.length} ${panelPrijemci.length === 1 ? 'člověku' : 'lidem'} — mailem, do zvonku v portálu i do telefonu, kdo si upozornění povolil.`}
+                  ? t('akce.nikdoZaskrtnuty')
+                  : panelPrijemci.length === 1
+                    ? t('akce.hlaskyChodiJednomu')
+                    : t('akce.hlaskyChodiVice', { pocet: panelPrijemci.length })}
               </p>
             </div>
 
             {hlasky.length > 0 && (
               <div className="flex flex-col gap-1.5">
-                <span className={popisek}>Co už u stolu došlo</span>
+                <span className={popisek}>{t('akce.coUStoluDoslo')}</span>
                 <ul className="list-none p-0 m-0 flex flex-col gap-1 max-h-[220px] overflow-y-auto">
                   {hlasky.map((h) => (
                     <li
@@ -1652,17 +1731,11 @@ export function AkceSprava({
                       className="flex items-center justify-between gap-3 rounded-lg border border-line bg-field px-3 py-2"
                     >
                       <span className="text-sm font-body text-ink">
-                        {h.polozka}
+                        {popisTlacitka(h.polozka)}
                         {h.poznamka ? `: ${h.poznamka}` : ''}
                       </span>
                       <span className="text-xs font-body text-muted tabular-nums">
-                        {new Intl.DateTimeFormat('cs-CZ', {
-                          timeZone: 'Europe/Prague',
-                          day: 'numeric',
-                          month: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        }).format(new Date(h.kdy))}
+                        {formatDatumCas(jazyk, new Date(h.kdy))}
                       </span>
                     </li>
                   ))}
@@ -1682,16 +1755,20 @@ export function AkceSprava({
         <div className="flex flex-col gap-4 min-w-0 lg:sticky lg:top-24">
           <section className="rounded-card border border-line bg-surface p-4 flex flex-col gap-3">
             <div className="flex items-center justify-between gap-2 flex-wrap">
-              <h2 className="font-heading font-semibold text-base text-ink m-0">Jak přijde mail</h2>
+              <h2 className="font-heading font-semibold text-base text-ink m-0">
+                {t('akce.jakPrijdeMail')}
+              </h2>
               <span className="flex items-center gap-3">
-                {kreslim && <span className="text-xs font-body text-muted">překresluju…</span>}
+                {kreslim && (
+                  <span className="text-xs font-body text-muted">{t('akce.prekresluju')}</span>
+                )}
                 {nahledHtml && (
                   <button
                     type="button"
                     onClick={() => setVelkyNahled(true)}
                     className="rounded-lg border border-line px-2.5 py-1.5 text-xs font-heading font-semibold text-brand-purple hover:border-brand-purple transition-colors"
                   >
-                    Zvětšit
+                    {t('akce.zvetsit')}
                   </button>
                 )}
               </span>
@@ -1705,56 +1782,50 @@ export function AkceSprava({
                   key={d.klic}
                   type="button"
                   onClick={() => setDruhNahledu(d.klic)}
-                  title={d.popis}
+                  title={t(d.klicPopis)}
                   className={`rounded-pill border px-3 py-1.5 text-xs font-heading font-semibold transition-colors ${
                     druhNahledu === d.klic
                       ? 'border-brand-green bg-brand-green text-onAccent'
                       : 'border-line text-ink hover:border-brand-purple'
                   }`}
                 >
-                  {d.nazev}
+                  {t(d.klicNazev)}
                 </button>
               ))}
             </div>
             <p className="text-xs font-body text-muted m-0">
-              {DRUHY_NAHLEDU.find((d) => d.klic === druhNahledu)?.popis}
+              {t(DRUHY_NAHLEDU.find((d) => d.klic === druhNahledu)?.klicPopis ?? '')}
             </p>
             {nahledHtml ? (
               /* Rám je „papírový" jako u Rodného listu: člověk se má dívat na
                  dokument, ne na políčko prohlížeče. Výška podle obrazovky, ať
                  je vidět celý mail, ne jen jeho hlavička. */
               <iframe
-                title="Náhled pozvánky"
+                title={t('akce.nahledTitulek')}
                 srcDoc={nahledHtml}
                 sandbox=""
                 className="w-full h-[70vh] min-h-[520px] rounded-lg border border-line bg-white shadow-md"
               />
             ) : (
-              <p className="text-sm font-body text-muted m-0">
-                Napiš název a text; náhled se vykreslí sám.
-              </p>
+              <p className="text-sm font-body text-muted m-0">{t('akce.napisNazevText')}</p>
             )}
-            <p className="text-xs font-body text-muted m-0">
-              Skládá ho tatáž funkce, která mail doopravdy posílá - co vidíš, to odejde.
-            </p>
+            <p className="text-xs font-body text-muted m-0">{t('akce.skladaTatazFunkce')}</p>
           </section>
 
           <section className="rounded-card border border-line bg-surface p-4 flex flex-col gap-3">
             <h2 className="font-heading font-semibold text-base text-ink m-0">
-              Anketa v odkazu
+              {t('akce.anketaVOdkazu')}
             </h2>
-            <p className="text-xs font-body text-muted m-0">
-              Tohle vyplní pozvaný po kliknutí na tlačítko v mailu. Klidně si to proklikej -
-              odsud se nic neukládá.
-            </p>
+            <p className="text-xs font-body text-muted m-0">{t('akce.anketaVOdkazuPopis')}</p>
             <FormularPozvanky
               nahled
               token=""
-              jmeno={pozvanky[0]?.jmeno ?? 'Jméno pozvaného'}
+              jmeno={pozvanky[0]?.jmeno ?? t('akce.jmenoPozvaneho')}
               doKdy={doKdyText}
               uzOdpovedel={false}
               otazky={otazky}
               puvodni={{ dorazi: null, odpovedi: {} }}
+              jazyk={jazyk}
             />
           </section>
         </div>
@@ -1773,10 +1844,10 @@ export function AkceSprava({
             <div className="flex items-center gap-3 border-b border-line px-4 py-3">
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-[11px] font-heading font-semibold uppercase tracking-wide text-muted">
-                  Koho pozvat a rozeslání
+                  {t('akce.kohoPozvatRozeslani')}
                 </p>
                 <p className="m-0 truncate text-sm font-heading text-ink">
-                  {detail.nazev || 'Akce'}
+                  {detail.nazev || t('akce.akceZaloha')}
                 </p>
               </div>
               <button
@@ -1784,7 +1855,7 @@ export function AkceSprava({
                 onClick={() => setRozesilaniOtevrene(false)}
                 className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
               >
-                Zavřít
+                {t('akce.zavrit')}
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
@@ -1792,14 +1863,18 @@ export function AkceSprava({
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <h2 className="font-heading font-semibold text-base text-ink m-0">
-                Koho pozvat{vybrani.length > 0 ? ` · vybráno ${vybrani.length}` : ''}
+                {vybrani.length > 0
+                  ? t('akce.kohoPozvatVybrano', { pocet: vybrani.length })
+                  : t('akce.kohoPozvat')}
               </h2>
               <button
                 type="button"
                 onClick={() => setVyberOtevreny((v) => !v)}
                 className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-brand-purple hover:border-brand-purple transition-colors"
               >
-                {vyberOtevreny ? 'Sbalit' : `Vybrat ze seznamu (${kVyberu.length})`}
+                {vyberOtevreny
+                  ? t('akce.sbalit')
+                  : t('akce.vybratZeSeznamu', { pocet: kVyberu.length })}
               </button>
             </div>
 
@@ -1809,11 +1884,12 @@ export function AkceSprava({
                   <input
                     value={hledaniLidi}
                     onChange={(e) => setHledaniLidi(e.target.value)}
-                    placeholder="Hledat jméno, firmu nebo adresu…"
+                    placeholder={t('akce.hledatLidi')}
                     className={`${pole} flex-1 min-w-[200px]`}
                   />
                   <span className="inline-flex rounded-lg border border-line overflow-hidden">
-                    {[{ klic: 'VSE' as const, nazev: 'Všichni' }, ...SKUPINY].map((f) => (
+                    {[{ klic: 'VSE' as const, klicNazvu: 'akce.filtrVsichni' }, ...SKUPINY].map(
+                      (f) => (
                       <button
                         key={f.klic}
                         type="button"
@@ -1824,9 +1900,10 @@ export function AkceSprava({
                             : 'bg-surface text-muted hover:text-ink'
                         }`}
                       >
-                        {f.nazev}
+                        {t(f.klicNazvu)}
                       </button>
-                    ))}
+                      ),
+                    )}
                   </span>
                 </div>
 
@@ -1851,7 +1928,7 @@ export function AkceSprava({
                       <div key={sk.klic} className="flex flex-col gap-1.5">
                         <div className="flex items-center gap-3">
                           <span className="text-[11px] font-heading uppercase tracking-wide text-muted">
-                            {sk.nazev}
+                            {t(sk.klicNazvu)}
                           </span>
                           <button
                             type="button"
@@ -1864,7 +1941,9 @@ export function AkceSprava({
                             }
                             className="text-xs font-heading font-semibold text-brand-purple"
                           >
-                            {vsichniVybrani ? 'Zrušit výběr' : `Vybrat všechny (${lide.length})`}
+                            {vsichniVybrani
+                              ? t('akce.zrusitVyber')
+                              : t('akce.vybratVsechny', { pocet: lide.length })}
                           </button>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -1897,7 +1976,7 @@ export function AkceSprava({
 
             <div className="flex items-end gap-2 flex-wrap border-t border-line pt-3">
               <label className="flex flex-col gap-1.5 w-[200px]">
-                <span className={popisek}>Host bez účtu - jméno</span>
+                <span className={popisek}>{t('akce.poleHostJmeno')}</span>
                 <input
                   value={rucniJmeno}
                   onChange={(e) => setRucniJmeno(e.target.value)}
@@ -1905,7 +1984,7 @@ export function AkceSprava({
                 />
               </label>
               <label className="flex flex-col gap-1.5 w-[240px]">
-                <span className={popisek}>E-mail</span>
+                <span className={popisek}>{t('akce.poleEmail')}</span>
                 <input
                   value={rucniMail}
                   onChange={(e) => setRucniMail(e.target.value)}
@@ -1918,7 +1997,7 @@ export function AkceSprava({
                 disabled={pracuje}
                 className="rounded-lg border border-line px-4 py-2 text-sm font-heading font-semibold text-ink hover:border-brand-purple transition-colors disabled:opacity-60"
               >
-                Přidat
+                {t('akce.pridat')}
               </button>
               <button
                 type="button"
@@ -1926,7 +2005,7 @@ export function AkceSprava({
                 disabled={pracuje || vybrani.length === 0}
                 className="rounded-lg bg-brand-purple text-white font-heading font-semibold text-sm px-4 py-2 border-0 cursor-pointer disabled:opacity-50 ml-auto"
               >
-                Přidat vybrané ({vybrani.length})
+                {t('akce.pridatVybrane', { pocet: vybrani.length })}
               </button>
             </div>
           </div>
@@ -1935,7 +2014,7 @@ export function AkceSprava({
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <h2 className="font-heading font-semibold text-base text-ink m-0">
-                Pozvaní ({souhrn.pozvano})
+                {t('akce.pozvani', { pocet: souhrn.pozvano })}
               </h2>
               <button
                 type="button"
@@ -1943,11 +2022,11 @@ export function AkceSprava({
                 disabled={pracuje}
                 className="rounded-lg bg-brand-green text-onAccent font-heading font-semibold text-sm px-4 py-2 border-0 cursor-pointer disabled:opacity-60"
               >
-                Rozeslat ({pozvanky.filter((p) => !p.odeslanoAt).length})
+                {t('akce.rozeslat', { pocet: pozvanky.filter((p) => !p.odeslanoAt).length })}
               </button>
             </div>
             {pozvanky.length === 0 ? (
-              <p className="text-sm font-body text-muted m-0">Zatím tu nikdo není.</p>
+              <p className="text-sm font-body text-muted m-0">{t('akce.zatimNikdo')}</p>
             ) : (
               <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
                 {pozvanky.map((p) => (
@@ -1968,9 +2047,9 @@ export function AkceSprava({
                     >
                       {stav(p)}
                     </span>
-                    {p.odpovedelAt && popisOdpovedi(otazky, p.odpovedi) && (
+                    {p.odpovedelAt && popisOdpovedi(otazky, p.odpovedi, zalozniSlova) && (
                       <span className="text-xs font-body text-muted basis-full">
-                        {popisOdpovedi(otazky, p.odpovedi)}
+                        {popisOdpovedi(otazky, p.odpovedi, zalozniSlova)}
                       </span>
                     )}
                     <span className="ml-auto flex items-center gap-3">
@@ -1987,7 +2066,7 @@ export function AkceSprava({
                             : 'rounded-lg bg-brand-green px-2.5 py-1 text-xs font-heading font-semibold text-onAccent hover:bg-brand-greenDeep transition-colors disabled:opacity-60'
                         }
                       >
-                        {p.odeslanoAt ? 'Poslat znovu' : 'Poslat'}
+                        {p.odeslanoAt ? t('akce.poslatZnovu') : t('akce.poslat')}
                       </button>
                       <button
                         type="button"
@@ -1995,7 +2074,7 @@ export function AkceSprava({
                         disabled={pracuje}
                         className="text-xs font-heading font-semibold text-danger"
                       >
-                        Odebrat
+                        {t('akce.odebrat')}
                       </button>
                     </span>
                   </li>
@@ -2021,10 +2100,10 @@ export function AkceSprava({
             <div className="flex items-center gap-3 border-b border-line px-4 py-3">
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-[11px] font-heading font-semibold uppercase tracking-wide text-muted">
-                  Otázky v anketě
+                  {t('akce.otazkyVAnkete')}
                 </p>
                 <p className="m-0 truncate text-sm font-heading text-ink">
-                  {detail.nazev || 'Akce'}
+                  {detail.nazev || t('akce.akceZaloha')}
                 </p>
               </div>
               <button
@@ -2032,7 +2111,7 @@ export function AkceSprava({
                 onClick={() => setAnketaOtevrena(false)}
                 className="rounded-lg border border-line px-3 py-1.5 text-xs font-heading font-semibold text-ink hover:border-brand-purple transition-colors"
               >
-                Zavřít
+                {t('akce.zavrit')}
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-4">
@@ -2041,11 +2120,13 @@ export function AkceSprava({
           stojí na ní celý přehled. Uloží se tlačítkem u pozvánky výš. */}
       <div className="flex flex-col gap-3">
         <div>
-          <h2 className="font-heading font-semibold text-base text-ink m-0">Anketa</h2>
+          <h2 className="font-heading font-semibold text-base text-ink m-0">
+            {t('akce.nadpisAnketa')}
+          </h2>
           <p className="text-sm font-body text-muted m-0 mt-1">
-            První otázka je základní - přepsat ji můžeš, ale smazat ne; na její odpovědi stojí
-            celý přehled a na zbytek se ptáme jen těch, kdo dorazí. Změny se uloží tlačítkem{' '}
-            {detail.id ? '„Uložit"' : '„Založit akci"'} výš.
+            {t('akce.anketaOknoPopis', {
+              tlacitko: vUvozovkach(detail.id ? t('akce.ulozit') : t('akce.zalozitAkci')),
+            })}
           </p>
         </div>
 
@@ -2059,15 +2140,15 @@ export function AkceSprava({
                 <input
                   value={o.text}
                   onChange={(e) => upravOtazku(o.id, { text: e.target.value })}
-                  placeholder="Na co se ptáme?"
+                  placeholder={t('akce.vzorNaCoSePtame')}
                   className={`${pole} flex-1 min-w-[200px]`}
                 />
                 {jeZaklad ? (
                   <span
-                    title="Tahle otázka musí zůstat - podle ní se pozná, kdo dorazí."
+                    title={t('akce.zakladniOtazkaBublina')}
                     className="rounded-pill border border-brand-green/50 bg-brand-green/10 text-brand-greenDeep px-3 py-1.5 text-xs font-heading font-semibold"
                   >
-                    základní otázka
+                    {t('akce.zakladniOtazka')}
                   </span>
                 ) : (
                   <select
@@ -2083,9 +2164,9 @@ export function AkceSprava({
                     }}
                     className={`${pole} w-[180px]`}
                   >
-                    {TYPY_OTAZEK.map((t) => (
-                      <option key={t.typ} value={t.typ}>
-                        {t.nazev}
+                    {TYPY_OTAZEK.map((druh) => (
+                      <option key={druh.typ} value={druh.typ}>
+                        {t(druh.klicNazev)}
                       </option>
                     ))}
                   </select>
@@ -2096,7 +2177,7 @@ export function AkceSprava({
                       type="button"
                       onClick={() => posunOtazku(o.id, -1)}
                       disabled={i <= 1}
-                      aria-label="Posunout nahoru"
+                      aria-label={t('akce.posunoutNahoru')}
                       className="rounded-lg border border-line px-2 py-1.5 text-sm text-muted hover:text-brand-purple hover:border-brand-purple disabled:opacity-40"
                     >
                       ↑
@@ -2105,7 +2186,7 @@ export function AkceSprava({
                       type="button"
                       onClick={() => posunOtazku(o.id, 1)}
                       disabled={i === otazky.length - 1}
-                      aria-label="Posunout dolů"
+                      aria-label={t('akce.posunoutDolu')}
                       className="rounded-lg border border-line px-2 py-1.5 text-sm text-muted hover:text-brand-purple hover:border-brand-purple disabled:opacity-40"
                     >
                       ↓
@@ -2113,8 +2194,8 @@ export function AkceSprava({
                     <button
                       type="button"
                       onClick={() => setOtazky((x) => x.filter((y) => y.id !== o.id))}
-                      aria-label="Smazat otázku"
-                      title="Smazat otázku"
+                      aria-label={t('akce.smazatOtazku')}
+                      title={t('akce.smazatOtazku')}
                       className="rounded-lg border border-line px-2 py-1.5 text-sm text-danger hover:border-danger"
                     >
                       ×
@@ -2130,13 +2211,13 @@ export function AkceSprava({
                   <input
                     value={o.ano ?? ''}
                     onChange={(e) => upravOtazku(o.id, { ano: e.target.value })}
-                    placeholder="Popisek pro ano"
+                    placeholder={t('akce.vzorPopisekAno')}
                     className={`${pole} w-[180px]`}
                   />
                   <input
                     value={o.ne ?? ''}
                     onChange={(e) => upravOtazku(o.id, { ne: e.target.value })}
-                    placeholder="Popisek pro ne"
+                    placeholder={t('akce.vzorPopisekNe')}
                     className={`${pole} w-[180px]`}
                   />
                 </div>
@@ -2145,18 +2226,18 @@ export function AkceSprava({
               <input
                 value={o.napoveda ?? ''}
                 onChange={(e) => upravOtazku(o.id, { napoveda: e.target.value })}
-                placeholder="Věta pod otázkou - nepovinné"
+                placeholder={t('akce.vzorNapoveda')}
                 className={pole}
               />
 
               {o.typ === 'VYBER' && (
                 <div className="flex flex-col gap-2">
                   <span className="text-[11px] font-heading uppercase tracking-wide text-muted">
-                    Možnosti na výběr
+                    {t('akce.moznostiNaVyber')}
                   </span>
                   {(o.moznosti ?? []).length === 0 && (
                     <span className="text-xs font-body text-muted">
-                      Zatím žádná možnost - přidej první.
+                      {t('akce.zadnaMoznost')}
                     </span>
                   )}
                   <ul className="list-none p-0 m-0 flex flex-col gap-1.5">
@@ -2165,14 +2246,14 @@ export function AkceSprava({
                         <input
                           value={m}
                           onChange={(e) => upravMoznost(o.id, poradi, e.target.value)}
-                          placeholder={`Možnost ${poradi + 1}`}
+                          placeholder={t('akce.vzorMoznost', { cislo: poradi + 1 })}
                           className={`${pole} flex-1`}
                         />
                         <button
                           type="button"
                           onClick={() => smazMoznost(o.id, poradi)}
-                          aria-label="Smazat možnost"
-                          title="Smazat možnost"
+                          aria-label={t('akce.smazatMoznost')}
+                          title={t('akce.smazatMoznost')}
                           className="rounded-lg border border-line px-2 py-1.5 text-sm text-danger hover:border-danger"
                         >
                           ×
@@ -2186,7 +2267,7 @@ export function AkceSprava({
                       onClick={() => pridejMoznost(o.id)}
                       className="rounded-pill border border-line px-3 py-1.5 text-xs font-heading font-semibold text-muted hover:text-brand-purple hover:border-brand-purple transition-colors"
                     >
-                      + Přidat možnost
+                      {t('akce.pridatMoznost')}
                     </button>
                     <label className="flex items-center gap-2 text-xs font-body text-muted">
                       <input
@@ -2195,7 +2276,7 @@ export function AkceSprava({
                         onChange={(e) => upravOtazku(o.id, { vicMoznosti: e.target.checked })}
                         className="w-4 h-4 accent-brand-green"
                       />
-                      Smí zaškrtnout víc možností
+                      {t('akce.smiVicMoznosti')}
                     </label>
                   </div>
                 </div>
@@ -2206,16 +2287,16 @@ export function AkceSprava({
         </ul>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-xs font-body text-muted">Přidat otázku:</span>
-          {TYPY_OTAZEK.map((t) => (
+          <span className="text-xs font-body text-muted">{t('akce.pridatOtazku')}</span>
+          {TYPY_OTAZEK.map((druh) => (
             <button
-              key={t.typ}
+              key={druh.typ}
               type="button"
-              onClick={() => pridejOtazku(t.typ)}
-              title={t.popis}
+              onClick={() => pridejOtazku(druh.typ)}
+              title={t(druh.klicPopis)}
               className="rounded-pill border border-line px-3 py-1.5 text-xs font-heading font-semibold text-muted hover:text-brand-purple hover:border-brand-purple transition-colors"
             >
-              + {t.nazev}
+              + {t(druh.klicNazev)}
             </button>
           ))}
         </div>
@@ -2241,10 +2322,10 @@ export function AkceSprava({
             <div className="flex items-center gap-3 border-b border-line px-4 py-3">
               <div className="min-w-0 flex-1">
                 <p className="m-0 text-[11px] font-heading font-semibold uppercase tracking-wide text-muted">
-                  Náhled pozvánky
+                  {t('akce.nahledTitulek')}
                 </p>
                 <p className="m-0 truncate text-sm font-heading text-ink">
-                  {detail.nazev || 'Název akce'}
+                  {detail.nazev || t('akce.nazevAkceZaloha')}
                 </p>
               </div>
               <button
@@ -2252,11 +2333,11 @@ export function AkceSprava({
                 onClick={() => setVelkyNahled(false)}
                 className="shrink-0 rounded-lg border border-line px-2.5 py-1.5 text-xs font-heading font-semibold text-ink hover:bg-field transition-colors"
               >
-                Zavřít
+                {t('akce.zavrit')}
               </button>
             </div>
             <iframe
-              title="Náhled pozvánky přes celou obrazovku"
+              title={t('akce.nahledCelaObrazovka')}
               srcDoc={nahledHtml}
               sandbox=""
               className="flex-1 w-full border-0 bg-white"

@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { KLIC_DORAZI, otazkyPoDorazeni, type Odpovedi, type Otazka } from '@/lib/akce';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
+import { prelozit, prelozitS, type Jazyk } from '@/lib/jazyk';
 
 /**
  * DOTAZNÍK U POZVÁNKY (zadání 25. 11. 2026: „dotazník, zda někdo potřebuje
@@ -12,8 +14,11 @@ import { KLIC_DORAZI, otazkyPoDorazeni, type Odpovedi, type Otazka } from '@/lib
  * skládá pořadatel v administraci a tenhle formulář ho jen vykreslí podle
  * typu: dvě tlačítka, zaškrtávátka, nebo volné pole.
  *
- * POPISKY JSOU PSANÉ TADY, ne přes lib/jazyk.ts: ten má rozdělanou práci
- * překladová dávka a dvě ruce v jednom souboru končí přepsanou prací.
+ * JAZYK PROPEM (dávka 7av): formulář běží jednak na veřejné stránce mimo
+ * `JazykProvider`, jednak v náhledu u pořadatele uvnitř něj - `usePreklad()`
+ * by na té veřejné spadl (pravidlo 8), takže jazyk dostane propem a `t` si
+ * skládá sám. Text otázek a popisky tlačítek píše pořadatel; ty zůstávají
+ * tak, jak je napsal (pravidlo 4), a překládají se jen prázdné zálohy.
  */
 export function FormularPozvanky({
   token,
@@ -22,6 +27,7 @@ export function FormularPozvanky({
   uzOdpovedel,
   otazky,
   puvodni,
+  jazyk,
   nahled = false,
 }: {
   token: string;
@@ -30,6 +36,7 @@ export function FormularPozvanky({
   uzOdpovedel: boolean;
   otazky: Otazka[];
   puvodni: { dorazi: boolean | null; odpovedi: Odpovedi };
+  jazyk: Jazyk;
   /**
    * NÁHLED PRO POŘADATELE (25. 11. 2026: „chci i mít rovnou u toho anketu").
    * Tytéž otázky, jen se nic neodesílá - pořadatel si je proklikat může,
@@ -37,6 +44,8 @@ export function FormularPozvanky({
    */
   nahled?: boolean;
 }) {
+  const t = (klic: string, hodnoty?: Record<string, string | number>) =>
+    hodnoty ? prelozitS(jazyk, klic, hodnoty) : prelozit(jazyk, klic);
   const [dorazi, setDorazi] = useState<boolean | null>(puvodni.dorazi);
   const [odpovedi, setOdpovedi] = useState<Odpovedi>(puvodni.odpovedi ?? {});
   const [uklada, setUklada] = useState(false);
@@ -63,7 +72,7 @@ export function FormularPozvanky({
     // V náhledu se nikam nic neposílá - viz prop `nahled`.
     if (nahled) return;
     if (dorazi === null) {
-      setChyba('Dejte nám prosím vědět, jestli dorazíte.');
+      setChyba(t('pozvanka.dejteVedet'));
       return;
     }
     setUklada(true);
@@ -76,13 +85,13 @@ export function FormularPozvanky({
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setChyba((data as { error?: string })?.error || 'Odpověď se nepodařilo uložit.');
+        setChyba(hlaskaChyby(data, t, t('pozvanka.chybaUlozeni')));
         return;
       }
       setHotovo(true);
     } catch (err) {
       console.error('Odpoved na pozvanku se nepodarilo odeslat:', err);
-      setChyba('Odpověď se nepodařilo uložit.');
+      setChyba(t('pozvanka.chybaUlozeni'));
     } finally {
       setUklada(false);
     }
@@ -104,18 +113,22 @@ export function FormularPozvanky({
         {/* BEZ OSLOVENI (25. 11. 2026: "v otazce Dorazite by nemelo uz byt
             osloveni"). Jmeno stoji v hlavicce stranky, v otazce prekazelo. */}
         <span className="font-heading font-semibold text-sm text-ink">
-          {zakladni?.text ?? 'Dorazíte?'}
+          {zakladni?.text ?? t('pozvanka.dorazite')}
         </span>
         {zakladni?.napoveda && (
           <span className="font-body text-xs text-muted">{zakladni.napoveda}</span>
         )}
-        {doKdy && <span className="font-body text-xs text-muted">Odpovězte prosím do {doKdy}.</span>}
+        {doKdy && (
+          <span className="font-body text-xs text-muted">
+            {t('pozvanka.odpovezteDo', { datum: doKdy })}
+          </span>
+        )}
         <div className="flex gap-2 mt-1">
           <button type="button" onClick={() => setDorazi(true)} className={volba(dorazi === true)}>
-            {zakladni?.ano || 'Dorazím'}
+            {zakladni?.ano || t('pozvanka.dorazim')}
           </button>
           <button type="button" onClick={() => setDorazi(false)} className={volba(dorazi === false)}>
-            {zakladni?.ne || 'Nedorazím'}
+            {zakladni?.ne || t('pozvanka.nedorazim')}
           </button>
         </div>
       </div>
@@ -141,14 +154,14 @@ export function FormularPozvanky({
                   onClick={() => nastav(o.id, true)}
                   className={volba(odpovedi[o.id] === true)}
                 >
-                  {o.ano || 'Ano'}
+                  {o.ano || t('pozvanka.ano')}
                 </button>
                 <button
                   type="button"
                   onClick={() => nastav(o.id, false)}
                   className={volba(odpovedi[o.id] === false)}
                 >
-                  {o.ne || 'Ne'}
+                  {o.ne || t('pozvanka.ne')}
                 </button>
               </div>
             )}
@@ -196,17 +209,17 @@ export function FormularPozvanky({
           disabled={uklada || nahled}
           className="rounded-lg bg-brand-green text-onAccent font-heading font-semibold text-sm px-5 py-2.5 border-0 cursor-pointer disabled:opacity-60"
         >
-          {uklada ? 'Ukládám…' : hotovo ? 'Upravit odpověď' : 'Odeslat odpověď'}
+          {uklada
+            ? t('pozvanka.ukladam')
+            : hotovo
+              ? t('pozvanka.upravitOdpoved')
+              : t('pozvanka.odeslatOdpoved')}
         </button>
         {nahled && (
-          <span className="font-body text-xs text-muted">
-            Náhled - takhle to uvidí pozvaný. Odsud se nic neodesílá.
-          </span>
+          <span className="font-body text-xs text-muted">{t('pozvanka.nahled')}</span>
         )}
         {hotovo && !uklada && !nahled && (
-          <span className="font-body text-sm text-brand-greenDeep">
-            Díky, máme to. Změnit to můžete kdykoliv tímhle odkazem.
-          </span>
+          <span className="font-body text-sm text-brand-greenDeep">{t('pozvanka.hotovo')}</span>
         )}
       </div>
     </div>

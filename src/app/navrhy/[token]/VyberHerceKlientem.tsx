@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { UkazkyHerce } from '@/components/PrehravacUkazky';
 import type { UkazkaData } from '@/lib/prezentaceNabidky';
+import { prelozit, prelozitS } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 
 /**
  * Seznam navržených herců pro klienta (22. 10. 2026) - jedno klepnutí na
@@ -35,6 +37,13 @@ export function VyberHerceKlientem({
   }[];
 }) {
   const router = useRouter();
+  /**
+   * JAZYK JE PROPEM (pravidlo 8) - stránka leží mimo `JazykProvider`, takže
+   * `t` si komponenta skládá sama. Hlášky z rout chodí od dávky 7au s klíčem
+   * (`lib/chybyApi.ts`) a `hlaskaChyby` je přeloží do jazyka téhle stránky.
+   */
+  const t = (klic: string, hodnoty?: Record<string, string | number>) =>
+    hodnoty ? prelozitS(en ? 'en' : 'cs', klic, hodnoty) : prelozit(en ? 'en' : 'cs', klic);
   const [pracuje, setPracuje] = useState<string | null>(null);
   const [chyba, setChyba] = useState<string | null>(null);
   /** Vlastní návrh klienta (22. 10. 2026) - jméno rukou, účet mít nemusí. */
@@ -57,7 +66,7 @@ export function VyberHerceKlientem({
       });
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        setChyba(data?.error || (en ? 'Something went wrong.' : 'Něco se nepovedlo.'));
+        setChyba(hlaskaChyby(data, t, en ? 'Something went wrong.' : 'Něco se nepovedlo.'));
         return;
       }
       router.refresh();
@@ -80,7 +89,7 @@ export function VyberHerceKlientem({
       });
       const data = (await res.json().catch(() => null)) as { error?: string } | null;
       if (!res.ok) {
-        setChyba(data?.error || (en ? 'Something went wrong.' : 'Něco se nepovedlo.'));
+        setChyba(hlaskaChyby(data, t, en ? 'Something went wrong.' : 'Něco se nepovedlo.'));
         return;
       }
       setVlastni('');

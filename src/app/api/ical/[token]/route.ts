@@ -3,7 +3,8 @@ import { prisma } from '@/lib/db';
 import { buildIcs, type IcsEvent } from '@/lib/ics';
 import { canViewCalendar } from '@/lib/roles';
 import { nazevDruhuBloku } from '@/lib/calendar';
-import { jeJazyk, type Jazyk } from '@/lib/jazyk';
+import { jeJazyk, prelozit, type Jazyk } from '@/lib/jazyk';
+import { nactiJazyk } from '@/lib/jazykServer';
 import { popisDruhu } from '@/lib/nepritomnost';
 import { BARVA_PORAD, BARVA_SCHUZEK, platnyOdkaz } from '@/lib/porady';
 import { nactiPorady } from '@/lib/poradyServer';
@@ -42,7 +43,7 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
   });
 
   if (!feed || feed.revokedAt || !feed.user.active) {
-    return new NextResponse('Odkaz už neplatí.', { status: 404 });
+    return new NextResponse(prelozit(nactiJazyk(), 'chybaApi.odkazUzNeplati'), { status: 404 });
   }
 
   // Prava se ctou z VLASTNIKA odkazu, ne z odkazu samotneho - kdyz nekomu

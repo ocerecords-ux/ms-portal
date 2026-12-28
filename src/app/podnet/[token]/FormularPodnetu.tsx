@@ -2,11 +2,27 @@
 
 import { useState } from 'react';
 
+import { prelozit, type Jazyk } from '@/lib/jazyk';
+import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
+
 /**
  * Jedno pole, jedno tlačítko (18. 11. 2026). Adresu se portál ptá jen tehdy,
  * když ji nezná z Posluchačů - jinak by to byla otázka navíc pro nic.
+ *
+ * JAZYK PROPEM (dávka 7au): stránka stojí mimo `JazykProvider`, takže tu
+ * `usePreklad()` není k mání a `t` si formulář skládá sám - vzor z
+ * `udaje/[token]/FormularUdaju.tsx`.
  */
-export function FormularPodnetu({ token, znameAdresu }: { token: string; znameAdresu: boolean }) {
+export function FormularPodnetu({
+  token,
+  znameAdresu,
+  jazyk,
+}: {
+  token: string;
+  znameAdresu: boolean;
+  jazyk: Jazyk;
+}) {
+  const t = (klic: string) => prelozit(jazyk, klic);
   const [text, setText] = useState('');
   const [email, setEmail] = useState('');
   const [stav, setStav] = useState<'PISE' | 'POSILA' | 'HOTOVO'>('PISE');
@@ -24,13 +40,13 @@ export function FormularPodnetu({ token, znameAdresu }: { token: string; znameAd
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setChyba(data?.error || 'Podnět se nepodařilo odeslat.');
+        setChyba(hlaskaChyby(data, t, t('podnet.chybaOdeslani')));
         setStav('PISE');
         return;
       }
       setStav('HOTOVO');
     } catch {
-      setChyba('Podnět se nepodařilo odeslat.');
+      setChyba(t('podnet.chybaOdeslani'));
       setStav('PISE');
     }
   }
@@ -38,10 +54,8 @@ export function FormularPodnetu({ token, znameAdresu }: { token: string; znameAd
   if (stav === 'HOTOVO') {
     return (
       <div className="rounded-lg bg-okTint p-4">
-        <p className="font-heading font-semibold text-sm m-0">Díky, máme to.</p>
-        <p className="font-body text-sm text-muted mt-1 mb-0">
-          Podnět šel rovnou mezi připomínky k portálu. Okno můžete zavřít.
-        </p>
+        <p className="font-heading font-semibold text-sm m-0">{t('podnet.hotovoNadpis')}</p>
+        <p className="font-body text-sm text-muted mt-1 mb-0">{t('podnet.hotovoText')}</p>
       </div>
     );
   }
@@ -53,7 +67,7 @@ export function FormularPodnetu({ token, znameAdresu }: { token: string; znameAd
         onChange={(e) => setText(e.target.value)}
         rows={6}
         maxLength={4000}
-        placeholder="Co vám v AudioTaggeru chybělo nebo zlobilo?"
+        placeholder={t('podnet.placeholderText')}
         className="w-full rounded-lg border border-line bg-field px-3 py-2 text-sm font-body text-ink outline-none focus:border-brand-purple resize-none"
       />
       {!znameAdresu && (
@@ -61,7 +75,7 @@ export function FormularPodnetu({ token, znameAdresu }: { token: string; znameAd
           type="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="Váš e-mail (nepovinné)"
+          placeholder={t('podnet.placeholderEmail')}
           className="w-full rounded-lg border border-line bg-field px-3 py-2 text-sm font-body text-ink outline-none focus:border-brand-purple"
         />
       )}
@@ -72,7 +86,7 @@ export function FormularPodnetu({ token, znameAdresu }: { token: string; znameAd
         disabled={stav === 'POSILA' || text.trim().length < 3}
         className="self-start bg-brand-green text-onAccent font-heading font-bold text-sm rounded-lg px-5 py-2.5 disabled:opacity-50"
       >
-        {stav === 'POSILA' ? 'Odesílám…' : 'Odeslat'}
+        {stav === 'POSILA' ? t('podnet.odesilam') : t('podnet.odeslat')}
       </button>
     </div>
   );

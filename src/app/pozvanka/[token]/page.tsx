@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/db';
 import { type Odpovedi } from '@/lib/akce';
 import { otazkyAkce } from '@/lib/akceServer';
+import { formatDatumDlouhy, formatDatumSDnem, prelozit, prelozitS } from '@/lib/jazyk';
+import { nactiJazyk } from '@/lib/jazykServer';
 import { FormularPozvanky } from './FormularPozvanky';
 
 /**
@@ -13,6 +15,11 @@ import { FormularPozvanky } from './FormularPozvanky';
  * BRANDOVANÁ HLAVIČKA (25. 11. 2026: „mělo by to být víc obrandované").
  * Fialový blok s logem a zeleným nadpisem - stejná řeč jako přihlašovací
  * stránka portálu. Kdo přijde z mailu, má poznat, od koho pozvánka je.
+ *
+ * MIMO `JazykProvider` (pravidlo 8, dávka 7av): stránka leží mimo skupinu
+ * (portal), takže si jazyk bere z cookie a formuláři ho podává propem.
+ * Text pozvánky, název akce i místo píše pořadatel - to jsou data a
+ * nepřekládají se (pravidlo 4).
  */
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +31,8 @@ function odstavce(text: string) {
 }
 
 export default async function StrankaPozvanky({ params }: { params: { token: string } }) {
+  const jazyk = nactiJazyk();
+  const t = (klic: string) => prelozit(jazyk, klic);
   const pozvanka = await prisma.pozvankaNaAkci
     .findUnique({
       where: { token: params.token },
@@ -35,28 +44,16 @@ export default async function StrankaPozvanky({ params }: { params: { token: str
     return (
       <main className="min-h-screen bg-paper text-ink grid place-items-center p-6">
         <div className="max-w-md text-center">
-          <h1 className="font-heading font-bold text-xl mb-2">Odkaz už neplatí</h1>
-          <p className="font-body text-sm text-muted">
-            Napište nám prosím přímo na e-mail a my to zařídíme.
-          </p>
+          <h1 className="font-heading font-bold text-xl mb-2">{t('pozvanka.odkazNadpis')}</h1>
+          <p className="font-body text-sm text-muted">{t('pozvanka.odkazText')}</p>
         </div>
       </main>
     );
   }
 
   const akce = pozvanka.akce;
-  const kdy = akce.kdy
-    ? new Intl.DateTimeFormat('cs-CZ', {
-        timeZone: 'Europe/Prague',
-        dateStyle: 'full',
-        timeStyle: 'short',
-      }).format(akce.kdy)
-    : null;
-  const doKdy = akce.odpovedDo
-    ? new Intl.DateTimeFormat('cs-CZ', { timeZone: 'Europe/Prague', dateStyle: 'long' }).format(
-        akce.odpovedDo,
-      )
-    : null;
+  const kdy = akce.kdy ? formatDatumSDnem(jazyk, akce.kdy) : null;
+  const doKdy = akce.odpovedDo ? formatDatumDlouhy(jazyk, akce.odpovedDo) : null;
 
   return (
     <main className="min-h-screen bg-paper px-4 py-6 sm:py-10 flex justify-center">
@@ -66,7 +63,7 @@ export default async function StrankaPozvanky({ params }: { params: { token: str
           <div className="bg-gradient-to-b from-brand-purple to-brand-purpleDeep px-6 sm:px-8 pt-7 pb-6 flex flex-col gap-3">
             <div className="flex items-start justify-between gap-4">
               <span className="inline-flex items-center rounded-pill bg-brand-green text-onAccent px-3 py-1 text-[11px] font-heading font-bold uppercase tracking-wide">
-                Pozvánka
+                {t('pozvanka.znacka')}
               </span>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/mediaspace-logo.gif" alt="Mediaspace" className="h-12 sm:h-14 w-auto" />
@@ -77,7 +74,9 @@ export default async function StrankaPozvanky({ params }: { params: { token: str
                 {[kdy, akce.misto].filter(Boolean).join(' · ')}
               </p>
             )}
-            <p className="font-body text-xs text-white/70 m-0">pro {pozvanka.jmeno}</p>
+            <p className="font-body text-xs text-white/70 m-0">
+              {prelozitS(jazyk, 'pozvanka.pro', { jmeno: pozvanka.jmeno })}
+            </p>
           </div>
 
           <div className="px-6 sm:px-8 py-6 flex flex-col gap-5">
@@ -101,13 +100,12 @@ export default async function StrankaPozvanky({ params }: { params: { token: str
                 dorazi: pozvanka.dorazi,
                 odpovedi: ((pozvanka.odpovedi ?? {}) as Odpovedi),
               }}
+              jazyk={jazyk}
             />
           </div>
         </div>
 
-        <p className="text-center text-xs font-body text-muted m-0">
-          Mediaspace · odkaz je jen váš, nikam ho prosím nepřeposílejte.
-        </p>
+        <p className="text-center text-xs font-body text-muted m-0">{t('pozvanka.patka')}</p>
       </div>
     </main>
   );

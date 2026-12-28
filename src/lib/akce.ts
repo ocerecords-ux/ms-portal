@@ -44,10 +44,39 @@ export type Otazka = {
   zaklad?: boolean;
 };
 
-export const TYPY_OTAZEK: { typ: TypOtazky; nazev: string; popis: string }[] = [
-  { typ: 'ANO_NE', nazev: 'Ano / ne', popis: 'Dvě tlačítka, odpověď se dá spočítat.' },
-  { typ: 'VYBER', nazev: 'Výběr z možností', popis: 'Zaškrtávátka - dá se sečíst, kdo chce co.' },
-  { typ: 'TEXT', nazev: 'Vlastní slova', popis: 'Volné pole - vzkaz, alergie, upřesnění.' },
+/**
+ * Druhy otázek. Česky je to zdroj pravdy, `klicNazev` a `klicPopis` jsou to,
+ * čím se druh pojmenuje na obrazovce (dávka 7av) - stejně jako u skupin
+ * tlačítek v `lib/akcePanel.ts`.
+ */
+export const TYPY_OTAZEK: {
+  typ: TypOtazky;
+  nazev: string;
+  popis: string;
+  klicNazev: string;
+  klicPopis: string;
+}[] = [
+  {
+    typ: 'ANO_NE',
+    nazev: 'Ano / ne',
+    popis: 'Dvě tlačítka, odpověď se dá spočítat.',
+    klicNazev: 'akce.typAnoNe',
+    klicPopis: 'akce.typAnoNePopis',
+  },
+  {
+    typ: 'VYBER',
+    nazev: 'Výběr z možností',
+    popis: 'Zaškrtávátka - dá se sečíst, kdo chce co.',
+    klicNazev: 'akce.typVyber',
+    klicPopis: 'akce.typVyberPopis',
+  },
+  {
+    typ: 'TEXT',
+    nazev: 'Vlastní slova',
+    popis: 'Volné pole - vzkaz, alergie, upřesnění.',
+    klicNazev: 'akce.typText',
+    klicPopis: 'akce.typTextPopis',
+  },
 ];
 
 /** Výchozí nabídka u otázky „Co pijete?" - dá se přepsat jako kterákoliv jiná. */
@@ -459,8 +488,14 @@ export function ocistiNakup(vstup: unknown): PolozkaNakupu[] {
  * Nabídka do sloupce „pro koho". Všichni, kdo dorazí, a pak každá odpověď
  * z ankety zvlášť - z nich se dělají řádky na pití a na hotel.
  */
-export function cileNakupu(otazky: Otazka[]): { klic: string; popis: string }[] {
-  const cile = [{ klic: PRO_VSECHNY, popis: 'Všichni, kdo dorazí' }];
+export function cileNakupu(
+  otazky: Otazka[],
+): { klic: string; popis: string; klicPopisu?: string }[] {
+  // Jediný cíl, který není složený z textu otázky (ten je od pořadatele,
+  // tedy data) - a proto jako jediný má klíč do slovníku (dávka 7av).
+  const cile: { klic: string; popis: string; klicPopisu?: string }[] = [
+    { klic: PRO_VSECHNY, popis: 'Všichni, kdo dorazí', klicPopisu: 'akce.vsichniKdoDorazi' },
+  ];
   for (const o of otazkyPoDorazeni(otazky)) {
     if (o.typ === 'ANO_NE') {
       cile.push({ klic: klicCile(o.id, 'ano'), popis: `${o.text} — ${o.ano ?? 'ano'}` });
@@ -522,41 +557,45 @@ export function pocetProCil(
  * nepozná, dostane 1 kus na osobu: viditelně špatně, a tím pádem opravitelně.
  * ------------------------------------------------------------------ */
 
-export type Odhad = { naOsobu: number; jednotka: string; proc: string };
+/**
+ * `proc` je česká věta (zdroj pravdy), `klic` totéž pro obrazovku - věta jde
+ * do bubliny u značky „odhad" a do věty pod formulářem (dávka 7av).
+ */
+export type Odhad = { naOsobu: number; jednotka: string; proc: string; klic: string };
 
 const DAVKY: { slova: string[]; odhad: Odhad }[] = [
   // --- pití ---
-  { slova: ['piv', 'beer'], odhad: { naOsobu: 4, jednotka: 'ks', proc: '≈ 2 litry za večer, tedy čtyři půllitry' } },
-  { slova: ['vin', 'wine'], odhad: { naOsobu: 0.4, jednotka: 'l', proc: 'něco přes půl lahve na hlavu' } },
-  { slova: ['sekt', 'prosecco', 'bublink', 'champagne'], odhad: { naOsobu: 0.2, jednotka: 'l', proc: 'dvě sklenky na přípitek' } },
-  { slova: ['whiskey', 'whisky', 'rum', 'gin', 'vodka', 'tequila', 'destilat', 'palenk', 'slivovic', 'becherovka'], odhad: { naOsobu: 0.2, jednotka: 'l', proc: 'čtyři až pět panáků' } },
-  { slova: ['nealko', 'limo', 'kofol', 'cola', 'dzus', 'juice'], odhad: { naOsobu: 1, jednotka: 'l', proc: 'litr nealka na večer' } },
-  { slova: ['vod', 'mineralk'], odhad: { naOsobu: 1, jednotka: 'l', proc: 'litr vody k pití mezi' } },
-  { slova: ['kav', 'coffee'], odhad: { naOsobu: 2, jednotka: 'ks', proc: 'dvě kávy' } },
-  { slova: ['led', 'ice'], odhad: { naOsobu: 0.3, jednotka: 'kg', proc: 'led do sklenic' } },
+  { slova: ['piv', 'beer'], odhad: { naOsobu: 4, jednotka: 'ks', proc: '≈ 2 litry za večer, tedy čtyři půllitry', klic: 'akce.odhadPivo' } },
+  { slova: ['vin', 'wine'], odhad: { naOsobu: 0.4, jednotka: 'l', proc: 'něco přes půl lahve na hlavu', klic: 'akce.odhadVino' } },
+  { slova: ['sekt', 'prosecco', 'bublink', 'champagne'], odhad: { naOsobu: 0.2, jednotka: 'l', proc: 'dvě sklenky na přípitek', klic: 'akce.odhadSekt' } },
+  { slova: ['whiskey', 'whisky', 'rum', 'gin', 'vodka', 'tequila', 'destilat', 'palenk', 'slivovic', 'becherovka'], odhad: { naOsobu: 0.2, jednotka: 'l', proc: 'čtyři až pět panáků', klic: 'akce.odhadTvrdy' } },
+  { slova: ['nealko', 'limo', 'kofol', 'cola', 'dzus', 'juice'], odhad: { naOsobu: 1, jednotka: 'l', proc: 'litr nealka na večer', klic: 'akce.odhadNealko' } },
+  { slova: ['vod', 'mineralk'], odhad: { naOsobu: 1, jednotka: 'l', proc: 'litr vody k pití mezi', klic: 'akce.odhadVoda' } },
+  { slova: ['kav', 'coffee'], odhad: { naOsobu: 2, jednotka: 'ks', proc: 'dvě kávy', klic: 'akce.odhadKava' } },
+  { slova: ['led', 'ice'], odhad: { naOsobu: 0.3, jednotka: 'kg', proc: 'led do sklenic', klic: 'akce.odhadLed' } },
   // --- jídlo ---
-  { slova: ['chlebic', 'jednohub', 'canape'], odhad: { naOsobu: 4, jednotka: 'ks', proc: 'čtyři kousky na hlavu' } },
-  { slova: ['sunk', 'salam', 'uzenin', 'prosciutto', 'slanin'], odhad: { naOsobu: 0.08, jednotka: 'kg', proc: 'osm deka na talíř' } },
-  { slova: ['syr', 'cheese', 'hermelin', 'eidam'], odhad: { naOsobu: 0.07, jednotka: 'kg', proc: 'sedm deka na talíř' } },
-  { slova: ['klobas', 'parek', 'parky', 'spekac'], odhad: { naOsobu: 0.15, jednotka: 'kg', proc: 'jedna pořádná klobása' } },
-  { slova: ['maso', 'steak', 'gril', 'kure', 'veprov', 'hovez'], odhad: { naOsobu: 0.25, jednotka: 'kg', proc: 'čtvrt kila masa jako hlavní jídlo' } },
-  { slova: ['ryb', 'losos', 'kapr'], odhad: { naOsobu: 0.2, jednotka: 'kg', proc: 'dvacet deka ryby' } },
-  { slova: ['peciv', 'chleb', 'rohlik', 'baget', 'housk'], odhad: { naOsobu: 2, jednotka: 'ks', proc: 'dva kusy pečiva' } },
-  { slova: ['brambor', 'hranolk', 'ryze', 'testovin'], odhad: { naOsobu: 0.2, jednotka: 'kg', proc: 'dvacet deka přílohy' } },
-  { slova: ['salat', 'zelenin', 'okurk', 'rajc', 'paprik'], odhad: { naOsobu: 0.15, jednotka: 'kg', proc: 'patnáct deka zeleniny' } },
-  { slova: ['ovoc', 'jablk', 'hrozn'], odhad: { naOsobu: 0.15, jednotka: 'kg', proc: 'patnáct deka ovoce' } },
-  { slova: ['chips', 'orisk', 'tycink', 'slan', 'popcorn', 'krekr'], odhad: { naOsobu: 0.05, jednotka: 'kg', proc: 'pět deka k pivu' } },
-  { slova: ['dezert', 'zakus', 'dort', 'kolac', 'cukrovi'], odhad: { naOsobu: 1, jednotka: 'ks', proc: 'jeden kousek na hlavu' } },
-  { slova: ['dip', 'omack', 'kecup', 'tatark'], odhad: { naOsobu: 0.05, jednotka: 'kg', proc: 'pět deka dipu' } },
-  { slova: ['polevk'], odhad: { naOsobu: 0.3, jednotka: 'l', proc: 'tři deci polévky' } },
+  { slova: ['chlebic', 'jednohub', 'canape'], odhad: { naOsobu: 4, jednotka: 'ks', proc: 'čtyři kousky na hlavu', klic: 'akce.odhadChlebicky' } },
+  { slova: ['sunk', 'salam', 'uzenin', 'prosciutto', 'slanin'], odhad: { naOsobu: 0.08, jednotka: 'kg', proc: 'osm deka na talíř', klic: 'akce.odhadUzeniny' } },
+  { slova: ['syr', 'cheese', 'hermelin', 'eidam'], odhad: { naOsobu: 0.07, jednotka: 'kg', proc: 'sedm deka na talíř', klic: 'akce.odhadSyry' } },
+  { slova: ['klobas', 'parek', 'parky', 'spekac'], odhad: { naOsobu: 0.15, jednotka: 'kg', proc: 'jedna pořádná klobása', klic: 'akce.odhadKlobasy' } },
+  { slova: ['maso', 'steak', 'gril', 'kure', 'veprov', 'hovez'], odhad: { naOsobu: 0.25, jednotka: 'kg', proc: 'čtvrt kila masa jako hlavní jídlo', klic: 'akce.odhadMaso' } },
+  { slova: ['ryb', 'losos', 'kapr'], odhad: { naOsobu: 0.2, jednotka: 'kg', proc: 'dvacet deka ryby', klic: 'akce.odhadRyby' } },
+  { slova: ['peciv', 'chleb', 'rohlik', 'baget', 'housk'], odhad: { naOsobu: 2, jednotka: 'ks', proc: 'dva kusy pečiva', klic: 'akce.odhadPecivo' } },
+  { slova: ['brambor', 'hranolk', 'ryze', 'testovin'], odhad: { naOsobu: 0.2, jednotka: 'kg', proc: 'dvacet deka přílohy', klic: 'akce.odhadPrilohy' } },
+  { slova: ['salat', 'zelenin', 'okurk', 'rajc', 'paprik'], odhad: { naOsobu: 0.15, jednotka: 'kg', proc: 'patnáct deka zeleniny', klic: 'akce.odhadZelenina' } },
+  { slova: ['ovoc', 'jablk', 'hrozn'], odhad: { naOsobu: 0.15, jednotka: 'kg', proc: 'patnáct deka ovoce', klic: 'akce.odhadOvoce' } },
+  { slova: ['chips', 'orisk', 'tycink', 'slan', 'popcorn', 'krekr'], odhad: { naOsobu: 0.05, jednotka: 'kg', proc: 'pět deka k pivu', klic: 'akce.odhadSlane' } },
+  { slova: ['dezert', 'zakus', 'dort', 'kolac', 'cukrovi'], odhad: { naOsobu: 1, jednotka: 'ks', proc: 'jeden kousek na hlavu', klic: 'akce.odhadDezerty' } },
+  { slova: ['dip', 'omack', 'kecup', 'tatark'], odhad: { naOsobu: 0.05, jednotka: 'kg', proc: 'pět deka dipu', klic: 'akce.odhadDipy' } },
+  { slova: ['polevk'], odhad: { naOsobu: 0.3, jednotka: 'l', proc: 'tři deci polévky', klic: 'akce.odhadPolevka' } },
   // --- kolem stolu ---
-  { slova: ['ubrous', 'servitk'], odhad: { naOsobu: 4, jednotka: 'ks', proc: 'čtyři ubrousky' } },
-  { slova: ['kelim', 'sklenic', 'talir', 'pribor', 'brcka'], odhad: { naOsobu: 2, jednotka: 'ks', proc: 'dva kusy, než se ztratí' } },
-  { slova: ['pokoj', 'ubytovan', 'hotel', 'postel', 'nocleh'], odhad: { naOsobu: 1, jednotka: 'ks', proc: 'jedno lůžko na člověka' } },
+  { slova: ['ubrous', 'servitk'], odhad: { naOsobu: 4, jednotka: 'ks', proc: 'čtyři ubrousky', klic: 'akce.odhadUbrousky' } },
+  { slova: ['kelim', 'sklenic', 'talir', 'pribor', 'brcka'], odhad: { naOsobu: 2, jednotka: 'ks', proc: 'dva kusy, než se ztratí', klic: 'akce.odhadNadobi' } },
+  { slova: ['pokoj', 'ubytovan', 'hotel', 'postel', 'nocleh'], odhad: { naOsobu: 1, jednotka: 'ks', proc: 'jedno lůžko na člověka', klic: 'akce.odhadUbytovani' } },
 ];
 
 /** Výchozí odhad, když se v názvu nic nepozná. */
-const ODHAD_NEZNAMA: Odhad = { naOsobu: 1, jednotka: 'ks', proc: 'neznámá položka - jeden kus na člověka' };
+const ODHAD_NEZNAMA: Odhad = { naOsobu: 1, jednotka: 'ks', proc: 'neznámá položka - jeden kus na člověka', klic: 'akce.odhadNeznama' };
 
 function bezHacku(text: string): string {
   return text
@@ -662,12 +701,18 @@ export function radkyOdpovedi(otazky: Otazka[], odpovedi: Odpovedi): { otazka: s
 }
 
 /** Odpověď jednoho člověka do jedné věty - do seznamu pozvaných. */
-export function popisOdpovedi(otazky: Otazka[], odpovedi: Odpovedi): string {
+export function popisOdpovedi(
+  otazky: Otazka[],
+  odpovedi: Odpovedi,
+  /** Záložní popisky, když si je pořadatel nepřepsal - jazyk zná obrazovka. */
+  slova: { ano: string; ne: string } = { ano: 'ano', ne: 'ne' },
+): string {
   const kousky: string[] = [];
   for (const o of otazkyPoDorazeni(otazky)) {
     const hodnota = odpovedi[o.id];
     if (hodnota === undefined) continue;
-    if (o.typ === 'ANO_NE') kousky.push(`${o.text} ${hodnota ? (o.ano ?? 'ano') : (o.ne ?? 'ne')}`);
+    if (o.typ === 'ANO_NE')
+      kousky.push(`${o.text} ${hodnota ? (o.ano ?? slova.ano) : (o.ne ?? slova.ne)}`);
     else if (Array.isArray(hodnota)) kousky.push(hodnota.join(', '));
     else kousky.push(String(hodnota));
   }

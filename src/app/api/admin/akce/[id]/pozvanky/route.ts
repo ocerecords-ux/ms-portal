@@ -51,10 +51,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         return odpovedChyby('chybaApi.neplatnaData', 404);
       }
       if (pozvanka.odeslanoAt) {
-        return NextResponse.json(
-          { error: 'Tahle pozvánka už odešla, ze seznamu ji vzít nejde.' },
-          { status: 409 },
-        );
+        return odpovedChyby('chybaApi.pozvankaUzOdesla', 409);
       }
       await prisma.pozvankaNaAkci.delete({ where: { id: parsed.data.odebrat } });
       return NextResponse.json({ ok: true, odebrano: 1 });

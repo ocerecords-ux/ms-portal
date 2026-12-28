@@ -4,6 +4,7 @@ import { prisma } from '@/lib/db';
 import { posluchacZCookie } from '@/lib/preposlechPristup';
 import { projektPodleTokenu, zakladPortalu } from '@/lib/preposlechOdkaz';
 import { zapisPodnetZvenci } from '@/lib/pripominkyServer';
+import { odpovedChyby } from '@/lib/chybyApi';
 
 /**
  * Podnět k AudioTaggeru od klienta (zadání 18. 11. 2026). Otevřená routa -
@@ -20,12 +21,12 @@ const schema = z.object({
 export async function POST(req: NextRequest, { params }: { params: { token: string } }) {
   const caflouProjectId = await projektPodleTokenu(params.token);
   if (!caflouProjectId) {
-    return NextResponse.json({ error: 'Odkaz už neplatí.' }, { status: 404 });
+    return odpovedChyby('chybaApi.odkazUzNeplati', 404);
   }
 
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Napište prosím pár slov.' }, { status: 400 });
+    return odpovedChyby('chybaApi.napisteParSlov', 400);
   }
 
   const ja = await posluchacZCookie(caflouProjectId);
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest, { params }: { params: { token: stri
     odkud: `${zakladPortalu()}/projekty/${caflouProjectId}${projekt?.name ? ` — ${projekt.name}` : ''}`,
   });
   if (!ulozeno) {
-    return NextResponse.json({ error: 'Podnět se nepodařilo uložit.' }, { status: 500 });
+    return odpovedChyby('chybaApi.podnetNeulozen', 500);
   }
   return NextResponse.json({ ok: true });
 }

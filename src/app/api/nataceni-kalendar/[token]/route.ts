@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/db';
 import { icsProHosta, nactiNataceni } from '@/lib/hosteNataceniServer';
+import { prelozit } from '@/lib/jazyk';
+import { nactiJazyk } from '@/lib/jazykServer';
 
 /**
  * „PŘIDAT DO KALENDÁŘE" Z POZVÁNKY NA NATÁČENÍ (zadání 9. 10. 2026: „mělo by
@@ -24,7 +26,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(_req: NextRequest, { params }: { params: { token: string } }) {
   // Kalendáře občas přidají příponu .ics - ať odkaz funguje s ní i bez ní.
   const token = params.token.replace(/\.ics$/i, '');
-  if (!token) return new NextResponse('Odkaz už neplatí.', { status: 404 });
+  if (!token) return new NextResponse(prelozit(nactiJazyk(), 'chybaApi.odkazUzNeplati'), { status: 404 });
 
   const host = await prisma.hostNataceni
     .findUnique({
@@ -32,10 +34,10 @@ export async function GET(_req: NextRequest, { params }: { params: { token: stri
       select: { blockId: true, block: { select: { projectName: true } } },
     })
     .catch(() => null);
-  if (!host) return new NextResponse('Odkaz už neplatí.', { status: 404 });
+  if (!host) return new NextResponse(prelozit(nactiJazyk(), 'chybaApi.odkazUzNeplati'), { status: 404 });
 
   const nalezeno = await nactiNataceni(host.blockId);
-  if (!nalezeno) return new NextResponse('Termín už v kalendáři není.', { status: 404 });
+  if (!nalezeno) return new NextResponse(prelozit(nactiJazyk(), 'chybaApi.terminNeniVKalendari'), { status: 404 });
 
   const nazevProjektu = host.block?.projectName?.trim() || nalezeno.data.nazev;
   /**
