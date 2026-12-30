@@ -66,7 +66,7 @@ Pro pokročilejší přímý zásah do databáze (výjimečně) lze použít i `
 - `ORDER_NOTIFICATION_EMAIL` — záložní schránka pro objednávky, když nikdo v týmu nemá zaškrtnuté „Dostává objednávky".
 - `CAFLOU_API_BASE_URL` / `CAFLOU_API_KEY` — z vašeho Caflou účtu (Nastavení → API).
 - `IMAP_*` — schránka s doklady, viz níže.
-- `REVOLUT_API_KEY` — klíč z Revolut API Console (developer.revolut.com/console → API keys → New, použití „Analyse transactions", práva jen Read). Portál s ním každou čtvrthodinu stahuje pohyby na účtech londýnské Ltd a páruje je s fakturami; bez klíče se ta úloha jen přeskočí. Nepovinně k tomu `REVOLUT_PODPISOVY_KLIC` (privátní klíč Ed25519 v PEM, když byl klíč zakládaný se „signing keys") a `REVOLUT_PROSTREDI=sandbox` pro jejich zkušební prostředí.
+- `REVOLUT_API_KEY` — klíč z Revolut API Console (developer.revolut.com/console → API keys → New, použití „Analyse transactions", práva jen Read). Portál s ním každou čtvrthodinu stahuje pohyby na účtech londýnské Ltd a páruje je s fakturami; bez klíče se ta úloha jen přeskočí. K tomu `REVOLUT_PODPISOVY_KLIC` — privátní klíč Ed25519 v PEM. U práv na účty a transakce si Revolut podepisování **vynucuje**, jinak vrací `401 Invalid API key`: dvojice klíčů se vyrobí příkazem `openssl genpkey -algorithm ed25519 -out private.pem && openssl pkey -in private.pem -pubout -out public.pem`, veřejná půlka se nahraje v API Console ke klíči a privátní jde sem. Portál posílá podpis v hlavičkách `Revolut-Api-Signature` i `Api-Signature` (dokumentace a jejich obrazovka se v názvu neshodují). Nepovinné je `REVOLUT_PROSTREDI=sandbox` pro jejich zkušební prostředí.
 
 ## Schránka s doklady (Výdaje → Nezařazené)
 

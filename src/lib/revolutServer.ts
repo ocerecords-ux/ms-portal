@@ -70,11 +70,19 @@ function hlavicky(metoda: string, cesta: string, dotaz: string, telo: string): R
   try {
     // Ed25519 se v Node podepisuje bez hashovacího algoritmu (prvni argument
     // null) - createSign by tu neprosel, proto `sign` primo.
-    const podpis = podepisData(null, Buffer.from(zprava), podpisovy);
+    const podpis = podepisData(null, Buffer.from(zprava), podpisovy).toString('base64');
+    /**
+     * DVĚ JMÉNA TÉHOŽ. Dokumentace mluví o hlavičkách `Revolut-Api-Timestamp`
+     * a `Revolut-Api-Signature`, obrazovka v Revolut Business ale u klíče
+     * píše `Api-Signature`. Posílá se obojí se stejnou hodnotou - hlavička
+     * navíc nikomu nevadí a ušetří to kolo hádání, které z nich platí.
+     */
     return {
       ...zakladni,
       'Revolut-Api-Timestamp': cas,
-      'Revolut-Api-Signature': podpis.toString('base64'),
+      'Revolut-Api-Signature': podpis,
+      'Api-Timestamp': cas,
+      'Api-Signature': podpis,
     };
   } catch (err) {
     console.error('Podpis požadavku pro Revolut se nepovedl:', err);
