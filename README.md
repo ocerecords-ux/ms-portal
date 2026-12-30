@@ -66,6 +66,7 @@ Pro pokročilejší přímý zásah do databáze (výjimečně) lze použít i `
 - `ORDER_NOTIFICATION_EMAIL` — záložní schránka pro objednávky, když nikdo v týmu nemá zaškrtnuté „Dostává objednávky".
 - `CAFLOU_API_BASE_URL` / `CAFLOU_API_KEY` — z vašeho Caflou účtu (Nastavení → API).
 - `IMAP_*` — schránka s doklady, viz níže.
+- `REVOLUT_API_KEY` — klíč z Revolut API Console (developer.revolut.com/console → API keys → New, použití „Analyse transactions", práva jen Read). Portál s ním každou čtvrthodinu stahuje pohyby na účtech londýnské Ltd a páruje je s fakturami; bez klíče se ta úloha jen přeskočí. Nepovinně k tomu `REVOLUT_PODPISOVY_KLIC` (privátní klíč Ed25519 v PEM, když byl klíč zakládaný se „signing keys") a `REVOLUT_PROSTREDI=sandbox` pro jejich zkušební prostředí.
 
 ## Schránka s doklady (Výdaje → Nezařazené)
 
