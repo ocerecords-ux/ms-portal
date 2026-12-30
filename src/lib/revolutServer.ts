@@ -198,9 +198,7 @@ export async function nactiPohyby(
 /**
  * KOMU ÚČET PATŘÍ. Revolut o naší firmě nic neví, takže se hledá podle měny:
  * když je mezi našimi fakturačními firmami jediná, která v té měně vystavuje,
- * je to ona. Při nejasnosti zůstane prázdno a páruje se proti všem
- * neuhrazeným fakturám - horší jen tím, že se hledá v širším poli, a na
- * obrazovce Banky se firma dá doplnit ručně.
+ * je to ona.
  */
 async function firmaProMenu(mena: string | null): Promise<string | null> {
   if (!mena) return null;
@@ -211,8 +209,38 @@ async function firmaProMenu(mena: string | null): Promise<string | null> {
   return firmy.length === 1 ? firmy[0].id : null;
 }
 
+/**
+ * FIRMA PRO VŠECHNY ÚČTY POD JEDNÍM KLÍČEM (30. 12. 2026).
+ *
+ * Podle měny se trefí jen libra - eurový a dolarový účet londýnské Ltd zůstaly
+ * „bez naší firmy" a jejich platby by se pak hledaly mezi fakturami všech
+ * našich firem. Přitom jeden klíč patří jednomu účtu v Revolutu, tedy jedné
+ * naší firmě: když tedy podle měny vyjde právě jedna, dostanou ji i zbylé účty.
+ *
+ * Kdyby se někdy trefily dvě různé firmy, nehádá se a nechá se to prázdné -
+ * párování proti všem fakturám je horší jen tím, že hledá v širším poli.
+ */
+async function firmyProUcty(ucty: UcetRevolutu[]): Promise<Map<string, string | null>> {
+  const podleMeny = new Map<string, string | null>();
+  for (const ucet of ucty) {
+    podleMeny.set(ucet.id, await firmaProMenu(ucet.mena));
+  }
+
+  const nalezene = Array.from(new Set(Array.from(podleMeny.values()).filter(Boolean))) as string[];
+  if (nalezene.length !== 1) return podleMeny;
+
+  const jedina = nalezene[0];
+  for (const ucet of ucty) {
+    if (!podleMeny.get(ucet.id)) podleMeny.set(ucet.id, jedina);
+  }
+  return podleMeny;
+}
+
 /** Složka, do které pohyby účtu patří. Zakládá se při prvním stažení. */
-async function napojeniProUcetRevolutu(ucet: UcetRevolutu): Promise<{
+async function napojeniProUcetRevolutu(
+  ucet: UcetRevolutu,
+  firmaId: string | null,
+): Promise<{
   id: string;
   issuerCompanyId: string | null;
   lastSyncAt: Date | null;
@@ -222,7 +250,18 @@ async function napojeniProUcetRevolutu(ucet: UcetRevolutu): Promise<{
     where: { requisitionId: klic },
     select: { id: true, issuerCompanyId: true, lastSyncAt: true },
   });
-  if (uz) return uz;
+  if (uz) {
+    /**
+     * Firma se doplní i zpětně (30. 12. 2026) - účty založené dřív, než se na
+     * ně vztáhlo pravidlo „jeden klíč, jedna naše firma", by jinak zůstaly
+     * prázdné napořád.
+     */
+    if (!uz.issuerCompanyId && firmaId) {
+      await prisma.bankConnection.update({ where: { id: uz.id }, data: { issuerCompanyId: firmaId } });
+      return { ...uz, issuerCompanyId: firmaId };
+    }
+    return uz;
+  }
 
   const nazev = [ucet.nazev, ucet.mena].filter(Boolean).join(' ');
   return prisma.bankConnection.create({
@@ -233,7 +272,7 @@ async function napojeniProUcetRevolutu(ucet: UcetRevolutu): Promise<{
       accountId: ucet.id,
       label: nazev ? `Revolut ${nazev}` : 'Revolut',
       stav: 'AKTIVNI',
-      issuerCompanyId: await firmaProMenu(ucet.mena),
+      issuerCompanyId: firmaId,
     },
     select: { id: true, issuerCompanyId: true, lastSyncAt: true },
   });
@@ -287,9 +326,11 @@ export async function sesynchronizujRevolut(): Promise<VysledekRevolutu> {
   }
   celkem.ucty = ucty.length;
 
+  const firmy = await firmyProUcty(ucty);
+
   for (const ucet of ucty) {
     try {
-      const napojeni = await napojeniProUcetRevolutu(ucet);
+      const napojeni = await napojeniProUcetRevolutu(ucet, firmy.get(ucet.id) ?? null);
       const od = new Date(
         (napojeni.lastSyncAt ? napojeni.lastSyncAt.getTime() : Date.now() - DNU_POPRVE * 86400000) -
           DNU_PRESAH * 86400000,
@@ -400,8 +441,8 @@ export async function zkouskaRevolutu(): Promise<{
 
   try {
     const ucty = await nactiUcty();
-    const firmy = await prisma.issuerCompany.findMany({ select: { id: true, name: true } });
-    const jmenoFirmy = (id: string | null) => firmy.find((f) => f.id === id)?.name ?? null;
+    const naseFirmy = await prisma.issuerCompany.findMany({ select: { id: true, name: true } });
+    const jmenoFirmy = (id: string | null) => naseFirmy.find((f) => f.id === id)?.name ?? null;
 
     const ukazka: Awaited<ReturnType<typeof zkouskaRevolutu>>['ukazka'] = [];
     const preskocene: string[] = [];
@@ -422,13 +463,12 @@ export async function zkouskaRevolutu(): Promise<{
       }
     }
 
-    const seznamUctu = await Promise.all(
-      ucty.map(async (u) => ({
-        nazev: u.nazev ?? u.id,
-        mena: u.mena,
-        firma: jmenoFirmy(await firmaProMenu(u.mena)),
-      })),
-    );
+    const firmyUctu = await firmyProUcty(ucty);
+    const seznamUctu = ucty.map((u) => ({
+      nazev: u.nazev ?? u.id,
+      mena: u.mena,
+      firma: jmenoFirmy(firmyUctu.get(u.id) ?? null),
+    }));
 
     return { ok: true, chyba: null, klic, ucty: seznamUctu, ukazka, preskocene };
   } catch (err) {
