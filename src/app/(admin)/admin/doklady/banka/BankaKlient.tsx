@@ -126,6 +126,76 @@ export function BankaKlient({
     prirazeni: { druh: string; duvod: string; faktura: string | null } | null;
   } | null>(null);
 
+  /**
+   * REVOLUT (30. 12. 2026: „musíme nastavit synchronizaci plateb a faktur
+   * zvlášť na Ltd. Máme Revolut."). Londýnská Ltd má účet v Revolutu, do
+   * schránky chodí jen upozornění z Air Bank - pohyby se proto stahují z
+   * jejich API. Tohle je zkouška: ukáže, co portál pod klíčem vidí a co z
+   * posledních pohybů přečetl. Nic neukládá.
+   */
+  const [revolut, setRevolut] = useState<{
+    nastaveno: boolean;
+    ok: boolean;
+    chyba: string | null;
+    ucty: { nazev: string; mena: string | null; firma: string | null }[];
+    ukazka: {
+      kdy: string;
+      castka: number;
+      mena: string;
+      protistrana: string | null;
+      reference: string | null;
+      variabilniSymbol: string | null;
+    }[];
+    preskocene: string[];
+  } | null>(null);
+
+  async function zkusRevolut() {
+    setBusy('revolut');
+    setChyba(null);
+    setHlaska(null);
+    setRevolut(null);
+    try {
+      const res = await fetch('/api/admin/banka/revolut');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setChyba(hlaskaChyby(data, t, t('banka.revolutNepodarilo')));
+        return;
+      }
+      setRevolut(data);
+    } catch {
+      setChyba(t('banka.revolutNepodarilo'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  /** Stáhnout pohyby z Revolutu hned, bez čekání na úlohu. */
+  async function stahniRevolut() {
+    setBusy('revolut-sync');
+    setChyba(null);
+    setHlaska(null);
+    try {
+      const res = await fetch('/api/admin/banka/revolut', { method: 'POST' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setChyba(hlaskaChyby(data, t, t('banka.revolutNepodarilo')));
+        return;
+      }
+      setHlaska(
+        t('banka.revolutStazeno', {
+          nove: data?.nove ?? 0,
+          sparovano: data?.sparovano ?? 0,
+          navrhy: data?.navrhy ?? 0,
+        }),
+      );
+      router.refresh();
+    } catch {
+      setChyba(t('banka.revolutNepodarilo'));
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function prectiMail() {
     setBusy('mail');
     setChyba(null);
@@ -470,6 +540,66 @@ export function BankaKlient({
             </button>
           </div>
         </div>
+
+        {/* REVOLUT. Účet londýnské Ltd nechodí do schránky, bere se z jejich
+            API - tohle ukáže, co pod klíčem vidíme a co z pohybů čteme. */}
+        <details className="rounded-card border border-line bg-field/40 p-4">
+          <summary className="font-heading font-semibold text-sm text-muted uppercase tracking-wide cursor-pointer">
+            {t('banka.revolutNadpis')}
+          </summary>
+          <div className="flex flex-col gap-2 mt-3">
+            <p className="text-sm font-body text-muted m-0">{t('banka.revolutPopis')}</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button type="button" onClick={zkusRevolut} disabled={busy !== null} className={vedlejsi}>
+                {busy === 'revolut' ? t('banka.zkousim') : t('banka.revolutVyzkouset')}
+              </button>
+              <button type="button" onClick={stahniRevolut} disabled={busy !== null} className={vedlejsi}>
+                {busy === 'revolut-sync' ? t('banka.stahuju') : t('banka.revolutStahnout')}
+              </button>
+            </div>
+
+            {revolut && !revolut.nastaveno && (
+              <p className="text-sm font-body text-danger m-0">{t('banka.revolutBezKlice')}</p>
+            )}
+            {revolut?.chyba && <p className="text-sm font-body text-danger m-0">{revolut.chyba}</p>}
+
+            {revolut?.ok && (
+              <>
+                <p className="text-sm font-body text-ink m-0">
+                  {t('banka.revolutUcty', { pocet: revolut.ucty.length })}
+                </p>
+                <ul className="flex flex-col gap-1 m-0 p-0 list-none text-sm font-body">
+                  {revolut.ucty.map((u, i) => (
+                    <li key={i} className="text-muted">
+                      {u.nazev}
+                      {u.mena ? ` · ${u.mena}` : ''}
+                      {u.firma ? ` · ${u.firma}` : ` · ${t('banka.revolutBezFirmy')}`}
+                    </li>
+                  ))}
+                </ul>
+
+                {revolut.ukazka.length > 0 && (
+                  <ul className="flex flex-col gap-1 m-0 p-0 list-none text-sm font-body">
+                    {revolut.ukazka.map((u, i) => (
+                      <li key={i} className="text-muted">
+                        {u.kdy.slice(0, 10)} · {(u.castka / 100).toFixed(2)} {u.mena}
+                        {u.protistrana ? ` · ${u.protistrana}` : ''}
+                        {u.reference ? ` · ${u.reference}` : ''}
+                        {u.variabilniSymbol ? ` · VS ${u.variabilniSymbol}` : ''}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                {revolut.preskocene.length > 0 && (
+                  <p className="text-sm font-body text-muted m-0">
+                    {t('banka.revolutPreskocene', { pocet: revolut.preskocene.length })}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </details>
 
         {/* ČTENÍ OPRAVDOVÉHO E-MAILU. Vedle zkoušky s napodobeným mailem je
             tohle to, čemu se dá věřit: text, který banka opravdu poslala. */}

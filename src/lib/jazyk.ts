@@ -4517,6 +4517,30 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'banka.stahuju': { cs: 'Stahuju…', en: 'Downloading…' },
   'banka.napojitUcet': { cs: 'Napojit účet', en: 'Connect an account' },
   /* Čtení opravdového e-mailu z banky nanečisto (19. 12. 2026). */
+  // REVOLUT (30. 12. 2026) - ucet londynske Ltd nechodi do schranky, pohyby
+  // se stahuji z jejich API; viz lib/revolutServer.ts.
+  'banka.revolutNadpis': { cs: 'Revolut (účty Ltd)', en: 'Revolut (Ltd accounts)' },
+  'banka.revolutPopis': {
+    cs: 'Účet londýnské firmy nehlásí platby e-mailem — pohyby si portál stahuje přímo z Revolutu každou čtvrthodinu. Zkouška ukáže, jaké účty pod klíčem vidí a co z posledních pohybů přečetl; neuloží nic.',
+    en: 'The London company’s account does not notify by e-mail — the portal downloads transactions straight from Revolut every quarter of an hour. The test shows which accounts it can see and what it read from the latest transactions; nothing is saved.',
+  },
+  'banka.revolutVyzkouset': { cs: 'Vyzkoušet spojení', en: 'Test the connection' },
+  'banka.revolutStahnout': { cs: 'Stáhnout z Revolutu', en: 'Download from Revolut' },
+  'banka.revolutNepodarilo': { cs: 'Spojení s Revolutem se nepovedlo.', en: 'Connecting to Revolut failed.' },
+  'banka.revolutBezKlice': {
+    cs: 'Revolut zatím není nastavený — chybí klíč (REVOLUT_API_KEY).',
+    en: 'Revolut is not set up yet — the key is missing (REVOLUT_API_KEY).',
+  },
+  'banka.revolutUcty': { cs: 'Účtů pod klíčem: {pocet}', en: 'Accounts under the key: {pocet}' },
+  'banka.revolutBezFirmy': { cs: 'bez naší firmy', en: 'no company of ours' },
+  'banka.revolutPreskocene': {
+    cs: 'Přeskočených pohybů: {pocet} (nedokončené nebo bez částky).',
+    en: 'Skipped transactions: {pocet} (unfinished or without an amount).',
+  },
+  'banka.revolutStazeno': {
+    cs: 'Z Revolutu staženo {nove} nových pohybů, spárováno {sparovano}, ke schválení {navrhy}.',
+    en: '{nove} new transactions downloaded from Revolut, {sparovano} matched, {navrhy} awaiting approval.',
+  },
   'banka.mailNadpis': { cs: 'Zkusit na opravdovém e-mailu z banky', en: 'Try it on a real bank e-mail' },
   'banka.mailPopis': {
     cs: 'Vložte text skutečného upozornění z banky. Portál ukáže, co z něj přečetl a ke které faktuře by platbu přiřadil. Nic se neuloží — žádný pohyb ani faktura.',
