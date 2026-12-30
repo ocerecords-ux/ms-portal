@@ -262,6 +262,13 @@ export async function sesynchronizujRevolut(): Promise<VysledekRevolutu> {
 export async function zkouskaRevolutu(): Promise<{
   ok: boolean;
   chyba: string | null;
+  /**
+   * OTISK KLÍČE (30. 12. 2026). Revolut na první pokus odpověděl „Invalid API
+   * key" a nešlo poznat proč: jiný klíč pro zkušební prostředí, useknutý
+   * zápis, nebo klíč, který chce podepisovat. Ukazuje se proto jen ZAČÁTEK
+   * (z něj je vidět prostředí) a DÉLKA - zbytek klíče se nikam nevypisuje.
+   */
+  klic: { zacatek: string; delka: number; podepisuje: boolean } | null;
   ucty: { nazev: string; mena: string | null; firma: string | null }[];
   ukazka: {
     kdy: string;
@@ -274,8 +281,22 @@ export async function zkouskaRevolutu(): Promise<{
   preskocene: string[];
 }> {
   if (!revolutNastaven()) {
-    return { ok: false, chyba: 'Chybí klíč k Revolutu (REVOLUT_API_KEY).', ucty: [], ukazka: [], preskocene: [] };
+    return {
+      ok: false,
+      chyba: 'Chybí klíč k Revolutu (REVOLUT_API_KEY).',
+      klic: null,
+      ucty: [],
+      ukazka: [],
+      preskocene: [],
+    };
   }
+
+  const klicCely = (process.env.REVOLUT_API_KEY ?? '').trim();
+  const klic = {
+    zacatek: klicCely.slice(0, 12),
+    delka: klicCely.length,
+    podepisuje: Boolean((process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim()),
+  };
 
   try {
     const ucty = await nactiUcty();
@@ -309,11 +330,12 @@ export async function zkouskaRevolutu(): Promise<{
       })),
     );
 
-    return { ok: true, chyba: null, ucty: seznamUctu, ukazka, preskocene };
+    return { ok: true, chyba: null, klic, ucty: seznamUctu, ukazka, preskocene };
   } catch (err) {
     return {
       ok: false,
       chyba: err instanceof Error ? err.message : 'Spojení s Revolutem se nepovedlo.',
+      klic,
       ucty: [],
       ukazka: [],
       preskocene: [],

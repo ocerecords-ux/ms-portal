@@ -4531,6 +4531,11 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     cs: 'Revolut zatím není nastavený — chybí klíč (REVOLUT_API_KEY).',
     en: 'Revolut is not set up yet — the key is missing (REVOLUT_API_KEY).',
   },
+  'banka.revolutKlic': {
+    cs: 'Klíč začíná „{zacatek}" a má {delka} znaků.',
+    en: 'The key starts with “{zacatek}” and is {delka} characters long.',
+  },
+  'banka.revolutPodepisuje': { cs: 'volání se podepisují', en: 'requests are signed' },
   'banka.revolutUcty': { cs: 'Účtů pod klíčem: {pocet}', en: 'Accounts under the key: {pocet}' },
   'banka.revolutBezFirmy': { cs: 'bez naší firmy', en: 'no company of ours' },
   'banka.revolutPreskocene': {

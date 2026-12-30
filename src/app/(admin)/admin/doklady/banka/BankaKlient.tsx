@@ -137,6 +137,7 @@ export function BankaKlient({
     nastaveno: boolean;
     ok: boolean;
     chyba: string | null;
+    klic: { zacatek: string; delka: number; podepisuje: boolean } | null;
     ucty: { nazev: string; mena: string | null; firma: string | null }[];
     ukazka: {
       kdy: string;
@@ -562,6 +563,17 @@ export function BankaKlient({
               <p className="text-sm font-body text-danger m-0">{t('banka.revolutBezKlice')}</p>
             )}
             {revolut?.chyba && <p className="text-sm font-body text-danger m-0">{revolut.chyba}</p>}
+
+            {/* Otisk klice - zacatek a delka. Cely klic se nikde neukazuje. */}
+            {revolut?.klic && (
+              <p className="text-sm font-body text-muted m-0">
+                {t('banka.revolutKlic', {
+                  zacatek: revolut.klic.zacatek,
+                  delka: revolut.klic.delka,
+                })}
+                {revolut.klic.podepisuje ? ` · ${t('banka.revolutPodepisuje')}` : ''}
+              </p>
+            )}
 
             {revolut?.ok && (
               <>
