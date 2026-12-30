@@ -187,6 +187,8 @@ async function main() {
   await zalozVzorNataceni();
   await srovnejVzorNataceni();
 
+  // Nová firma se zakládá PŘED backfillCodes, aby jí rovnou přidělil kód MSF.
+  await zalozFirmuMatejCerny();
   await backfillCodes();
   await prenesHerceDoSeznamu();
   await skupinaProCelyTym();
@@ -1268,6 +1270,49 @@ function codePrefixForSeedRole(role: string): 'I' | 'H' | 'K' {
   if (role === 'HEREC') return 'H';
   if (role === 'CLIENT') return 'K';
   return 'I';
+}
+
+/**
+ * NOVÝ KLIENT MATEJ CERNY (zadání 30. 12. 2026: „přidej mi Mateje do firem,
+ * ať mu můžu vystavit fakturu").
+ *
+ * Jednorázové založení karty z fakturačních údajů, které poslal: živnostník
+ * (sole trader) z Londýna, neplátce DPH. Běží jednou, pak to drží známka
+ * v Counteru; kdyby firma toho jména už v portálu byla, nesahá se na ni.
+ *
+ * PSČ se píše „E1 6RU" i když v podkladu stálo „E16RU" - britská PSČ mají
+ * mezeru před posledními třemi znaky a na faktuře má adresa stát tak, jak ji
+ * přečte pošta.
+ *
+ * MĚNA LIBRA, protože je to britský živnostník a fakturuje se mu z MS STUDIO
+ * LONDON LTD. Na samotném dokladu se měna vybírá znovu, tohle je jen
+ * předvyplnění.
+ */
+async function zalozFirmuMatejCerny() {
+  const ZNAMKA = 'firma-matej-cerny';
+  const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+  if (uz) return;
+
+  const JMENO = 'Matej Cerny';
+  const stava = await prisma.company.findFirst({ where: { name: JMENO }, select: { id: true } });
+  if (!stava) {
+    await prisma.company.create({
+      data: {
+        name: JMENO,
+        type: 'KLIENT',
+        addressStreet: '130A Brick Lane',
+        addressCity: 'London',
+        addressZip: 'E1 6RU',
+        addressCountry: 'GB',
+        // Sole trader, VAT status: Not VAT registered - bez IČ a DIČ.
+        vatPayer: false,
+        mena: 'GBP',
+      },
+    });
+    console.log('  firma: zalozen klient Matej Cerny (Londyn)');
+  }
+
+  await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
 }
 
 async function backfillCodes() {
