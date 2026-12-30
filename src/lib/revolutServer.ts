@@ -85,8 +85,14 @@ function hlavicky(metoda: string, cesta: string, dotaz: string, telo: string): R
       'Api-Signature': podpis,
     };
   } catch (err) {
-    console.error('Podpis požadavku pro Revolut se nepovedl:', err);
-    return zakladni;
+    /**
+     * NEPODEPSANÉ VOLÁNÍ NEPOSÍLÁME (30. 12. 2026). Dřív se při chybě poslalo
+     * volání bez podpisu a Revolut vrátil „A valid signature is required" -
+     * což vypadalo jako problém u nich, přestože chyba byla v klíči (useknutý
+     * PEM, vložená veřejná půlka místo privátní). Radši spadnout nahlas.
+     */
+    const duvod = err instanceof Error ? err.message : 'neznámá chyba';
+    throw new Error(`Podpisovým klíčem (REVOLUT_PODPISOVY_KLIC) se nepovedlo podepsat volání: ${duvod}`);
   }
 }
 
@@ -276,7 +282,13 @@ export async function zkouskaRevolutu(): Promise<{
    * zápis, nebo klíč, který chce podepisovat. Ukazuje se proto jen ZAČÁTEK
    * (z něj je vidět prostředí) a DÉLKA - zbytek klíče se nikam nevypisuje.
    */
-  klic: { zacatek: string; delka: number; podepisuje: boolean } | null;
+  klic: {
+    zacatek: string;
+    delka: number;
+    podepisuje: boolean;
+    podpisChyba: string | null;
+    podpisRadku: number;
+  } | null;
   ucty: { nazev: string; mena: string | null; firma: string | null }[];
   ukazka: {
     kdy: string;
@@ -300,10 +312,25 @@ export async function zkouskaRevolutu(): Promise<{
   }
 
   const klicCely = (process.env.REVOLUT_API_KEY ?? '').trim();
+  const podpisovy = (process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim();
+  /**
+   * Podpis se ve zkoušce opravdu vyrobí, ne jen zjistí, že je klíč vyplněný -
+   * právě tím se pozná useknutý PEM nebo omylem vložená veřejná půlka.
+   */
+  let podpisChyba: string | null = null;
+  if (podpisovy) {
+    try {
+      podepisData(null, Buffer.from('zkouska'), podpisovy);
+    } catch (err) {
+      podpisChyba = err instanceof Error ? err.message : 'podpis se nepovedl';
+    }
+  }
   const klic = {
     zacatek: klicCely.slice(0, 12),
     delka: klicCely.length,
-    podepisuje: Boolean((process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim()),
+    podepisuje: Boolean(podpisovy),
+    podpisChyba,
+    podpisRadku: podpisovy ? podpisovy.split('\n').length : 0,
   };
 
   try {
