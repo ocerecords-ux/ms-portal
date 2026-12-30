@@ -18,6 +18,7 @@ import {
 import { computeTotals } from '@/lib/doklady';
 import { tvaryIkony } from '@/lib/pdf/ikonaProPdf';
 import { countryName, kodZeme } from '@/lib/countries';
+import { nazevDanovehoCisla } from '@/lib/danoveCislo';
 import { qrModuly, spdRetezec } from '@/lib/pdf/qrPlatba';
 
 /**
@@ -82,6 +83,12 @@ export type StranaDokladu = {
   name: string;
   ic?: string | null;
   dic?: string | null;
+  /**
+   * Mistni danove cislo zahranicni strany (zadani 30. 12. 2026). Nazev se
+   * netiskne natvrdo - bere se podle `country` z lib/danoveCislo.ts, takze
+   * Britovi se vytiskne UTR a Polakovi NIP.
+   */
+  danoveCislo?: string | null;
   street?: string | null;
   city?: string | null;
   zip?: string | null;
@@ -402,6 +409,9 @@ function strany(c: Kresba, data: DokladData, s: Slova): number {
     const identifikace = [
       strana.ic ? `${s.ic}: ${strana.ic}` : null,
       strana.dic ? `${s.dic}: ${strana.dic}` : null,
+      strana.danoveCislo
+        ? `${nazevDanovehoCisla(strana.country, data.jazyk)}: ${strana.danoveCislo}`
+        : null,
     ].filter(Boolean) as string[];
     if (identifikace.length > 0) {
       y += 3;

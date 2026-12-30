@@ -11,6 +11,7 @@ const schema = z.object({
   name: z.string().trim().min(1, 'Název firmy je povinný.').max(200).optional(),
   ic: z.string().trim().optional(),
   dic: z.string().trim().optional(),
+  danoveCislo: z.string().trim().optional(),
   vatPayer: z.boolean().optional(),
   addressStreet: z.string().trim().optional(),
   addressCity: z.string().trim().optional(),
@@ -65,6 +66,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (d.name !== undefined) data.name = d.name;
     if (d.ic !== undefined) data.ic = d.ic || null;
     if (d.dic !== undefined) data.dic = d.dic || null;
+    if (d.danoveCislo !== undefined) data.danoveCislo = d.danoveCislo || null;
     if (d.vatPayer !== undefined) data.vatPayer = d.vatPayer;
     if (d.addressStreet !== undefined) data.addressStreet = d.addressStreet || null;
     if (d.addressCity !== undefined) data.addressCity = d.addressCity || null;

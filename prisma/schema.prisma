@@ -219,6 +219,11 @@ model Company {
   contactPhone   String?
   ic             String?
   dic            String?
+  /// Mistni danove cislo zahranicni firmy (zadani 30. 12. 2026). V cizine se
+  /// mu rika podle zeme - UTR, EIN, NIP - a nazev se bere z lib/danoveCislo.ts
+  /// podle `addressCountry`. U ceskych a slovenskych firem zustava prazdne,
+  /// tam staci IC a DIC.
+  danoveCislo    String?
   vatPayer       Boolean   @default(false) // platce DPH
   bankAccount    String?
   address        String?
@@ -2088,6 +2093,9 @@ model IssuerCompany {
   name           String
   ic             String?
   dic            String?
+  /// Mistni danove cislo zahranicni fakturacni firmy (zadani 30. 12. 2026) -
+  /// u londynske Ltd je to UTR. Nazev podle zeme resi lib/danoveCislo.ts.
+  danoveCislo    String?
   vatPayer       Boolean  @default(true)
 
   addressStreet  String?

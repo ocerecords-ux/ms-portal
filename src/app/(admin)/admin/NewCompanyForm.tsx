@@ -8,6 +8,7 @@ import { AddButton } from '@/components/AddButton';
 import type { CompanyType } from '@prisma/client';
 import { CountrySelect } from './CountrySelect';
 import { DEFAULT_COUNTRY } from '@/lib/countries';
+import { nazevDanovehoCisla, tuzemskaZeme } from '@/lib/danoveCislo';
 import { KOTVA_NOVE, useOtevriZeZkratky } from '@/lib/zkratky';
 import { VyberPole } from '@/components/VyberPole';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
@@ -38,6 +39,7 @@ export function NewCompanyForm({ defaultType }: { defaultType: CompanyType }) {
   // Fakturacni udaje - spolecne pro klienta i dodavatele.
   const [ic, setIc] = useState('');
   const [dic, setDic] = useState('');
+  const [danoveCislo, setDanoveCislo] = useState('');
   const [vatPayer, setVatPayer] = useState(false);
   const [addressStreet, setAddressStreet] = useState('');
   const [addressCity, setAddressCity] = useState('');
@@ -122,6 +124,7 @@ export function NewCompanyForm({ defaultType }: { defaultType: CompanyType }) {
         name,
         ic,
         dic,
+        danoveCislo: tuzemskaZeme(addressCountry) ? '' : danoveCislo,
         vatPayer,
         bankAccount,
         addressStreet,
@@ -188,7 +191,9 @@ export function NewCompanyForm({ defaultType }: { defaultType: CompanyType }) {
         </VyberPole>
       </AdminField>
 
-      {/* IC hned nahore - kdyz ho admin zna, zbytek se doplni z registru sam. */}
+      {/* IC hned nahore - kdyz ho admin zna, zbytek se doplni z registru sam.
+          U zahranicni firmy IC neexistuje, misto nej je o kousek niz jedno
+          cislo pojmenovane podle zeme (lib/danoveCislo.ts). */}
       <div className="flex gap-4 flex-wrap items-end">
         <div className="flex-1 min-w-[140px]">
           <AdminField label={t('firmy.ic')} hint={t('firmy.icNapoveda')}>
@@ -212,6 +217,15 @@ export function NewCompanyForm({ defaultType }: { defaultType: CompanyType }) {
       </div>
 
       {aresNote && <p className="text-sm text-brand-greenDeep m-0">{aresNote}</p>}
+
+      {!tuzemskaZeme(addressCountry) && (
+        <AdminField
+          label={nazevDanovehoCisla(addressCountry, jazyk === 'en' ? 'en' : 'cs')}
+          hint={t('firmy.danoveCisloNapoveda')}
+        >
+          <input value={danoveCislo} onChange={(e) => setDanoveCislo(e.target.value)} className="admin-input" />
+        </AdminField>
+      )}
 
       <AdminField label={t('firmy.nazevFirmy')} required>
         <input required value={name} onChange={(e) => setName(e.target.value)} className="admin-input" />

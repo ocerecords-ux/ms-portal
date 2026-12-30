@@ -20,6 +20,7 @@ const schema = z.object({
 
   ic: z.string().trim().optional(),
   dic: z.string().trim().optional(),
+  danoveCislo: z.string().trim().optional(),
   vatPayer: z.boolean().optional(),
   bankAccount: z.string().trim().optional(),
   addressStreet: z.string().trim().optional(),
@@ -115,6 +116,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
         name: data.name,
         ...(data.ic !== undefined ? { ic: data.ic || null } : {}),
         ...(data.dic !== undefined ? { dic: data.dic || null } : {}),
+        ...(data.danoveCislo !== undefined ? { danoveCislo: data.danoveCislo || null } : {}),
         ...(data.vatPayer !== undefined ? { vatPayer: data.vatPayer } : {}),
         ...(data.bankAccount !== undefined ? { bankAccount: data.bankAccount || null } : {}),
         ...(data.addressStreet !== undefined ? { addressStreet: data.addressStreet || null } : {}),

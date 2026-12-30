@@ -10,6 +10,7 @@ import type { Company } from '@prisma/client';
 import { nazevTypuFirmy } from '@/lib/roles';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { DEFAULT_COUNTRY } from '@/lib/countries';
+import { nazevDanovehoCisla, tuzemskaZeme } from '@/lib/danoveCislo';
 import { CURRENCIES, CURRENCY_LABELS, nazevMeny } from '@/lib/doklady';
 import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
 import type { Currency } from '@prisma/client';
@@ -47,6 +48,7 @@ export function CompanyForm({
   const [name, setName] = useState(company.name);
   const [ic, setIc] = useState(company.ic ?? '');
   const [dic, setDic] = useState(company.dic ?? '');
+  const [danoveCislo, setDanoveCislo] = useState(company.danoveCislo ?? '');
   const [vatPayer, setVatPayer] = useState(company.vatPayer);
   const [bankAccount, setBankAccount] = useState(company.bankAccount ?? '');
   const [addressStreet, setAddressStreet] = useState(company.addressStreet ?? company.address ?? '');
@@ -251,6 +253,7 @@ export function CompanyForm({
           name,
           ic,
           dic,
+          danoveCislo: tuzemska ? '' : danoveCislo,
           vatPayer,
           bankAccount,
           addressStreet,
@@ -338,6 +341,11 @@ export function CompanyForm({
     }
   }
 
+  // Kolonky identifikace se ridi zemi z adresy - prepnuti zeme je prepne hned,
+  // jeste nez se karta ulozi.
+  const tuzemska = tuzemskaZeme(addressCountry);
+  const nazevDanoveho = nazevDanovehoCisla(addressCountry, jazyk === 'en' ? 'en' : 'cs');
+
   return (
     <form onSubmit={handleSubmit} className="bg-surface border border-line rounded-card p-6 flex flex-col gap-4">
       <p className="text-xs font-heading text-muted uppercase tracking-wide -mb-1">
@@ -348,27 +356,47 @@ export function CompanyForm({
         <input required value={name} onChange={(e) => setName(e.target.value)} className="admin-input" />
       </AdminField>
 
-      <div className="flex gap-4 flex-wrap items-end">
-        <div className="flex-1 min-w-[140px]">
-          <AdminField label={t('firma.ic')}>
-            <input value={ic} onChange={(e) => setIc(e.target.value)} inputMode="numeric" className="admin-input" />
-          </AdminField>
+      {/* IC a DIC maji smysl doma; v cizine je misto nich jedno cislo, ktere
+          se jmenuje podle zeme (UTR, EIN, NIP - lib/danoveCislo.ts). Kolonky
+          se neschovavaji, kdyz uz v nich neco je, at se starsi zaznam neztrati. */}
+      {(tuzemska || ic || dic) && (
+        <div className="flex gap-4 flex-wrap items-end">
+          <div className="flex-1 min-w-[140px]">
+            <AdminField label={t('firma.ic')}>
+              <input value={ic} onChange={(e) => setIc(e.target.value)} inputMode="numeric" className="admin-input" />
+            </AdminField>
+          </div>
+          <div className="flex-1 min-w-[140px]">
+            <AdminField label={t('firma.dic')}>
+              <input value={dic} onChange={(e) => setDic(e.target.value)} className="admin-input" />
+            </AdminField>
+          </div>
+          <button
+            type="button"
+            onClick={loadFromAres}
+            disabled={aresBusy || ic.replace(/\D/g, '').length !== 8}
+            title={t('firma.nacistZRegistruTitul')}
+            className="bg-surface border border-line text-ink font-heading font-semibold text-sm rounded-lg px-4 py-2.5 hover:bg-field transition-colors disabled:opacity-40 mb-[2px]"
+          >
+            {aresBusy ? t('obecne.nacitam') : t('firma.nacistZRegistru')}
+          </button>
         </div>
-        <div className="flex-1 min-w-[140px]">
-          <AdminField label={t('firma.dic')}>
-            <input value={dic} onChange={(e) => setDic(e.target.value)} className="admin-input" />
-          </AdminField>
+      )}
+
+      {!tuzemska && (
+        <div className="flex gap-4 flex-wrap">
+          <div className="flex-1 min-w-[180px]">
+            <AdminField label={nazevDanoveho} hint={t('firma.danoveCisloHint')}>
+              <input
+                value={danoveCislo}
+                onChange={(e) => setDanoveCislo(e.target.value)}
+                className="admin-input"
+              />
+            </AdminField>
+          </div>
+          <div className="flex-1 min-w-[180px]" />
         </div>
-        <button
-          type="button"
-          onClick={loadFromAres}
-          disabled={aresBusy || ic.replace(/\D/g, '').length !== 8}
-          title={t('firma.nacistZRegistruTitul')}
-          className="bg-surface border border-line text-ink font-heading font-semibold text-sm rounded-lg px-4 py-2.5 hover:bg-field transition-colors disabled:opacity-40 mb-[2px]"
-        >
-          {aresBusy ? t('obecne.nacitam') : t('firma.nacistZRegistru')}
-        </button>
-      </div>
+      )}
 
       {aresNote && <p className="text-sm text-brand-greenDeep m-0">{aresNote}</p>}
 

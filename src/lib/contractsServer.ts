@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'crypto';
 import { prisma } from '@/lib/db';
 import { formatAddress, expandNumberFormat } from '@/lib/doklady';
 import { DEFAULT_CONTRACT_TEMPLATES, mistoNataceni } from '@/lib/contracts';
+import { nazevDanovehoCisla } from '@/lib/danoveCislo';
 
 /**
  * Serverová část smluv — sahá do databáze, takže se nesmí dostat do
@@ -175,6 +176,8 @@ export async function contractValues(input: {
     protistrana_identifikace: identifikace({
       ic: company?.ic ?? herec?.ic ?? null,
       dic: company?.dic ?? herec?.dic ?? null,
+      danoveCislo: company?.danoveCislo ?? null,
+      zeme: company?.addressCountry ?? null,
       rodneCislo: company ? null : (herec?.birthNumber ?? null),
     }),
     /*
@@ -199,12 +202,22 @@ export async function contractValues(input: {
 /**
  * Řádek, kterým se protistrana ve smlouvě identifikuje. Firma i herec na IČ
  * se uvádějí IČem (a DIČem, když je plátce), herec bez IČ rodným číslem —
- * přesně jak to stojí v papírových smlouvách Mediaspace.
+ * přesně jak to stojí v papírových smlouvách Mediaspace. Zahraniční firma
+ * nemá IČ ani DIČ, ta se uvede místním daňovým číslem pojmenovaným podle země
+ * (30. 12. 2026) — Brit tedy UTR, Polák NIP.
  */
-function identifikace(vstup: { ic: string | null; dic: string | null; rodneCislo: string | null }): string {
+function identifikace(vstup: {
+  ic: string | null;
+  dic: string | null;
+  danoveCislo?: string | null;
+  zeme?: string | null;
+  rodneCislo: string | null;
+}): string {
   const ic = vstup.ic?.trim();
   const dic = vstup.dic?.trim();
   if (ic) return dic ? `IČO: ${ic}    DIČ: ${dic}` : `IČO: ${ic}`;
+  const danove = vstup.danoveCislo?.trim();
+  if (danove) return `${nazevDanovehoCisla(vstup.zeme, 'cs')}: ${danove}`;
   const rc = vstup.rodneCislo?.trim();
   return rc ? `RČ: ${rc}` : '';
 }

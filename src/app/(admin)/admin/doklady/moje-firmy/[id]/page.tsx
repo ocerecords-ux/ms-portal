@@ -31,6 +31,7 @@ export default async function IssuerDetailPage({ params }: { params: { id: strin
           name: issuer.name,
           ic: issuer.ic,
           dic: issuer.dic,
+          danoveCislo: issuer.danoveCislo,
           vatPayer: issuer.vatPayer,
           addressStreet: issuer.addressStreet,
           addressCity: issuer.addressCity,

@@ -7,6 +7,7 @@ import { AdminField } from '../../../NewCompanyForm';
 import { CountrySelect } from '../../../CountrySelect';
 import { CURRENCIES, nazevMeny, previewNumbers } from '@/lib/doklady';
 import { DEFAULT_COUNTRY } from '@/lib/countries';
+import { nazevDanovehoCisla, tuzemskaZeme } from '@/lib/danoveCislo';
 import { VyberPole } from '@/components/VyberPole';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
 import { hlaskaChyby } from '@/lib/chybaZOdpovedi';
@@ -16,6 +17,7 @@ type Issuer = {
   name: string;
   ic: string | null;
   dic: string | null;
+  danoveCislo: string | null;
   vatPayer: boolean;
   addressStreet: string | null;
   addressCity: string | null;
@@ -59,6 +61,7 @@ export function IssuerForm({ issuer }: { issuer: Issuer }) {
     name: issuer.name,
     ic: issuer.ic ?? '',
     dic: issuer.dic ?? '',
+    danoveCislo: issuer.danoveCislo ?? '',
     vatPayer: issuer.vatPayer,
     addressStreet: issuer.addressStreet ?? '',
     addressCity: issuer.addressCity ?? '',
@@ -135,6 +138,23 @@ export function IssuerForm({ issuer }: { issuer: Issuer }) {
           </AdminField>
         </div>
       </div>
+
+      {/* Zahranicni fakturacni firma ma misto IC jedno cislo pojmenovane podle
+          zeme (londynska Ltd UTR) - lib/danoveCislo.ts. */}
+      {!tuzemskaZeme(form.addressCountry) && (
+        <div className="flex gap-4 flex-wrap">
+          <div className="flex-1 min-w-[180px]">
+            <AdminField label={nazevDanovehoCisla(form.addressCountry, jazyk === 'en' ? 'en' : 'cs')}>
+              <input
+                value={form.danoveCislo}
+                onChange={(e) => set('danoveCislo', e.target.value)}
+                className="admin-input"
+              />
+            </AdminField>
+          </div>
+          <div className="flex-1 min-w-[180px]" />
+        </div>
+      )}
 
       <label className="flex items-center gap-2 text-sm font-heading text-ink">
         <input type="checkbox" checked={form.vatPayer} onChange={(e) => set('vatPayer', e.target.checked)} />

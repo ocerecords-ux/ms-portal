@@ -5566,6 +5566,12 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'fill it in and load the rest from the register',
   },
   'firmy.dic': { cs: 'DIČ', en: 'VAT no.' },
+  // Danove cislo zahranicni firmy (30. 12. 2026) - nazev kolonky se bere podle
+  // zeme z lib/danoveCislo.ts, tohle je jen vysvetlujici radek pod ni.
+  'firmy.danoveCisloNapoveda': {
+    cs: 'místní daňové číslo – v cizině nahrazuje IČ',
+    en: 'local tax number – replaces the registration number abroad',
+  },
   'firmy.nacistZRegistru': { cs: 'Načíst z registru', en: 'Load from the register' },
   'firmy.nacistZRegistruTitle': {
     cs: 'Doplnit název, DIČ a adresu z veřejného registru podle IČ',
@@ -7938,6 +7944,10 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
   'firma.nazev': { cs: 'Název firmy', en: 'Company name' },
   'firma.ic': { cs: 'IČ', en: 'Company number' },
   'firma.dic': { cs: 'DIČ', en: 'VAT number' },
+  'firma.danoveCisloHint': {
+    cs: 'místní daňové číslo – v cizině nahrazuje IČ a tiskne se na doklady',
+    en: 'local tax number – replaces the registration number abroad and prints on documents',
+  },
   'firma.nacistZRegistru': { cs: 'Načíst z registru', en: 'Load from the register' },
   'firma.nacistZRegistruTitul': {
     cs: 'Doplnit název, DIČ a adresu z veřejného registru podle IČ',
