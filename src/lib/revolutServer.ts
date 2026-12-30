@@ -39,6 +39,30 @@ const DNU_POPRVE = 90;
  */
 const DNU_PRESAH = 3;
 
+/**
+ * PEM SLOŽENÝ ZPÁTKY DO ŘÁDKŮ (30. 12. 2026).
+ *
+ * Privátní klíč se do Vercelu vkládá z TextEditu a cestou přijde o zalomení -
+ * uloží se jako jeden dlouhý řádek a Node ho pak odmítne číst
+ * („DECODER routines::unsupported"). Opravit se to dá bez člověka: hlavičky
+ * se najdou, base64 mezi nimi se zbaví mezer a nasází se po 64 znacích zpátky.
+ *
+ * Správně zalomený klíč projde beze změny, takže tahle funkce nikdy nic
+ * nepokazí - jen zachrání ten slepený.
+ */
+export function srovnejPem(zapis: string): string {
+  const text = zapis.replace(/\\n/g, '\n').trim();
+  if (text.includes('\n')) return text;
+
+  const nalez = text.match(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/);
+  if (!nalez) return text;
+
+  const druh = nalez[1];
+  const telo = nalez[2].replace(/\s+/g, '');
+  const radky = telo.match(/.{1,64}/g) ?? [];
+  return [`-----BEGIN ${druh}-----`, ...radky, `-----END ${druh}-----`, ''].join('\n');
+}
+
 function zaklad(): string {
   return (process.env.REVOLUT_PROSTREDI ?? '').trim().toLowerCase() === 'sandbox'
     ? 'https://sandbox-b2b.revolut.com'
@@ -62,7 +86,7 @@ function hlavicky(metoda: string, cesta: string, dotaz: string, telo: string): R
     Accept: 'application/json',
   };
 
-  const podpisovy = (process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim();
+  const podpisovy = srovnejPem(process.env.REVOLUT_PODPISOVY_KLIC ?? '');
   if (!podpisovy) return zakladni;
 
   const cas = String(Date.now());
@@ -312,7 +336,7 @@ export async function zkouskaRevolutu(): Promise<{
   }
 
   const klicCely = (process.env.REVOLUT_API_KEY ?? '').trim();
-  const podpisovy = (process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim();
+  const podpisovy = srovnejPem(process.env.REVOLUT_PODPISOVY_KLIC ?? '');
   /**
    * Podpis se ve zkoušce opravdu vyrobí, ne jen zjistí, že je klíč vyplněný -
    * právě tím se pozná useknutý PEM nebo omylem vložená veřejná půlka.
