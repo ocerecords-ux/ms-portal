@@ -1,4 +1,4 @@
-import { sign as podepisData } from 'crypto';
+import { createPrivateKey, sign as podepisData, type KeyObject } from 'crypto';
 import { prisma } from '@/lib/db';
 import { ulozAZparuj, type PohybKUlozeni, type VysledekSynchronizace } from '@/lib/bankaServer';
 import { pohybyZOdpovedi, uctyZOdpovedi, type PohybZRevolutu, type UcetRevolutu } from '@/lib/revolut';
@@ -40,27 +40,52 @@ const DNU_POPRVE = 90;
 const DNU_PRESAH = 3;
 
 /**
- * PEM SLOŽENÝ ZPÁTKY DO ŘÁDKŮ (30. 12. 2026).
+ * PODPISOVÝ KLÍČ Z ČEHOKOLIV, CO SE DO PROMĚNNÉ DOSTANE (30. 12. 2026).
  *
- * Privátní klíč se do Vercelu vkládá z TextEditu a cestou přijde o zalomení -
- * uloží se jako jeden dlouhý řádek a Node ho pak odmítne číst
- * („DECODER routines::unsupported"). Opravit se to dá bez člověka: hlavičky
- * se najdou, base64 mezi nimi se zbaví mezer a nasází se po 64 znacích zpátky.
+ * Privátní klíč se do Vercelu vkládá ručně z TextEditu a cestou se mu stane
+ * ledacos: přijde o zalomení řádků, místo nich má mezery, hlavičky `-----BEGIN
+ * PRIVATE KEY-----` se někdy ztratí úplně nebo se jim pomlčky změní na jiné
+ * znaky. Node pak hlásí jen „DECODER routines::unsupported" a nikdo neví proč.
  *
- * Správně zalomený klíč projde beze změny, takže tahle funkce nikdy nic
- * nepokazí - jen zachrání ten slepený.
+ * Proto se na zápis nespoléháme vůbec: vytáhne se z něj jen to, co vypadá
+ * jako base64, složí se z toho DER a klíč se udělá z něj. Správně zapsaný PEM
+ * projde beze změny, takže tahle cesta nikdy nic nepokazí - jen zachrání ten
+ * polámaný.
  */
-export function srovnejPem(zapis: string): string {
-  const text = zapis.replace(/\\n/g, '\n').trim();
-  if (text.includes('\n')) return text;
+export function klicProPodpis(zapis: string): KeyObject | null {
+  const text = (zapis ?? '').replace(/\\n/g, '\n').trim();
+  if (!text) return null;
 
-  const nalez = text.match(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/);
-  if (!nalez) return text;
+  // Nejdřív tak, jak to přišlo - správný PEM projde rovnou.
+  if (text.includes('\n')) {
+    try {
+      return createPrivateKey(text);
+    } catch {
+      // Spadlo to? Zkusí se níž ta tvrdší cesta.
+    }
+  }
 
-  const druh = nalez[1];
-  const telo = nalez[2].replace(/\s+/g, '');
-  const radky = telo.match(/.{1,64}/g) ?? [];
-  return [`-----BEGIN ${druh}-----`, ...radky, `-----END ${druh}-----`, ''].join('\n');
+  /**
+   * Zápis se rozseká na kusy podle všeho, co do base64 nepatří - tím zmizí
+   * pomlčky, mezery i zalomení, ať mají jakoukoli podobu. Klíč je pak buď
+   * nejdelší kus (hlavičky jsou krátká slova), nebo, když byl rozdělený do
+   * řádků, jejich slepenec. Zkusí se obojí.
+   */
+  const kusy = text.split(/[^A-Za-z0-9+/=]+/).filter((k) => k.length > 0);
+  if (kusy.length === 0) return null;
+
+  const nejdelsi = kusy.reduce((a, b) => (b.length > a.length ? b : a), '');
+  const slepenec = kusy.filter((k) => k.length > 16).join('');
+
+  for (const base64 of [nejdelsi, slepenec]) {
+    if (!base64) continue;
+    try {
+      return createPrivateKey({ key: Buffer.from(base64, 'base64'), format: 'der', type: 'pkcs8' });
+    } catch {
+      // Zkusí se další podoba.
+    }
+  }
+  return null;
 }
 
 function zaklad(): string {
@@ -86,8 +111,15 @@ function hlavicky(metoda: string, cesta: string, dotaz: string, telo: string): R
     Accept: 'application/json',
   };
 
-  const podpisovy = srovnejPem(process.env.REVOLUT_PODPISOVY_KLIC ?? '');
-  if (!podpisovy) return zakladni;
+  const podpisovy = klicProPodpis(process.env.REVOLUT_PODPISOVY_KLIC ?? '');
+  if (!podpisovy) {
+    if ((process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim()) {
+      throw new Error(
+        'Podpisový klíč (REVOLUT_PODPISOVY_KLIC) se nepodařilo přečíst - zkontrolujte, že je v proměnné celý privátní klíč.',
+      );
+    }
+    return zakladni;
+  }
 
   const cas = String(Date.now());
   const zprava = `${cas}${metoda.toUpperCase()}${cesta}${dotaz}${telo}`;
@@ -312,6 +344,8 @@ export async function zkouskaRevolutu(): Promise<{
     podepisuje: boolean;
     podpisChyba: string | null;
     podpisRadku: number;
+    podpisZnaku: number;
+    podpisMaHlavicku: boolean;
   } | null;
   ucty: { nazev: string; mena: string | null; firma: string | null }[];
   ukazka: {
@@ -336,15 +370,20 @@ export async function zkouskaRevolutu(): Promise<{
   }
 
   const klicCely = (process.env.REVOLUT_API_KEY ?? '').trim();
-  const podpisovy = srovnejPem(process.env.REVOLUT_PODPISOVY_KLIC ?? '');
+  const zapisKlice = (process.env.REVOLUT_PODPISOVY_KLIC ?? '').trim();
   /**
    * Podpis se ve zkoušce opravdu vyrobí, ne jen zjistí, že je klíč vyplněný -
-   * právě tím se pozná useknutý PEM nebo omylem vložená veřejná půlka.
+   * právě tím se pozná useknutý zápis nebo omylem vložená veřejná půlka.
    */
   let podpisChyba: string | null = null;
-  if (podpisovy) {
+  if (zapisKlice) {
     try {
-      podepisData(null, Buffer.from('zkouska'), podpisovy);
+      const klicObjekt = klicProPodpis(zapisKlice);
+      if (!klicObjekt) {
+        podpisChyba = 'klíč se nepodařilo přečíst ani jako PEM, ani jako holé base64';
+      } else {
+        podepisData(null, Buffer.from('zkouska'), klicObjekt);
+      }
     } catch (err) {
       podpisChyba = err instanceof Error ? err.message : 'podpis se nepovedl';
     }
@@ -352,9 +391,11 @@ export async function zkouskaRevolutu(): Promise<{
   const klic = {
     zacatek: klicCely.slice(0, 12),
     delka: klicCely.length,
-    podepisuje: Boolean(podpisovy),
+    podepisuje: Boolean(zapisKlice),
     podpisChyba,
-    podpisRadku: podpisovy ? podpisovy.split('\n').length : 0,
+    podpisRadku: zapisKlice ? zapisKlice.split('\n').length : 0,
+    podpisZnaku: zapisKlice.length,
+    podpisMaHlavicku: /BEGIN/i.test(zapisKlice),
   };
 
   try {

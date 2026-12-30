@@ -143,6 +143,8 @@ export function BankaKlient({
       podepisuje: boolean;
       podpisChyba: string | null;
       podpisRadku: number;
+      podpisZnaku: number;
+      podpisMaHlavicku: boolean;
     } | null;
     ucty: { nazev: string; mena: string | null; firma: string | null }[];
     ukazka: {
@@ -578,7 +580,11 @@ export function BankaKlient({
                   delka: revolut.klic.delka,
                 })}
                 {revolut.klic.podepisuje
-                  ? ` · ${t('banka.revolutPodepisuje', { radku: revolut.klic.podpisRadku })}`
+                  ? ` · ${t('banka.revolutPodepisuje', {
+                      radku: revolut.klic.podpisRadku,
+                      znaku: revolut.klic.podpisZnaku,
+                      hlavicka: revolut.klic.podpisMaHlavicku ? 'ano' : 'ne',
+                    })}`
                   : ''}
                 {revolut.klic.podpisChyba
                   ? ` · ${t('banka.revolutPodpisChyba', { chyba: revolut.klic.podpisChyba })}`

@@ -4536,8 +4536,8 @@ export const SLOVNIK: Record<string, { cs: string; en: string }> = {
     en: 'The key starts with “{zacatek}” and is {delka} characters long.',
   },
   'banka.revolutPodepisuje': {
-    cs: 'podpisový klíč má {radku} řádků',
-    en: 'the signing key has {radku} lines',
+    cs: 'podpisový klíč má {radku} řádků, {znaku} znaků, hlavička BEGIN: {hlavicka}',
+    en: 'the signing key has {radku} lines, {znaku} characters, BEGIN header: {hlavicka}',
   },
   'banka.revolutPodpisChyba': {
     cs: 'podepsat se jím ale nepovedlo: {chyba}',
