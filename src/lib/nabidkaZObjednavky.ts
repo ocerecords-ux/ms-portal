@@ -168,11 +168,11 @@ export async function zalozNabidkuZObjednavky(
     if (!navrh) return null;
 
     const { randomBytes } = await import('crypto');
-    const { expandNumberFormat } = await import('@/lib/doklady');
+    const { expandNumberFormat, vychoziSazbaDph } = await import('@/lib/doklady');
 
     const issuer = await prisma.issuerCompany.findUnique({
       where: { id: navrh.issuerCompanyId },
-      select: { id: true, offerNextNumber: true, offerNumberFormat: true },
+      select: { id: true, offerNextNumber: true, offerNumberFormat: true, vatPayer: true },
     });
     if (!issuer) return null;
 
@@ -204,7 +204,8 @@ export async function zalozNabidkuZObjednavky(
                   quantity: 1,
                   unit: 'ks',
                   unitPriceMinor: navrh.castkaMinor,
-                  vatRate: 21,
+                  // Neplatce DPH (londynska Ltd) ma nulu (30. 12. 2026).
+                  vatRate: vychoziSazbaDph(issuer.vatPayer),
                   sortOrder: 0,
                 },
               ],

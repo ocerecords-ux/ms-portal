@@ -146,6 +146,21 @@ export type Sleva = {
  */
 export type PolozkaKUlozeni = { description: string; unitPriceMinor: number };
 
+/**
+ * ZÁKLADNÍ SAZBA DPH a výchozí sazba podle vystavující firmy (30. 12. 2026).
+ *
+ * Doma je na nové položce 21 %, jenže londýnská Ltd plátce DPH není - tam
+ * byla nula na každém řádku ručně a zapomenout se dala snadno. Nová položka
+ * i doklad zakládaný portálem proto berou sazbu podle toho, jestli je naše
+ * firma plátce. Není to omezení: sazba jde v dokladu dál přepsat, tohle je
+ * jen to, co se nabídne.
+ */
+export const ZAKLADNI_SAZBA_DPH = 21;
+
+export function vychoziSazbaDph(platceDph?: boolean | null): number {
+  return platceDph === false ? 0 : ZAKLADNI_SAZBA_DPH;
+}
+
 export function jePrazdnaPolozka(item: PolozkaKUlozeni): boolean {
   return !item.description.trim() && !item.unitPriceMinor;
 }

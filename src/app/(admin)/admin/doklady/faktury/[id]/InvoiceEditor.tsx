@@ -1,7 +1,7 @@
 'use client';
 
 import { TlacitkoSmazat } from '@/components/TlacitkoSmazat';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AddButton } from '@/components/AddButton';
 import type { Currency, InvoiceStatus } from '@prisma/client';
@@ -14,6 +14,7 @@ import {
   minorToInput,
   parseMoneyToMinor,
   pripravPolozky,
+  vychoziSazbaDph,
 } from '@/lib/doklady';
 import { formatRate, toCzkMinor } from '@/lib/cnb';
 import { ProjectSelect, type ProjectChoice } from '../../ProjectSelect';
@@ -114,8 +115,13 @@ const STATUS_CLASSES: Record<string, string> = {
   CANCELLED: 'bg-dangerTint text-danger',
 };
 
-function emptyItem(): Item {
-  return { description: '', quantity: 1, unit: 'ks', unitPriceMinor: 0, vatRate: 21 };
+/**
+ * Prazdny radek dokladu. Sazba se nabizi podle toho, jestli je nase firma
+ * platce DPH (30. 12. 2026) - londynska Ltd platce neni, tam zacina kazdy
+ * radek na nule. Prepsat ji jde dal rucne.
+ */
+function emptyItem(sazbaDph: number): Item {
+  return { description: '', quantity: 1, unit: 'ks', unitPriceMinor: 0, vatRate: sazbaDph };
 }
 
 // Jazyk chodi parametrem - funkce stoji mimo komponentu, hook by tu nefungoval.
@@ -198,7 +204,11 @@ export function InvoiceEditor({
     slevaMinor: invoice.slevaMinor ?? 0,
     slevaPopis: invoice.slevaPopis ?? '',
   });
-  const [items, setItems] = useState<Item[]>(invoice.items.length > 0 ? invoice.items : [emptyItem()]);
+  const sazbaDph = vychoziSazbaDph(issuer.vatPayer);
+  const prazdnaPolozka = useCallback(() => emptyItem(sazbaDph), [sazbaDph]);
+  const [items, setItems] = useState<Item[]>(
+    invoice.items.length > 0 ? invoice.items : [emptyItem(vychoziSazbaDph(issuer.vatPayer))],
+  );
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -306,7 +316,7 @@ export function InvoiceEditor({
             : t('doklad.rozpocetPrazdny');
 
   function pridatZRozpoctu() {
-    setItems((current) => sPolozkamiZRozpoctu(current, rozpocet, emptyItem));
+    setItems((current) => sPolozkamiZRozpoctu(current, rozpocet, prazdnaPolozka));
     setInfo(null);
   }
 
@@ -967,7 +977,7 @@ export function InvoiceEditor({
                       type="button"
                       onClick={() =>
                         setItems((current) =>
-                          current.length === 1 ? [emptyItem()] : current.filter((_, i) => i !== index),
+                          current.length === 1 ? [prazdnaPolozka()] : current.filter((_, i) => i !== index),
                         )
                       }
                       title={t('faktura.odebratPolozku')}
@@ -1042,7 +1052,7 @@ export function InvoiceEditor({
             <div className="flex items-center gap-3 flex-wrap">
               <AddButton
                 type="button"
-                onClick={() => setItems((current) => [...current, emptyItem()])}
+                onClick={() => setItems((current) => [...current, prazdnaPolozka()])}
                 className="self-start"
               >
                 {t('faktura.pridatPolozku')}

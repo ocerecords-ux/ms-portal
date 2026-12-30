@@ -1,7 +1,7 @@
 'use client';
 
 import { TlacitkoSmazat } from '@/components/TlacitkoSmazat';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AddButton } from '@/components/AddButton';
 import type { Currency, OfferStatus } from '@prisma/client';
@@ -23,6 +23,7 @@ import {
   OFFER_STATUS_CLASSES,
   formatAddress,
   pripravPolozky,
+  vychoziSazbaDph,
 } from '@/lib/doklady';
 import { formatDatumCas, prelozitKolem } from '@/lib/jazyk';
 import { useJazyk, usePreklad } from '@/app/(portal)/components/JazykProvider';
@@ -108,8 +109,12 @@ type Offer = {
 
 const VAT_RATES = [21, 12, 0];
 
-function emptyItem(): Item {
-  return { description: '', quantity: 1, unit: 'ks', unitPriceMinor: 0, vatRate: 21 };
+/**
+ * Prazdny radek nabidky. Sazba podle toho, jestli je nase firma platce DPH
+ * (30. 12. 2026) - u londynske Ltd zacina radek na nule.
+ */
+function emptyItem(sazbaDph: number): Item {
+  return { description: '', quantity: 1, unit: 'ks', unitPriceMinor: 0, vatRate: sazbaDph };
 }
 
 /**
@@ -207,7 +212,11 @@ export function OfferEditor({
   /** Co je zrovna rozepsané v poli „přidat adresu" - uloží se až tlačítkem. */
   const [novyPrijemce, setNovyPrijemce] = useState('');
   const [chybaPrijemce, setChybaPrijemce] = useState<string | null>(null);
-  const [items, setItems] = useState<Item[]>(offer.items.length > 0 ? offer.items : [emptyItem()]);
+  const sazbaDph = vychoziSazbaDph(issuer.vatPayer);
+  const prazdnaPolozka = useCallback(() => emptyItem(sazbaDph), [sazbaDph]);
+  const [items, setItems] = useState<Item[]>(
+    offer.items.length > 0 ? offer.items : [emptyItem(vychoziSazbaDph(issuer.vatPayer))],
+  );
   /**
    * LICENCE VYBRANÉHO PROJEKTU (4. 12. 2026). Nabídka si je neopisuje, jen
    * se na ně odkazuje - tady se načítají proto, aby bylo při přípravě vidět,
@@ -348,7 +357,7 @@ export function OfferEditor({
   }
 
   function addItem() {
-    setItems((current) => [...current, emptyItem()]);
+    setItems((current) => [...current, prazdnaPolozka()]);
   }
 
   /**
@@ -401,7 +410,7 @@ export function OfferEditor({
             : t('doklad.rozpocetPrazdny');
 
   function pridatZRozpoctu() {
-    setItems((current) => sPolozkamiZRozpoctu(current, rozpocet, emptyItem));
+    setItems((current) => sPolozkamiZRozpoctu(current, rozpocet, prazdnaPolozka));
     setInfo(null);
   }
 
@@ -415,13 +424,13 @@ export function OfferEditor({
       const bezPrazdnych = current.filter((i) => i.description.trim() || i.unitPriceMinor);
       return [
         ...bezPrazdnych,
-        ...chybejiciHerci.map((j) => ({ ...emptyItem(), description: popisHerce(j) })),
+        ...chybejiciHerci.map((j) => ({ ...prazdnaPolozka(), description: popisHerce(j) })),
       ];
     });
   }
 
   function removeItem(index: number) {
-    setItems((current) => (current.length === 1 ? [emptyItem()] : current.filter((_, i) => i !== index)));
+    setItems((current) => (current.length === 1 ? [prazdnaPolozka()] : current.filter((_, i) => i !== index)));
   }
 
   async function save() {

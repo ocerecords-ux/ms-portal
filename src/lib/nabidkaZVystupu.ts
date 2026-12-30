@@ -122,14 +122,20 @@ export async function zalozNabidkuZVystupu(
       ? await prisma.issuerCompany
           .findUnique({
             where: { id: issuerId },
-            select: { id: true, offerNextNumber: true, offerNumberFormat: true, defaultCurrency: true },
+            select: {
+              id: true,
+              offerNextNumber: true,
+              offerNumberFormat: true,
+              defaultCurrency: true,
+              vatPayer: true,
+            },
           })
           .catch(() => null)
       : null;
     if (!issuer) return { ok: false, duvod: 'Není nastavená žádná vlastní firma.' };
 
     const { randomBytes } = await import('crypto');
-    const { expandNumberFormat } = await import('@/lib/doklady');
+    const { expandNumberFormat, vychoziSazbaDph } = await import('@/lib/doklady');
 
     // Číslo z číselné řady jako u ručně založené nabídky; když je obsazené
     // (ručně posunutá řada, souběh), zkusí se další.
@@ -153,7 +159,11 @@ export async function zalozNabidkuZVystupu(
             caflouProjectId,
             projectName: nazevProjektu,
             approvalToken: randomBytes(24).toString('base64url'),
-            items: { create: polozky },
+            // Sazba podle nasi firmy (30. 12. 2026) - neplatce DPH (londynska
+            // Ltd) ma na vsech radcich nulu.
+            items: {
+              create: polozky.map((p) => ({ ...p, vatRate: vychoziSazbaDph(issuer.vatPayer) })),
+            },
           },
           select: { id: true, number: true },
         });

@@ -189,6 +189,7 @@ async function main() {
 
   // Nová firma se zakládá PŘED backfillCodes, aby jí rovnou přidělil kód MSF.
   await zalozFirmuMatejCerny();
+  await britskaFirmaNeplatceDph();
   await backfillCodes();
   await prenesHerceDoSeznamu();
   await skupinaProCelyTym();
@@ -1310,6 +1311,31 @@ async function zalozFirmuMatejCerny() {
       },
     });
     console.log('  firma: zalozen klient Matej Cerny (Londyn)');
+  }
+
+  await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
+}
+
+/**
+ * BRITSKA FIRMA NENI PLATCE DPH (jednorazove, 30. 12. 2026).
+ *
+ * Ondrej: „u LTD zatim nejsme platci DPH" - na karte nasi fakturacni firmy
+ * ale zustalo zaskrtnuti z vychoziho nastaveni, takze nova polozka nabizela
+ * 21 %. Od ted se vychozi sazba bere podle tohohle priznaku (lib/doklady.ts),
+ * takze ho srovnavame podle ZEME, ne podle jmena firmy. Az se Ltd k DPH
+ * prihlasi, zaskrtne se to na karte zpatky a tahle migrace uz nebezi.
+ */
+async function britskaFirmaNeplatceDph() {
+  const ZNAMKA = 'britska-firma-neplatce-dph';
+  const uz = await prisma.counter.findUnique({ where: { name: ZNAMKA } });
+  if (uz) return;
+
+  const upraveno = await prisma.issuerCompany.updateMany({
+    where: { addressCountry: 'GB', vatPayer: true },
+    data: { vatPayer: false },
+  });
+  if (upraveno.count > 0) {
+    console.log(`  doklady: britska firma oznacena jako neplatce DPH (${upraveno.count})`);
   }
 
   await prisma.counter.create({ data: { name: ZNAMKA, value: 1 } });
